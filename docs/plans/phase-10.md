@@ -4,6 +4,10 @@ Status: **approved** (2026-11-05) with the answers under "Decisions at approval"
 older in this file; the body below has been brought in line with them. Phase 10 starts from tag `phase-9-done` (`fe88af1`) on branch `v1`.
 Requirements as of `docs/requirements.md` v1.82, roadmap version 6.
 
+**Priority change (2026-12-02):** steps 10-7, 10-8 and 10-9 (the rename, benchmark edition 2, the public proof of
+concept) are the current steps and come before 10-1's rerun and 10-2 to 10-6, which are parked in their order. See
+"Addendum: priority change" at the end of §12; the tables below and in §10 are in the new order.
+
 Goal: fix the two faults the Self-hosted measurements found, then add the first planning feature (a long-range
 savings goal, a monthly plan and check-ins, every figure from the app's code), and close two operational gaps (a
 recovery key that can be replaced, and a second region for the Self-hosted server). A sixth step is written now and
@@ -11,14 +15,22 @@ waits for a quota.
 
 | Step | What | Requirement ids | Waits on |
 |---|---|---|---|
-| 10-1 | "[amount]" copied from the history | CHT-04, CHT-06 | nothing |
+| **10-7** | Rename the product to "Finalysis Ledger" (display name only) | new UI-09 | nothing (**current**) |
+| **10-8a** | Benchmark edition 2: the seeded ten-year generator and the loader | QA-01, QA-04 | 10-7 |
+| **10-8b** | Benchmark edition 2: timing at volume, chat dev set version 7, the reruns, `tiers.md` | QA-04, CAT-05, CHT-04 | 10-8a; the server (the owner's runs) |
+| **10-9a** | Public proof of concept: merge `v1` to `main`, tag `poc-1`, the README | QA-05 | 10-8b |
+| **10-9b** | Public proof of concept: the static site | new QA-08 | 10-9a |
+| **10-9c** | Public proof of concept: the demo recording | QA-05 | 10-9b |
+| 10-1 | "[amount]" copied from the history (code done, `1ccee07`; the rerun is parked) | CHT-04, CHT-06 | 10-9; capacity in us-east-1 |
 | 10-2 | Examples overconfidence | CAT-03, AI-11 | nothing |
 | 10-3 | Plan with Corgi | GOAL-01, 02, 03, 04, 07, INV-01, CHT-01, CHT-04, SEC-03, UI-03, new GOAL-08 | nothing (§12, Q1) |
 | 10-4 | Recovery-key rotation | SEC-06 | nothing |
 | 10-5 | Self-hosted in a second region | AI-08, AI-12 | the Ohio GPU quota (for the owner's run only) |
 | 10-6 | gpt-oss-120b on a g6.12xlarge | QA-04, AI-08, AI-05 | the 48-vCPU quota (**when the quota is approved**) |
 
-The order is fixed. Each step is one commit (small follow-ups are fine) and its own review.
+The order is the table's, top to bottom (changed 2026-12-02; the step numbers no longer say the order, since a step id
+is never reused or renumbered once it is in a commit). Each step is one commit (small follow-ups are fine) and its own
+review.
 
 What "the owner runs" means here: **no live AI call by me, and no EC2 or Tailscale action by me.** The owner runs every
 eval, every `create.sh`/`destroy.sh`, every Start and Stop. The categorization holdout is never run or named; the chat
@@ -538,13 +550,23 @@ Recorded so they aren't lost; none is in Phase 10.
 
 | Step | Content | Code | The owner | Cost | Requirements |
 |---|---|---|---|---|---|
-| 10-1 | Placeholders ungrounded, the retry message, the report count | `chat.grounding`, eval report | Self-hosted chat dev run vs. bb822aa | ~$0.15 | CHT-04, CHT-06 notes; v1.83 |
+| **10-7** | The product's display name becomes "Finalysis Ledger"; the repo, packages, config and infra names unchanged; Corgi stays | set in the step's prompt | none | $0 | UI-09 new; v1.84 |
+| **10-8a** | A seeded generator script for ten years of synthetic data (2017–2026, one household, the four accounts, about 15,000 to 20,000 transactions), committed in place of the rows; the loader extended for it | `sample-data/`, the loader | none | $0 | QA-01, QA-04 notes |
+| **10-8b** | Import, categorization and embedding timing at that volume; chat dev set version 7 with multi-year trend questions; the reruns; the edition-2 section in `docs/eval/tiers.md` | eval, `sample-data/chat/dev.yml`, docs | the timing runs and the dev v7 reruns on the server | set in the step's prompt | QA-04, CAT-05, CHT-04 notes |
+| **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
+| **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
+| **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
+| 10-1 | Placeholders ungrounded, the retry message, the report count (**code done, `1ccee07`; the rerun parked**) | `chat.grounding`, eval report | Self-hosted chat dev run vs. bb822aa | ~$0.15 | CHT-04, CHT-06 notes; v1.83 |
 | 10-2 | Per-item diagnostics; the disagreement cap | `categorize`, eval report | Self-hosted categorization dev run at 0.85 | ~$0.07 | CAT-03, AI-11 notes; v1.84 |
 | 10-3 | Plan with Corgi: V27, `plan` package, 4 tools, chat-11, Plan tab, Settings → Plan, dev set v7, Postman 16 | backend, frontend, eval | Self-hosted dev v7 run; Cloud optional | ~$0.17 (+$0.85 Cloud) | GOAL-08 new; GOAL-01–04, 07, INV-01, CHT-01, SEC-03 notes; v1.85; roadmap 7 |
 | 10-4 | Recovery-key rotation | `vault`, `scripts/vault/chpass.sh`, Settings → Vault, Postman 14 | none (IT on throwaway images) | $0 | SEC-06 note; v1.86 |
 | 10-5 | `--region`, one server at a time, rates by region, README | scripts, `ai.selfhost`, Settings | create in us-east-2, Start, subset run, Stop (when the quota is approved) | ~$0.50 | AI-08, AI-12 notes; v1.87 |
 | 10-6 | g6.12xlarge and gpt-oss-120b options, timeouts per type and model | template, scripts, settings | create, chat and categorization runs, destroy (**when the quota is approved**) | ~$5 | QA-04 note; v1.88 |
 | close-out | `docs/eval/tiers.md`, README, requirements, roadmap 8, CLAUDE.md, newman on every folder, tag `phase-10-done` when the owner says | docs | none | $0 | roadmap 8 |
+
+Rows are in the order the steps run (§12's addendum). 10-7 to 10-9 have no body section in this plan: each is specified
+by its own prompt, and its notes go in §13. The requirement versions on rows 10-2 to 10-6 are the ones planned on
+2026-11-05 and no longer hold; each step takes the next version when it lands.
 
 If 10-6's quota isn't approved by close-out, Phase 10 closes without it, and 10-6 moves to §8's list with its text kept.
 
@@ -595,6 +617,59 @@ any figure. The same applies to any "how many months are left" the model would o
 it. A `ToolArguments` test covers both forms and both given.
 
 Step 10-1 starts at approval. No AWS or model call by me; the owner runs the rerun.
+
+### Addendum: priority change (2026-12-02)
+
+The owner's decision, recorded as given. It overrides the order in the table at the top and in §10. Each step below
+gets its own prompt from the owner before it starts; nothing here is a design.
+
+**New order: three steps first.** The brief called them threads A, B and C with the ids 10-R, 10-B1, 10-B2 and 10-C1
+to 10-C3. They are numbered as steps like the rest of the plan (the same day, at the owner's request): the next free
+numbers, with a letter for each part, as Phase 7 and Phase 9 did. Steps 10-1 to 10-6 keep their numbers, because they
+are in a commit (`1ccee07`), in §2 to §7 and in the committed eval notes.
+
+| Step | Was | What | Requirement ids |
+|---|---|---|---|
+| 10-7 | A, 10-R | The product's display name becomes **"Finalysis Ledger"**. Display name only: the repo, packages, config and infra names are unchanged, and Corgi stays. | new UI-09 |
+| 10-8a | B, 10-B1 | Benchmark edition 2. Ten years of synthetic data (2017–2026, one household, the four accounts, about 15,000 to 20,000 transactions), reproducible from a seeded generator script that is committed in place of the rows; the loader extended for it. | QA-01, QA-04 |
+| 10-8b | B, 10-B2 | Import, categorization and embedding timing at that volume; a chat dev set version 7 with multi-year trend questions; the reruns; an edition-2 section in `docs/eval/tiers.md`. **Needs the server.** | QA-04, CAT-05, CHT-04 |
+| 10-9a | C, 10-C1 | The public proof of concept. Merge `v1` to `main` and tag `poc-1`; the README rewritten for a first-time visitor. | QA-05 |
+| 10-9b | C, 10-C2 | A static site (GitHub Pages, no backend) built from the architecture material, with the security section emphasized, the blog series, the model ladder and the three-path comparison. | new QA-08 |
+| 10-9c | C, 10-C3 | A short demo recording. | QA-05 |
+
+**The requirement ids are my proposal, and the requirements file is not changed by this addendum.** Each is written
+into `docs/requirements.md` by its own step, the first at 10-7:
+
+- **UI-09 (new):** the product's display name, as UI-03 holds Corgi's.
+- **QA-01 and QA-04 (notes):** the ten-year synthetic set is a second edition of QA-01's sample data, and the
+  measurements on it are QA-04's benchmarks. CAT-05 and CHT-04 get a note only if 10-8b's reruns report against them.
+- **QA-05 (moved, part):** the README and the demo are QA-05's, which the requirements and the roadmap still list
+  under Phase 11. 10-9a moves the parts it builds to Phase 10; QA-06 and QA-07 stay in Phase 11.
+- **QA-08 (new):** the public static site, which no requirement covers.
+
+**Parked, in this order, after 10-7 to 10-9:**
+
+1. **The 10-1 rerun on the server.** Capacity in us-east-1d was unavailable on the morning of 2026-12-02; retry early
+   in the morning. The 10-1 code stays as committed (`1ccee07`); only its measurement waits.
+2. 10-2, the examples cap (§3).
+3. 10-3, Plan with Corgi (§4).
+4. 10-4, recovery-key rotation (§5).
+5. 10-5, a second region (§6).
+6. 10-6, gpt-oss-120b, on quota approval (§7).
+
+**Versions.** The roadmap goes to version 7 with this change. Requirements stay at v1.83 (step 10-1's bump) until
+10-7.
+
+**What this moves in the body, left as written until each step's prompt:**
+
+- §12's decision 1 and §4.9 gave roadmap version 7 to 10-3's layer exception, and §10 gave version 8 to the
+  close-out. Version 7 is now this change, so each of those takes the next free version when it lands.
+- §10's requirement versions (v1.84 for 10-2 through v1.88 for 10-6) no longer hold: 10-7 takes v1.84, and
+  every later step the one after.
+- §4.6 named 10-3's chat dev set, with its PLAN category, version 7. Version 7 is now 10-8b's, so 10-3's set is a
+  later version, and §7's runs for 10-6 use whichever version is current then.
+- The working rules and "what the owner runs" at the top still apply to every new step: no AWS, EC2, Tailscale or
+  model call by me, and synthetic data only.
 
 ---
 

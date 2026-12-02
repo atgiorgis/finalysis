@@ -1,6 +1,6 @@
 # Finalysis Roadmap
 
-**Version:** 6 · **Date:** 2026-11-05 · **Requirements:** `docs/requirements.md` v1.82
+**Version:** 7 · **Date:** 2026-12-02 · **Requirements:** `docs/requirements.md` v1.83
 
 This file supersedes "Finalysis Roadmap V4", which was kept outside the repo. Requirement ids and phase numbers are
 unchanged; the requirements file stays the source of truth for each requirement's wording, phase and status.
@@ -49,7 +49,7 @@ math (GR-01).
 | 7b | Goals tab shell | GOAL-06 (the tab only) | Done (GOAL-06 Planned for Layer 2) |
 | 8 | Encryption at rest (an encrypted volume), unlock and auto-lock, login and HTTPS for phone access, the Corgi prompt (`docs/plans/phase-8.md`) | UI-08 (login and HTTPS), SEC-04, SEC-06, SEC-07, SEC-12 | Done (tag `phase-8-done`) |
 | 9 | Corgi's three paths, chosen in Settings without a restart: Cloud (Bedrock), Self-hosted (an EC2 GPU server through Tailscale, with its template, scripts, watchdog, billing alarm and Start/Stop) and Local (Ollama); small open models benchmarked on Bedrock; the eval harness on Ollama; per-path settings (`docs/plans/phase-9.md`, `docs/eval/tiers.md`) | AI-03, AI-07, AI-08–AI-12, AI-05 (`num_ctx`), QA-04 (part), SEC-01 and UI-05 (per path) | Done (tag `phase-9-done`); AI-10 Local Built, not yet measured (step 9d deferred) |
-| 10 | Corgi's backlog from Phase 9, then Plan with Corgi, recovery-key rotation and a second Self-hosted region ([Phase 10](#phase-10-next)) | CHT-06, CAT-03, SEC-06, AI-08, QA-04 | Next |
+| 10 | First the rename to "Finalysis Ledger", benchmark edition 2 and the public proof of concept; then Corgi's backlog from Phase 9, Plan with Corgi, recovery-key rotation and a second Self-hosted region ([Phase 10](#phase-10-next)) | QA-01, QA-04, QA-05 (part), CHT-06, CAT-03, SEC-06, AI-08 | Next (step 10-1's code done; reordered 2026-12-02; current step 10-7) |
 | 11 | Portfolio polish: README, setup script, demo mode, ADRs | QA-05–QA-07 | Future |
 | 12 | Categorization experiments | CAT-06, CAT-07 | Future |
 | 13 | Finalysis MCP server (read-only) | INT-01, INT-02 | Future |
@@ -73,10 +73,28 @@ local-AI phase) became the three paths in one phase.
 
 ### Phase 10 (next)
 
-In this order:
+Reordered on 2026-12-02 (roadmap version 7; `docs/plans/phase-10.md` §12, "Addendum: priority change"). Three steps
+are current and come first, in this order; the requirement ids marked new are proposed in the plan and are added to
+the requirements by their own steps:
+
+1. **Step 10-7: rename the product to "Finalysis Ledger"** (new UI-09). Display name only: the repo, packages, config
+   and infra names are unchanged, and Corgi stays.
+2. **Step 10-8: benchmark edition 2** (QA-01, QA-04). Ten years of synthetic data (2017–2026, one household, the four
+   accounts, about 15,000 to 20,000 transactions), reproducible from a seeded generator script committed in place of
+   the rows, with the loader extended for it (10-8a). Then import, categorization and embedding timing at that volume,
+   a chat dev set version 7 with multi-year trend questions, the reruns, and an edition-2 section in
+   `docs/eval/tiers.md` (10-8b, which needs the server).
+3. **Step 10-9: a public-facing proof of concept** (QA-05, new QA-08). Merge `v1` to `main` and tag `poc-1`, with the
+   README rewritten for a first-time visitor (10-9a); a static site on GitHub Pages, with no backend, built from the
+   architecture material with the security section emphasized, the blog series, the model ladder and the three-path
+   comparison (10-9b); a short demo recording (10-9c). The README and the demo are QA-05's, pulled forward from
+   Phase 11; the Phase 11 row keeps the rest (QA-06, QA-07).
+
+Parked after 10-7 to 10-9, in this order, with the step numbers they were planned under:
 
 1. **The "[amount]" history artifact** (CHT-06): a model copied a figure placeholder from the stripped history into a
-   shown answer (`phase-9.md` §11).
+   shown answer (`phase-9.md` §11). The code is done (step 10-1, `1ccee07`); its rerun on the server waits, since
+   us-east-1d had no capacity on 2026-12-02.
 2. **Examples overconfidence and calibration** (CAT-03): Ministral's wrong categorizations are confident; a
    per-model examples floor, and the 0.85 threshold measured on more than 16 AI items.
 3. **Plan with Corgi**, from the owner's idea notes (`docs/ideas/`, not yet in the repo).
