@@ -1,4 +1,5 @@
 import { ApiProblem } from '../api'
+import { SHORT_NAME } from '../brand'
 
 /** The backend's own minimum (PasswordPolicy.MIN_LENGTH); checked here only to answer before sending. */
 export const MIN_PASSWORD_LENGTH = 12
@@ -43,7 +44,7 @@ export function vaultErrorText(error: unknown): string {
     }
     return error.message
   }
-  return 'Finalysis didn’t answer. Check that the backend is running and try again.'
+  return `${SHORT_NAME} didn’t answer. Check that the backend is running and try again.`
 }
 
 /** The 13 groups of a recovery key as shown once at setup. */

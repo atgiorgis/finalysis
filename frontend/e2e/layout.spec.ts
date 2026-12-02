@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { fixtures, usageFixture } from '../src/test/fixtures'
 import { mockApi, withStatus } from './mockApi'
+import { NAME_REST, PRODUCT_NAME, SHORT_NAME } from '../src/brand'
 
 /**
  * UI-07 (docs/plans/phase-7.md §7): every screen fits a 375 px phone with no horizontal scroll and its touch targets are
@@ -338,7 +339,7 @@ for (const [where, status, label] of [
     await page.goto('/chat/7')
     await expect(page.locator('.path-badge')).toHaveText(label)
     await expect(page.getByText('Reads your books. Never changes them.')).toBeVisible()
-    await expect(page.getByText('Figures computed by Finalysis, not by the model · 3 checked')).toBeVisible()
+    await expect(page.getByText(`Figures computed by ${SHORT_NAME}, not by the model · 3 checked`)).toBeVisible()
     await expect(page.getByText('It can’t give financial advice.', { exact: false })).toBeVisible()
     const badge = await page.locator('.path-badge').boundingBox()
     expect(badge!.x + badge!.width, 'the badge stays on screen').toBeLessThanOrEqual(page.viewportSize()!.width)
@@ -403,7 +404,7 @@ function vaultStatus(state: string, extra: Record<string, unknown> = {}) {
 
 const KEY = 'ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789-ABCD-EFGH-JKMN-PQRS-TV0G'
 const LONG_REASON =
-  'Finalysis needs pgvector 0.8.6; the installed one is 0.8.7. See the README’s setup section, which explains how ' +
+  `${SHORT_NAME} needs pgvector 0.8.6; the installed one is 0.8.7. See the README’s setup section, which explains how ` +
   'to install the pinned version of Postgres.app and turn off its automatic updates.'
 
 /** Each vault screen, with what it takes to reach it and its widest state. */
@@ -427,7 +428,7 @@ const VAULT_SCREENS: {
     },
     ready: 'Your recovery key',
   },
-  { name: 'unlock', overrides: { '/api/status': vaultStatus('LOCKED') }, ready: 'Finalysis is locked' },
+  { name: 'unlock', overrides: { '/api/status': vaultStatus('LOCKED') }, ready: `${SHORT_NAME} is locked` },
   {
     name: 'unlock, too many attempts',
     overrides: {
@@ -442,7 +443,7 @@ const VAULT_SCREENS: {
       await page.getByRole('button', { name: 'Unlock' }).click()
       await expect(page.getByRole('alert')).toBeVisible()
     },
-    ready: 'Finalysis is locked',
+    ready: `${SHORT_NAME} is locked`,
   },
   {
     name: 'recovery',
@@ -455,7 +456,7 @@ const VAULT_SCREENS: {
   {
     name: 'not ready',
     overrides: { '/api/status': vaultStatus('NOT_READY', { setUp: true, reason: 'pgvector-wrong-version', message: LONG_REASON }) },
-    ready: 'Finalysis is locked',
+    ready: `${SHORT_NAME} is locked`,
   },
   {
     name: 'broken',
@@ -470,7 +471,7 @@ const VAULT_SCREENS: {
   {
     name: 'phone login',
     overrides: { '/api/status': withStatus(401, { type: 'urn:finalysis:problem:login-required', status: 401 }) },
-    ready: 'Log in to Finalysis',
+    ready: `Log in to ${SHORT_NAME}`,
   },
   {
     name: 'lock failed',
@@ -771,5 +772,95 @@ for (const theme of ['dark', 'light'] as const) {
     expect(fills.fur).toBe('rgb(217, 130, 43)')
     expect(fills.bg).toBe(theme === 'dark' ? 'rgb(27, 30, 42)' : 'rgb(240, 240, 247)')
     await fitsAt375(page, info.project.name === 'phone')
+  })
+}
+
+// ---- the product's name (Phase 10 step 10-7): the brand in the top bar and on a vault screen, both themes ----
+
+/** The weight and size of the brand's two words, and whether each takes room on screen. */
+async function brandWords(page: Page, within: string) {
+  return page.evaluate((scope) => {
+    const name = document.querySelector(`${scope} .brand-name`) as HTMLElement
+    const rest = name.querySelector('.brand-name-rest') as HTMLElement
+    const words = (el: HTMLElement) => {
+      const style = getComputedStyle(el)
+      const box = el.getBoundingClientRect()
+      return { weight: style.fontWeight, size: style.fontSize, width: box.width, height: box.height, right: box.right }
+    }
+    return { name: words(name), rest: words(rest), lineHeight: parseFloat(getComputedStyle(name).fontSize) * 2 }
+  }, within)
+}
+
+async function fitsTheWidth(page: Page) {
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(scrollWidth, 'no horizontal scroll').toBeLessThanOrEqual(innerWidth)
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`brand: the top bar says the name in full on desktop, the logo alone on a phone (${theme})`, async ({ page }, info) => {
+    await page.addInitScript((t) => localStorage.setItem('finalysis.theme', t), theme)
+    await mockApi(page)
+    await page.goto('/overview?month=2026-09')
+    await expect(page.getByText('Where it went')).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await expect(page).toHaveTitle(PRODUCT_NAME)
+    const bar = page.getByRole('banner')
+    // The words are in the page at every width, for a screen reader.
+    await expect(bar.locator('.brand-name')).toHaveText(PRODUCT_NAME)
+    await expect(bar.locator('.logo-mark')).toBeVisible()
+
+    let words = await brandWords(page, '.top-bar')
+    expect(words.name.weight, `${SHORT_NAME} in bold`).toBe('800')
+    expect(words.rest.weight, `${NAME_REST} at regular weight`).toBe('400')
+    expect(words.rest.size, 'the same size').toBe(words.name.size)
+    if (info.project.name === 'phone') {
+      // 375 px: the logo alone, as before the rename, so the tab's name fits.
+      expect(words.name.width).toBeLessThanOrEqual(1)
+      // A wide phone, still under the month picker's breakpoint: the logo and the short name.
+      await page.setViewportSize({ width: 600, height: 812 })
+      words = await brandWords(page, '.top-bar')
+      expect(words.name.width, `${SHORT_NAME} shows`).toBeGreaterThan(40)
+      expect(words.rest.width, `${NAME_REST} doesn't`).toBeLessThanOrEqual(1)
+    } else {
+      expect(words.rest.width, `${NAME_REST} shows`).toBeGreaterThan(20)
+      expect(words.name.height, 'on one line').toBeLessThan(words.lineHeight)
+      // The narrowest width that still has the name in full: the month picker's breakpoint.
+      await page.setViewportSize({ width: 768, height: 900 })
+      words = await brandWords(page, '.top-bar')
+      expect(words.rest.width, `${NAME_REST} shows at 768 px`).toBeGreaterThan(20)
+      expect(words.name.height, 'on one line at 768 px').toBeLessThan(words.lineHeight)
+      const picker = (await bar.getByRole('combobox', { name: 'Month' }).boundingBox())!
+      const lone = (await bar.locator('.brand').boundingBox())!
+      expect(picker.y, 'the month picker stays in the bar’s first row').toBeLessThan(lone.y + lone.height)
+    }
+    await fitsTheWidth(page)
+  })
+
+  test(`brand: the menu and the unlock screen say the name in full (${theme})`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem('finalysis.theme', t), theme)
+    await mockApi(page)
+    await page.goto('/overview?month=2026-09')
+    await page.getByRole('button', { name: 'Open menu' }).click()
+    const menu = page.getByRole('dialog', { name: 'Menu' })
+    await expect(menu.locator('.brand-name')).toHaveText(PRODUCT_NAME)
+    let words = await brandWords(page, '.sidebar')
+    expect(words.rest.width, 'in the menu').toBeGreaterThan(20)
+    expect(words.name.height, 'on one line in the menu').toBeLessThan(words.lineHeight)
+    const close = (await menu.getByRole('button', { name: 'Close menu' }).boundingBox())!
+    expect(words.name.right, 'clear of the close button').toBeLessThanOrEqual(close.x)
+
+    await mockApi(page, { '/api/status': vaultStatus('LOCKED') })
+    await page.goto('/overview')
+    await expect(page.getByRole('heading', { name: `${SHORT_NAME} is locked` })).toBeVisible()
+    await expect(page.locator('.vault-brand .brand-name')).toHaveText(PRODUCT_NAME)
+    words = await brandWords(page, '.vault-brand')
+    expect(words.rest.width, 'on the unlock screen').toBeGreaterThan(20)
+    expect(words.rest.weight).toBe('400')
+    expect(words.name.height, 'on one line on the unlock screen').toBeLessThan(words.lineHeight)
+    expect(words.name.right).toBeLessThanOrEqual(page.viewportSize()!.width)
+    await fitsTheWidth(page)
   })
 }

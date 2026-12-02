@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { vault, type VaultStatus } from '../api'
 import { vaultErrorText } from './vaultText'
 import VaultScreen from './VaultScreen'
+import { SHORT_NAME } from '../brand'
 
 /** NOT_READY: the startup check's sentence above the setup or unlock form, which checks again when sent. */
 export function NotReadyNotice({ status }: { status: VaultStatus }) {
   return (
     <div role="alert" className="vault-notice">
       <p>
-        <strong>Finalysis can’t open its database yet.</strong>
+        <strong>{SHORT_NAME} can’t open its database yet.</strong>
       </p>
       <p>{status.message ?? 'The vault’s database check did not pass. See the README’s setup section.'}</p>
       <p className="muted">Fix it, then try again below: every attempt checks again.</p>
@@ -20,9 +21,9 @@ export function NotReadyNotice({ status }: { status: VaultStatus }) {
 export function BrokenScreen({ status, onRetry }: { status: VaultStatus; onRetry: () => void }) {
   return (
     <VaultScreen title="The vault needs attention">
-      <p role="alert">{status.message ?? 'The vault’s files are not as Finalysis left them.'}</p>
+      <p role="alert">{status.message ?? `The vault’s files are not as ${SHORT_NAME} left them.`}</p>
       <p className="muted">
-        Finalysis never makes a new vault over an old one, so nothing was changed. The README’s vault section says
+        {SHORT_NAME} never makes a new vault over an old one, so nothing was changed. The README’s vault section says
         how to restore the files from a backup.
       </p>
       <button type="button" className="button-secondary" onClick={onRetry}>
@@ -75,11 +76,11 @@ export function BusyScreen({ status }: { status: VaultStatus }) {
 /** The backend didn't answer the status at all. */
 export function UnreachableScreen({ error, onRetry }: { error: string; onRetry: () => void }) {
   return (
-    <VaultScreen title="Finalysis isn’t answering">
+    <VaultScreen title={`${SHORT_NAME} isn’t answering`}>
       <p role="alert" className="error">
         Backend unreachable: {error}
       </p>
-      <p className="muted">On a phone, this is also what a lock looks like: unlock Finalysis on the computer, then try again.</p>
+      <p className="muted">On a phone, this is also what a lock looks like: unlock {SHORT_NAME} on the computer, then try again.</p>
       <button type="button" className="button-secondary" onClick={onRetry}>
         Try again
       </button>

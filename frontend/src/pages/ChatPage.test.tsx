@@ -15,6 +15,7 @@ import {
 } from '../test/chatFixtures'
 import { fixtures } from '../test/fixtures'
 import { renderApp, usageFixture, type WriteHandler } from '../test/renderApp'
+import { SHORT_NAME } from '../brand'
 
 afterEach(() => {
   cleanup()
@@ -142,7 +143,7 @@ test('the turn’s model, estimated cost and checked figures; a failed stored tu
 
   await screen.findByRole('heading', { level: 2, name: 'Groceries in September' })
   expect(reply(0).querySelector('.chat-figures')).toHaveTextContent(
-    'Figures computed by Finalysis, not by the model · 3 checked',
+    `Figures computed by ${SHORT_NAME}, not by the model · 3 checked`,
   )
   expect(reply(0).querySelector('.chat-figures svg')).toBeInTheDocument()
   expect(reply(0).querySelector('.chat-meta')).toHaveTextContent(/^test-main-model · \$0\.012345 estimated$/)

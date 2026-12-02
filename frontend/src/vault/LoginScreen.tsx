@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { access } from '../api'
 import { vaultErrorText } from './vaultText'
 import VaultScreen from './VaultScreen'
+import { SHORT_NAME } from '../brand'
 
 /**
  * The phone's login (docs/plans/phase-8.md §9.3): the vault's own password, over the LAN listener's HTTPS. It only
@@ -31,7 +32,7 @@ export default function LoginScreen({ onLoggedIn }: { onLoggedIn: () => void }) 
   }
 
   return (
-    <VaultScreen title="Log in to Finalysis">
+    <VaultScreen title={`Log in to ${SHORT_NAME}`}>
       <p>Enter the password you use on your computer.</p>
       <form className="vault-form" onSubmit={(e) => void submit(e)}>
         <label>
@@ -53,7 +54,7 @@ export default function LoginScreen({ onLoggedIn }: { onLoggedIn: () => void }) 
           {busy ? 'Logging in…' : 'Log in'}
         </button>
       </form>
-      <p className="muted">Lock logs you out here and locks Finalysis on the computer too.</p>
+      <p className="muted">Lock logs you out here and locks {SHORT_NAME} on the computer too.</p>
     </VaultScreen>
   )
 }

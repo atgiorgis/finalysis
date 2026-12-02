@@ -1,5 +1,6 @@
 package com.finalysis.vault;
 
+import com.finalysis.config.Brand;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -147,21 +148,21 @@ public class VaultService {
         }
         if (image == VaultMount.State.MOUNTED) {
             broken("still-mounted", "The vault's disk image is still open and could not be closed. Restart the "
-                    + "computer, then Finalysis.");
+                    + "computer, then " + Brand.SHORT_NAME + ".");
             return;
         }
         if (image == VaultMount.State.ELSEWHERE) {
             broken("image-attached-elsewhere", "The vault's disk image is open somewhere else. Eject it, then restart "
-                    + "Finalysis.");
+                    + Brand.SHORT_NAME + ".");
             return;
         }
         boolean hasImage = image == VaultMount.State.UNMOUNTED;
         if (keyFile != hasImage) {
             broken(keyFile ? "image-missing" : "key-file-missing", keyFile
                     ? "The vault's key file is there but its disk image is missing. Restore the image from a backup; "
-                            + "Finalysis never makes a new vault over an old one."
+                            + Brand.SHORT_NAME + " never makes a new vault over an old one."
                     : "The vault's disk image is there but its key file is missing. Restore vault-key.json from a "
-                            + "backup; Finalysis never makes a new vault over an old one.");
+                            + "backup; " + Brand.SHORT_NAME + " never makes a new vault over an old one.");
             return;
         }
         setUp = keyFile;

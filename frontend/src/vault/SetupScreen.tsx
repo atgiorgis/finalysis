@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { vault } from '../api'
 import { MIN_PASSWORD_LENGTH, newPasswordProblem, vaultErrorText } from './vaultText'
 import VaultScreen from './VaultScreen'
+import { SHORT_NAME } from '../brand'
 
 /**
  * First run (docs/plans/phase-8.md §4.5, §6): what the vault is, the password twice. On success the parent shows the
@@ -37,7 +38,7 @@ export default function SetupScreen({ notice, onCreated }: { notice?: ReactNode;
     <VaultScreen title="Set up your vault">
       {notice}
       <p>
-        Finalysis keeps your data in an encrypted vault on this computer. Only your password, or the recovery key you
+        {SHORT_NAME} keeps your data in an encrypted vault on this computer. Only your password, or the recovery key you
         get next, can open it.
       </p>
       <form className="vault-form" onSubmit={(e) => void submit(e)}>

@@ -3,6 +3,7 @@ import { vault } from '../api'
 import { AI_NAME } from '../corgi'
 import { newPasswordProblem, vaultErrorText } from './vaultText'
 import VaultScreen from './VaultScreen'
+import { SHORT_NAME } from '../brand'
 
 /**
  * The locked app (docs/plans/phase-8.md §6): the password, or "Forgot your password?" with the recovery key and a new
@@ -49,7 +50,7 @@ function PasswordForm({
   }
 
   return (
-    <VaultScreen title="Finalysis is locked">
+    <VaultScreen title={`${SHORT_NAME} is locked`}>
       {notice}
       <p>Enter your password to open your data.</p>
       <form className="vault-form" onSubmit={(e) => void submit(e)}>

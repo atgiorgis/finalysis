@@ -5,6 +5,7 @@ import type { AccessStatus, VaultStatus } from '../api'
 import { fixtures } from '../test/fixtures'
 import { renderApp } from '../test/renderApp'
 import { STATUS_POLL_MS } from './VaultGate'
+import { SHORT_NAME } from '../brand'
 
 /**
  * The phone (docs/plans/phase-8.md §9, §10 "Login"): the login screen when there is no session, a session that ends
@@ -52,7 +53,7 @@ test('the phone without a session: the login screen, then the app on the page it
     },
   )
 
-  expect(await screen.findByRole('heading', { name: 'Log in to Finalysis' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: `Log in to ${SHORT_NAME}` })).toBeInTheDocument()
   expect(screen.queryByRole('banner')).not.toBeInTheDocument()
   await user.type(screen.getByLabelText('Password'), 'a guess')
   await user.click(screen.getByRole('button', { name: 'Log in' }))
@@ -76,7 +77,7 @@ test('a session that ends mid-use takes the app off the screen and asks to log i
   })
   ended = true
 
-  expect(await screen.findByRole('heading', { name: 'Log in to Finalysis' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: `Log in to ${SHORT_NAME}` })).toBeInTheDocument()
   expect(screen.queryByRole('banner')).not.toBeInTheDocument()
 })
 
@@ -94,9 +95,9 @@ test('the backend going quiet while open (a lock, seen from the phone) takes the
     await vi.advanceTimersByTimeAsync(STATUS_POLL_MS)
   })
 
-  expect(await screen.findByRole('heading', { name: 'Finalysis isn’t answering' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: `${SHORT_NAME} isn’t answering` })).toBeInTheDocument()
   expect(screen.queryByRole('banner')).not.toBeInTheDocument()
-  expect(screen.getByText(/unlock Finalysis on the computer/)).toBeInTheDocument()
+  expect(screen.getByText(new RegExp(`unlock ${SHORT_NAME} on the computer`))).toBeInTheDocument()
 })
 
 test('Settings on the computer: turn phone access on; the address, the certificate, its fingerprint, the steps', async () => {

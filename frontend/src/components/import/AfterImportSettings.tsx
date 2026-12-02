@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { imports, type AfterImport } from '../../api'
 import { hasVault, useVault } from '../../vault/VaultContext'
+import { SHORT_NAME } from '../../brand'
 
 const CHOICES: { value: AfterImport; label: string; needsVault?: boolean }[] = [
   { value: 'ASK', label: 'Ask each time' },
@@ -61,7 +62,7 @@ export default function AfterImportSettings() {
         </label>
         <p className="muted">
           A kept copy is encrypted in the vault and goes when its statement is deleted. Deleting the original works
-          in Chrome and Edge, for a file chosen or dropped in Finalysis, and is permanent; other browsers say which
+          in Chrome and Edge, for a file chosen or dropped in {SHORT_NAME}, and is permanent; other browsers say which
           file to delete yourself.
         </p>
         {message && (

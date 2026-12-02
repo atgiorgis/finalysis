@@ -1,5 +1,6 @@
 package com.finalysis.access;
 
+import com.finalysis.config.Brand;
 import java.time.Duration;
 import org.springframework.http.HttpStatus;
 
@@ -39,7 +40,7 @@ public class AccessException extends RuntimeException {
 
     static AccessException localOnly() {
         return new AccessException(HttpStatus.FORBIDDEN, "local-only",
-                "Phone access is set on the computer Finalysis runs on, not from the phone.");
+                "Phone access is set on the computer " + Brand.SHORT_NAME + " runs on, not from the phone.");
     }
 
     static AccessException settingInvalid(String why) {

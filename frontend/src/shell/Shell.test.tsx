@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { fixtures } from '../test/fixtures'
 import { renderApp } from '../test/renderApp'
+import { PRODUCT_NAME, SHORT_NAME } from '../brand'
 
 afterEach(() => {
   cleanup()
@@ -24,7 +25,7 @@ test('the root opens the Overview inside the shell', async () => {
 
   expect(await screen.findByText('/ Overview')).toBeInTheDocument()
   expect(location()).toBe('/overview')
-  expect(screen.getByText('Finalysis')).toBeInTheDocument()
+  expect(screen.getByText(SHORT_NAME)).toBeInTheDocument()
 })
 
 const TAB_NAMES = ['Overview', 'Transactions', 'Import', 'Alerts', 'Recurring', 'Chat', 'Goals', 'Settings']
@@ -40,7 +41,7 @@ test('one top bar at every width: the menu button, the logo, the tab shown, the 
 
   const bar = await screen.findByRole('banner')
   expect(within(bar).getByRole('button', { name: 'Open menu' })).toHaveAttribute('aria-expanded', 'false')
-  expect(within(bar).getByText('Finalysis')).toBeInTheDocument()
+  expect(within(bar).getByText(SHORT_NAME)).toHaveTextContent(PRODUCT_NAME)
   expect(within(bar).getByText('/ Alerts')).toBeInTheDocument()
   // The picker fills once the shell's reads are in (behind the vault gate's status read since Phase 8).
   expect(await within(bar).findByRole('combobox', { name: 'Month' })).toBeInTheDocument()

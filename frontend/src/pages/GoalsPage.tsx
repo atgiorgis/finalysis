@@ -1,3 +1,4 @@
+import { SHORT_NAME } from '../brand'
 /**
  * Goals (GOAL-06, Phase 7b; docs/plans/phase-7.md §8): the tab and its empty state only. Goal records, the monthly
  * evaluation, the report card and the advisor note are Layer 2 (docs/plans/roadmap.md): nothing here reads or writes
@@ -10,7 +11,7 @@ export default function GoalsPage() {
       <section className="card goals-empty" aria-labelledby="goals-empty-title">
         <h2 id="goals-empty-title">No goals yet</h2>
         <p>
-          Goals come in a later layer of Finalysis, once your books are complete. You will set them yourself: the chat
+          Goals come in a later layer of {SHORT_NAME}, once your books are complete. You will set them yourself: the chat
           may suggest one, and only your save creates it.
         </p>
         <p>

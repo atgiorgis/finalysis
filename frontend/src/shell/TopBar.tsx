@@ -3,8 +3,9 @@ import { useLocation } from 'react-router-dom'
 import { TABS } from '../tabs'
 import { useTheme } from '../theme'
 import { hasVault, useVault } from '../vault/VaultContext'
-import { LockIcon, LogoMark, MenuIcon, MoonIcon, SunIcon } from './icons'
+import { LockIcon, MenuIcon, MoonIcon, SunIcon } from './icons'
 import MonthPicker from './MonthPicker'
+import Brand from './Brand'
 
 /** The tab a path belongs to, for the "/ Overview" crumb; none for a page outside the tabs (`/drill`). */
 function tabLabel(pathname: string): string | null {
@@ -66,10 +67,7 @@ const TopBar = forwardRef<HTMLButtonElement, { menuOpen: boolean; onOpenMenu: ()
       >
         <MenuIcon />
       </button>
-      <span className="brand">
-        <LogoMark />
-        <span className="brand-name">Finalysis</span>
-      </span>
+      <Brand />
       {label && (
         <span className="top-bar-crumb" aria-current="page">
           / {label}

@@ -14,6 +14,7 @@ import {
 import { useDataVersion } from '../../shell/ShellData'
 import CorgiAvatar from '../chat/CorgiAvatar'
 import SelfHostControls from './SelfHostControls'
+import { SHORT_NAME } from '../../brand'
 
 /** Corgi's roles by what it does; the search embedding isn't Corgi talking, so it keeps its own name. */
 const ROLE_LABELS: Record<string, string> = {
@@ -149,7 +150,7 @@ export default function CorgiSettings({ ai }: { ai: AiStatus }) {
         <span id="settings-ai">{AI_NAME}</span>
       </h2>
       <p className="muted">
-        {AI_NAME} is the name Finalysis gives its AI. Choose where it runs; you can change it at any time.
+        {AI_NAME} is the name {SHORT_NAME} gives its AI. Choose where it runs; you can change it at any time.
       </p>
       {off && (
         <p className="corgi-off" role="status">

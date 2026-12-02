@@ -15,8 +15,8 @@ waits for a quota.
 
 | Step | What | Requirement ids | Waits on |
 |---|---|---|---|
-| **10-7** | Rename the product to "Finalysis Ledger" (display name only) | new UI-09 | nothing (**current**) |
-| **10-8a** | Benchmark edition 2: the seeded ten-year generator and the loader | QA-01, QA-04 | 10-7 |
+| **10-7** | Rename the product to "Finalysis Ledger" (display name only) | UI-09 | **done** (2026-12-02) |
+| **10-8a** | Benchmark edition 2: the seeded ten-year generator and the loader | QA-01, QA-04 | nothing (**current**) |
 | **10-8b** | Benchmark edition 2: timing at volume, chat dev set version 7, the reruns, `tiers.md` | QA-04, CAT-05, CHT-04 | 10-8a; the server (the owner's runs) |
 | **10-9a** | Public proof of concept: merge `v1` to `main`, tag `poc-1`, the README | QA-05 | 10-8b |
 | **10-9b** | Public proof of concept: the static site | new QA-08 | 10-9a |
@@ -77,6 +77,10 @@ Stopped storage (80 GB gp3) costs whatever the server costs while stopped, the s
   AI-08, AI-11, QA-04), `docs/plans/roadmap.md` version 6 (its Phase 10 list and the four layers),
   `docs/plans/phase-9.md` §10 and §11.
 - `docs/ideas/` is not in the repo, so Plan with Corgi (§4) is designed from the requirements and the brief alone.
+
+**10-7, renamed 2026-12-02:** the product's display name is "Finalysis Ledger" from step 10-7 (UI-09). Text in this
+plan written before that date says "Finalysis" and is left as written; so are the Phase 1 to 9 plans and the committed
+eval reports, which are records.
 
 ---
 
@@ -550,7 +554,7 @@ Recorded so they aren't lost; none is in Phase 10.
 
 | Step | Content | Code | The owner | Cost | Requirements |
 |---|---|---|---|---|---|
-| **10-7** | The product's display name becomes "Finalysis Ledger"; the repo, packages, config and infra names unchanged; Corgi stays | set in the step's prompt | none | $0 | UI-09 new; v1.84 |
+| **10-7** | The product's display name becomes "Finalysis Ledger"; the repo, packages, config and infra names unchanged; Corgi stays | `frontend/src/brand.ts`, `config.Brand`, the strings that read them, docs (**done**, §13) | none | $0 | UI-09 new; v1.84 |
 | **10-8a** | A seeded generator script for ten years of synthetic data (2017–2026, one household, the four accounts, about 15,000 to 20,000 transactions), committed in place of the rows; the loader extended for it | `sample-data/`, the loader | none | $0 | QA-01, QA-04 notes |
 | **10-8b** | Import, categorization and embedding timing at that volume; chat dev set version 7 with multi-year trend questions; the reruns; the edition-2 section in `docs/eval/tiers.md` | eval, `sample-data/chat/dev.yml`, docs | the timing runs and the dev v7 reruns on the server | set in the step's prompt | QA-04, CAT-05, CHT-04 notes |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
@@ -591,6 +595,15 @@ If 10-6's quota isn't approved by close-out, Phase 10 closes without it, and 10-
    remounts with the new key. Acceptable?
 8. **One Self-hosted server at a time** across regions (create refuses while one exists elsewhere), keeping one
    Tailscale name and one region setting. *Recommended: yes.*
+
+### Known issues
+
+- **The old name, on purpose (10-7).** "finalysis" or "Finalysis" stays in the repo name, the Java packages
+  (`com.finalysis`, `FinalysisApplication`), the config keys and environment variables (`finalysis.*`, `FINALYSIS_*`),
+  the database, the vault's folder and `finalysis-local-ca.cer`, the browser's `finalysis.theme` key, the scripts and
+  the infrastructure (CloudFormation names and tags, the Tailscale name, IAM statement names, the SSM path), log lines,
+  Corgi's prompt `chat-10`, the Postman file names and folders, any phone-access CA made before the rename, the Phase 1
+  to 9 plans and the committed eval reports; "Finalysis" is also the short name the app says in a sentence.
 
 ---
 
@@ -720,3 +733,54 @@ had finished: 56 tests in 17 files, all "Test timed out in 5000ms", in a 15-minu
 355 of 355 in about a minute. So "Maven fully finished first" is not enough on its own; the machine's load decides it.
 **That first run's `npm test | tail` also reported exit 0**: the pipe hid the failure. Steps now record npm's own exit
 code.
+
+### Step 10-7 notes: the product's display name, "Finalysis Ledger" (UI-09)
+
+No AWS or model call. Display name only; what keeps the old name on purpose is listed under §11, "Known issues".
+
+**What changed:**
+- **Frontend.** `frontend/src/brand.ts` holds `PRODUCT_NAME` ("Finalysis Ledger"), `SHORT_NAME` ("Finalysis") and
+  `NAME_REST` ("Ledger"). `shell/Brand.tsx` is the logo and the name, used by the top bar, the menu and every vault
+  screen: "Finalysis" in the bold it had, "Ledger" at regular weight, the same size. In the top bar "Ledger" shows from
+  768 px, the width at which the month picker joins the bar's first row; below that the bar has the logo and
+  "Finalysis". Hidden words stay in the page for a screen reader. The page title is the full name (`index.html` for the
+  moment before the app loads, `main.tsx` from the constant). Every sentence that said "Finalysis" reads `SHORT_NAME`.
+- **Backend.** `com.finalysis.config.Brand` (`PRODUCT_NAME`, `SHORT_NAME`). The messages the API returns
+  (`ReadyCheck`, `VaultService`, `AccessController`, `AccessException`) read `SHORT_NAME`, so their text is unchanged.
+  A new phone-access CA's subject is "Finalysis Ledger local CA (range)" (`LanCertificates.caSubject`). The subject is
+  never read back, so **a CA made before the rename stays in use and stays trusted on the phone**; the README's phone
+  section says so.
+- **Docs.** README (title, first paragraph, the CA note), requirements v1.84 (title, new UI-09, Done), the roadmap
+  (title, requirements version, 10-7 done), this plan (§1 note, §11 known issues, the tables), CLAUDE.md, and the
+  Postman collection's name ("Finalysis Ledger API"; its file name, folders and requests unchanged).
+
+**Where the step differs from its prompt:**
+- **Under 420 px the top bar still shows the logo alone**, as it did before the rename (the rule that hides the name
+  there so the tab's name fits is from step 7c). The prompt's "the icon and `SHORT_NAME`" holds from 420 to 767 px.
+  The layout project's phone is 375 px, so the middle state is checked at 600 px inside the same test.
+- **There is no PWA manifest and no About screen or heading** in the app (Settings' heading is "Settings"), so
+  neither was renamed, and none was added.
+- **The vault screens' headings keep the short name** ("Finalysis is locked", "Log in to Finalysis"); the full name
+  is in the brand above the card.
+- **Corgi's prompt is unchanged** ("the assistant inside Finalysis", `chat-10`): a new wording is a new prompt
+  version and a new measurement. `SystemPromptRulesTest` still pins it.
+- The roadmap is `docs/plans/roadmap.md` (the prompt's `docs/roadmap.md`); there is no `docs/architecture`.
+- The roadmap stays at version 7: the same day's version, and only its title, a status and a version reference moved.
+
+**The naming guards:**
+- Frontend, in `pathNaming.test.ts` (the existing source-reading guard): no file under `src/` or `e2e/` but `brand.ts`
+  spells "Finalysis" outside a comment; the non-test files that use `SHORT_NAME` are a list in the test, so a new use
+  of the short name is added on purpose; `index.html`'s title equals `PRODUCT_NAME`; the full name is the short name
+  and one word; and the detector is tested on strings, templates, JSX text, comments and the lowercase `finalysis.theme`.
+- Backend, `BrandTest`: no class under `src/main/java` but `Brand` has "Finalysis" in a string literal.
+
+**Tests** (each command's own exit code, none through a pipe):
+- Backend, `caffeinate -i ./mvnw clean verify`: exit 0, **3,813 tests, 0 failures, 0 errors, 1 skipped** (Maven's
+  summary; 3,808 after 10-1, plus `BrandTest` 3 and `LanCertificatesTest` 2: a new CA's name, and a CA under the
+  earlier name staying in use). The skip is `CfnLintTest`, as before.
+- Frontend, `npm test`, started after Maven had finished with the load average near 3: exit 0, **362 tests in 35
+  files, all passed** (355 in 34 before; 5 in `pathNaming.test.ts`, 2 in the new `Brand.test.tsx`). No timeouts.
+- Layout, `npm run test:layout`: exit 0, **177 passed, 1 skipped** (169 passed before, plus 8: the two `brand:` checks
+  in both themes on both projects). They check the two words' weights and size, one line, the top bar at 375, 600, 768
+  and 1280 px with the month picker still in the first row at 768, the menu, and the unlock screen.
+

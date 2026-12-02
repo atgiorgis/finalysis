@@ -103,6 +103,38 @@ class LanCertificatesTest {
     }
 
     @Test
+    void aNewCaIsNamedForTheProductInFull() {
+        LanCertificates.Material m = LanCertificates.ensure(tls, "192.168.1.157", range("192.168.1.157"), NOW);
+
+        assertThat(m.ca().getSubjectX500Principal().getName())
+                .isEqualTo("CN=Finalysis Ledger local CA (" + range("192.168.1.157").text() + ")")
+                .isEqualTo(LanCertificates.caSubject(range("192.168.1.157")));
+        assertThat(m.ca().getIssuerX500Principal()).isEqualTo(m.ca().getSubjectX500Principal());
+        assertThat(m.server().getIssuerX500Principal()).isEqualTo(m.ca().getSubjectX500Principal());
+    }
+
+    /** Step 10-7: the rename makes no new CA, so a phone that installed the earlier one keeps working. */
+    @Test
+    void aCaMadeUnderTheEarlierNameStaysInUse() throws Exception {
+        String earlier = "CN=Finalysis local CA (" + range("192.168.1.157").text() + ")";
+        LanCertificates.Material before =
+                LanCertificates.ensure(tls, "192.168.1.157", range("192.168.1.157"), NOW, earlier);
+        assertThat(before.ca().getSubjectX500Principal().getName()).isEqualTo(earlier);
+
+        LanCertificates.Material after = LanCertificates.ensure(tls, "192.168.1.157", range("192.168.1.157"), NOW);
+
+        assertThat(after.ca()).isEqualTo(before.ca());
+        assertThat(after.server()).isEqualTo(before.server());
+        assertThat(after.ca().getSubjectX500Principal().getName()).isEqualTo(earlier);
+        validate(after.server(), after.ca());
+
+        // A new server certificate (the address moved within the range) is still signed by the earlier CA.
+        LanCertificates.Material moved = LanCertificates.ensure(tls, "192.168.1.20", range("192.168.1.20"), NOW);
+        assertThat(moved.ca()).isEqualTo(before.ca());
+        validate(moved.server(), moved.ca());
+    }
+
+    @Test
     void aDamagedFileIsReplacedNotTrusted() throws Exception {
         LanCertificates.Material first = LanCertificates.ensure(tls, "192.168.1.157", range("192.168.1.157"), NOW);
         Files.writeString(tls.resolve("ca.cer.pem"), "not a certificate");

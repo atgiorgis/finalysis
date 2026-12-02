@@ -1,5 +1,6 @@
 package com.finalysis.access;
 
+import com.finalysis.config.Brand;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
@@ -64,6 +65,10 @@ import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
  *
  * Both are reused; the CA is made again when the range changes or it has 30 days left (the phone then installs the new
  * one), the server certificate when the address changes or it has 30 days left.
+ *
+ * <p>A new CA's subject carries the product's name in full ("Finalysis Ledger local CA (192.168.0.0/16)", step 10-7).
+ * The subject is never read back: a CA made under the earlier name ("Finalysis local CA (...)") is still right, stays
+ * in use, and stays trusted on the phone that installed it, until its range changes or it nears its end.
  */
 final class LanCertificates {
 
@@ -86,6 +91,16 @@ final class LanCertificates {
 
     /** The certificates for this address: the stored ones when still right, new ones otherwise. */
     static Material ensure(Path dir, String ip, LanAddresses.Range range, Instant now) {
+        return ensure(dir, ip, range, now, caSubject(range));
+    }
+
+    /** The subject a new CA gets: the product's name in full and the range it is limited to. */
+    static String caSubject(LanAddresses.Range range) {
+        return "CN=" + Brand.PRODUCT_NAME + " local CA (" + range.text() + ")";
+    }
+
+    /** As {@link #ensure(Path, String, LanAddresses.Range, Instant)}, with the subject a new CA would get. */
+    static Material ensure(Path dir, String ip, LanAddresses.Range range, Instant now, String newCaSubject) {
         try {
             Files.createDirectories(dir);
             Optional<X509Certificate> storedCa = readCertificate(dir.resolve("ca.cer.pem"));
@@ -96,7 +111,7 @@ final class LanCertificates {
                     || expiresSoon(storedCa.get(), now);
             if (newCa) {
                 KeyPair pair = newKeyPair();
-                ca = caCertificate(pair, range, now);
+                ca = caCertificate(newCaSubject, pair, range, now);
                 caKey = pair.getPrivate();
                 writeOwnerOnly(dir.resolve("ca.key.pem"), pemKey(pair.getPrivate()));
                 writeOwnerOnly(dir.resolve("ca.cer.pem"), pem(ca));
@@ -158,9 +173,9 @@ final class LanCertificates {
         return generator.generateKeyPair();
     }
 
-    private static X509Certificate caCertificate(KeyPair pair, LanAddresses.Range range, Instant now)
+    private static X509Certificate caCertificate(String subject, KeyPair pair, LanAddresses.Range range, Instant now)
             throws GeneralSecurityException, IOException, org.bouncycastle.operator.OperatorCreationException {
-        X500Name name = new X500Name("CN=Finalysis local CA (" + range.text() + ")");
+        X500Name name = new X500Name(subject);
         JcaX509ExtensionUtils utils = new JcaX509ExtensionUtils();
         X509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(name, serial(),
                 Date.from(now.minus(Duration.ofMinutes(5))), Date.from(now.plus(CA_LIFETIME)), name, pair.getPublic())

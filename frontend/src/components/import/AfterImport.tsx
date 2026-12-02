@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { imports, type AfterImport as AfterImportSetting } from '../../api'
 import { hasVault, useVault } from '../../vault/VaultContext'
 import { canDelete, deleteOriginal, type PickedFile } from './fileHandles'
+import { SHORT_NAME } from '../../brand'
 
 type Choice = 'KEEP' | 'DELETE' | 'BOTH' | 'LEAVE'
 
@@ -152,7 +153,7 @@ export default function AfterImport({ statementId, picked }: { statementId: numb
       )}
       {confirmDelete && !deletable && (
         <p role="status">
-          This browser can’t delete files for Finalysis. Delete <strong>{name}</strong> yourself (and empty the Trash).
+          This browser can’t delete files for {SHORT_NAME}. Delete <strong>{name}</strong> yourself (and empty the Trash).
         </p>
       )}
       {outcome.deleted === 'yes' && <p role="status">Deleted {name} from your disk.</p>}

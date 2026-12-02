@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { vault } from '../api'
 import { useVault } from './VaultContext'
 import { newPasswordProblem, vaultErrorText } from './vaultText'
+import { SHORT_NAME } from '../brand'
 
 /**
  * Settings → Vault (docs/plans/phase-8.md §6): where the data is, auto-lock minutes, change password, Lock now. With
@@ -26,7 +27,7 @@ export default function VaultSettings() {
   return (
     <section className="card" aria-labelledby="settings-vault">
       <h2 id="settings-vault">Vault</h2>
-      <p className="muted">Your data is in an encrypted vault on this computer, open while you use Finalysis.</p>
+      <p className="muted">Your data is in an encrypted vault on this computer, open while you use {SHORT_NAME}.</p>
       {status.collation && (
         <p role="note" className="vault-notice">
           {status.collation.action}

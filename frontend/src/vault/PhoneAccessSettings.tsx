@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { access, type AccessStatus } from '../api'
 import { hasVault, useVault } from './VaultContext'
 import { vaultErrorText } from './vaultText'
+import { SHORT_NAME } from '../brand'
 
 const REASONS: Record<string, string> = {
   'address-gone': 'This computer isn’t on that address now (another network?). Choose its current address.',
@@ -83,7 +84,7 @@ export default function PhoneAccessSettings() {
     <section className="card" aria-labelledby="settings-phone">
       <h2 id="settings-phone">Phone access</h2>
       <p className="muted">
-        Lets a phone on this network open Finalysis over HTTPS, after logging in with your password. Off by default.
+        Lets a phone on this network open {SHORT_NAME} over HTTPS, after logging in with your password. Off by default.
       </p>
       {state && (
         <form className="settings-form" noValidate onSubmit={(e) => void submit(e)}>

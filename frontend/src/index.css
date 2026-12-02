@@ -84,6 +84,11 @@
   letter-spacing: -0.02em;
 }
 
+/* "Ledger" beside "Finalysis" (step 10-7): the same size, at regular weight. */
+.brand-name-rest {
+  font-weight: 400;
+}
+
 .top-bar-crumb {
   min-width: 0;
   overflow: hidden;
@@ -155,7 +160,22 @@
   font-weight: 700;
 }
 
-/* The brand name is hidden on a narrow phone so the tab name fits; the logo stays. */
+/*
+ * The top bar's brand by width. Where the month picker is in the bar's first row (768 px and up) the name is in full;
+ * below that it is the logo and the short name; on a narrow phone the name is hidden so the tab name fits, and the logo
+ * stays. Hidden words stay in the page for a screen reader.
+ */
+@media (max-width: 767px) {
+  .top-bar .brand-name-rest {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 419px) {
   .top-bar .brand-name {
     position: absolute;

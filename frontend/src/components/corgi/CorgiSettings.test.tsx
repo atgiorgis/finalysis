@@ -6,6 +6,7 @@ import type { AiStatus } from '../../api'
 import { fixtures } from '../../test/fixtures'
 import { renderApp } from '../../test/renderApp'
 import { NAME_RULE, REGION_RULE } from './CorgiSettings'
+import { SHORT_NAME } from '../../brand'
 
 afterEach(() => {
   cleanup()
@@ -193,7 +194,7 @@ test('a 423 locks the app, as every write does', async () => {
   await user.click(screen.getByRole('radio', { name: /^Local/ }))
   await user.click(screen.getByRole('button', { name: 'Switch' }))
 
-  expect(await screen.findByRole('heading', { name: 'Finalysis is locked' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: `${SHORT_NAME} is locked` })).toBeInTheDocument()
 })
 
 test('Self-hosted needs a Tailscale name, never a web address, and a region like the backend takes it', async () => {

@@ -3,8 +3,9 @@ import { NavLink, useSearchParams } from 'react-router-dom'
 import { formatMonth } from '../format'
 import { TABS } from '../tabs'
 import { hasVault, useVault } from '../vault/VaultContext'
-import { CloseIcon, LockIcon, LogoMark, TAB_ICONS } from './icons'
+import { CloseIcon, LockIcon, TAB_ICONS } from './icons'
 import { accountsLine, useMonth, useShellData } from './ShellData'
+import Brand from './Brand'
 
 /** A tab's link, keeping the chosen month. */
 function useTabHref() {
@@ -79,10 +80,7 @@ export default function Sidebar({ onClose }: { onClose: () => void }) {
         onKeyDown={trapTab}
       >
         <div className="sidebar-head">
-          <span className="brand">
-            <LogoMark />
-            <span className="brand-name">Finalysis</span>
-          </span>
+          <Brand />
           <button type="button" className="icon-button" aria-label="Close menu" onClick={onClose}>
             <CloseIcon />
           </button>

@@ -7,6 +7,7 @@ import SetupScreen from './SetupScreen'
 import UnlockScreen from './UnlockScreen'
 import { VaultContext, type VaultControls } from './VaultContext'
 import { BrokenScreen, BusyScreen, LockFailedScreen, NotReadyNotice, UnreachableScreen } from './VaultMessages'
+import { SHORT_NAME } from '../brand'
 
 /** While unlocked: how often the status is read, so an idle or wake lock clears the screen without a click. */
 export const STATUS_POLL_MS = 30_000
@@ -173,7 +174,7 @@ export default function VaultGate({ children }: { children: ReactNode }) {
     return unreachable ? (
       <UnreachableScreen error={unreachable} onRetry={() => void refresh()} />
     ) : (
-      <p className="vault-connecting">Connecting to Finalysis…</p>
+      <p className="vault-connecting">Connecting to {SHORT_NAME}…</p>
     )
   }
 

@@ -6,6 +6,7 @@ import { fixtures } from '../test/fixtures'
 import { renderApp, type Write } from '../test/renderApp'
 import { ACTIVITY_INTERVAL_MS, STATUS_POLL_MS } from './VaultGate'
 import { RECOVERY_WARNING } from './vaultText'
+import { SHORT_NAME } from '../brand'
 
 /**
  * The vault screens (docs/plans/phase-8.md §6, §10 "Screens"): setup with the recovery key, unlock, recovery, any 423
@@ -125,7 +126,7 @@ test('unlock: a wrong password says so and clears the field; the right one opens
     return noContent()
   })
 
-  expect(await screen.findByRole('heading', { name: 'Finalysis is locked' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: `${SHORT_NAME} is locked` })).toBeInTheDocument()
   await user.type(screen.getByLabelText('Password'), 'not it')
   await user.click(screen.getByRole('button', { name: 'Unlock' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('The password is wrong.')
@@ -191,7 +192,7 @@ test('unlock: "Checking Corgi…" shows from the submit until the app opens (unl
       }
     }))
 
-  expect(await screen.findByRole('heading', { name: 'Finalysis is locked' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: `${SHORT_NAME} is locked` })).toBeInTheDocument()
   expect(screen.queryByText('Checking Corgi…')).not.toBeInTheDocument()
   await user.type(screen.getByLabelText('Password'), 'the right password')
   await user.click(screen.getByRole('button', { name: 'Unlock' }))
@@ -230,7 +231,7 @@ test('a 423 from any read switches to the unlock screen, drops the app, and unlo
   )
   // The vault locked (idle, elsewhere) before the Alerts tab read its list.
   locked = true
-  expect(await screen.findByRole('heading', { name: 'Finalysis is locked' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: `${SHORT_NAME} is locked` })).toBeInTheDocument()
   expect(screen.queryByRole('banner')).not.toBeInTheDocument()
   const accountReads = requests.filter((r) => r === '/api/accounts').length
 
@@ -258,7 +259,7 @@ test('the Lock button locks, shows the unlock screen and comes back to the same 
   const bar = await screen.findByRole('banner')
   await user.click(within(bar).getByRole('button', { name: 'Lock' }))
 
-  expect(await screen.findByRole('heading', { name: 'Finalysis is locked' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: `${SHORT_NAME} is locked` })).toBeInTheDocument()
   expect(writes.map((w) => w.url)).toEqual(['/api/vault/lock'])
   await user.type(screen.getByLabelText('Password'), 'unlock again please')
   await user.click(screen.getByRole('button', { name: 'Unlock' }))
@@ -277,7 +278,7 @@ test('the menu has Lock now too', async () => {
   await user.click(await screen.findByRole('button', { name: 'Open menu' }))
   await user.click(within(screen.getByRole('dialog', { name: 'Menu' })).getByRole('button', { name: 'Lock now' }))
 
-  expect(await screen.findByRole('heading', { name: 'Finalysis is locked' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: `${SHORT_NAME} is locked` })).toBeInTheDocument()
   expect(writes.map((w) => w.url)).toEqual(['/api/vault/lock'])
 })
 
@@ -299,7 +300,7 @@ test('while open, the status is read every 30 s, so an idle lock clears the scre
     await vi.advanceTimersByTimeAsync(STATUS_POLL_MS)
   })
 
-  expect(await screen.findByRole('heading', { name: 'Finalysis is locked' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: `${SHORT_NAME} is locked` })).toBeInTheDocument()
   expect(screen.queryByRole('banner')).not.toBeInTheDocument()
 })
 
@@ -330,11 +331,11 @@ test('not ready: the reason above the unlock form, which checks again when sent'
     '/api/status': vaultBackend('NOT_READY', {
       setUp: true,
       reason: 'pgvector-wrong-version',
-      message: 'Finalysis needs pgvector 0.8.6; the installed one is 0.8.7. See the README’s setup section.',
+      message: `${SHORT_NAME} needs pgvector 0.8.6; the installed one is 0.8.7. See the README’s setup section.`,
     }).route,
   })
 
-  expect(await screen.findByRole('heading', { name: 'Finalysis is locked' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: `${SHORT_NAME} is locked` })).toBeInTheDocument()
   expect(screen.getByRole('alert')).toHaveTextContent('needs pgvector 0.8.6; the installed one is 0.8.7')
 })
 
@@ -343,7 +344,7 @@ test('not ready before setup: the reason above the setup form', async () => {
     '/api/status': vaultBackend('NOT_READY', {
       setUp: false,
       reason: 'postgres-missing',
-      message: 'Finalysis needs PostgreSQL 17 from Postgres.app, and none was found.',
+      message: `${SHORT_NAME} needs PostgreSQL 17 from Postgres.app, and none was found.`,
     }).route,
   })
 
@@ -378,13 +379,13 @@ test('lock failed: nothing shown, and Lock again tries the lock', async () => {
   expect(await screen.findByRole('heading', { name: 'Locking didn’t finish' })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Lock again' }))
 
-  expect(await screen.findByRole('heading', { name: 'Finalysis is locked' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: `${SHORT_NAME} is locked` })).toBeInTheDocument()
   expect(writes.map((w) => w.url)).toEqual(['/api/vault/lock'])
 })
 
 test('a backend that doesn’t answer at all', async () => {
   renderApp('/overview', { '/api/status': () => Promise.reject(new TypeError('Failed to fetch')) })
 
-  expect(await screen.findByRole('heading', { name: 'Finalysis isn’t answering' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: `${SHORT_NAME} isn’t answering` })).toBeInTheDocument()
   expect(screen.getByRole('alert')).toHaveTextContent('Failed to fetch')
 })

@@ -9,6 +9,7 @@ import { useShellData } from '../../shell/ShellData'
 import { useTxnSheet } from '../../shell/TxnSheet'
 import { ALERT_LABELS } from '../alertText'
 import CorgiAvatar from './CorgiAvatar'
+import { SHORT_NAME } from '../../brand'
 
 const LIMIT_TEXT: Record<LimitHit, string> = {
   ROUNDS: 'model calls',
@@ -157,7 +158,7 @@ export default function ChatTurnView({ entry }: { entry: TurnEntry }) {
             {checked > 0 && (
               <p className="chat-figures muted">
                 <CalculatorIcon />
-                <span>Figures computed by Finalysis, not by the model · {checked} checked</span>
+                <span>Figures computed by {SHORT_NAME}, not by the model · {checked} checked</span>
               </p>
             )}
             <p className="chat-meta muted">

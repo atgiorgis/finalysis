@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { LogoMark } from '../shell/icons'
+import Brand from '../shell/Brand'
 
 /**
  * The frame of every vault screen (setup, recovery key, unlock, messages): the brand and one card, centered, nothing
@@ -9,10 +9,7 @@ export default function VaultScreen({ title, children }: { title: string; childr
   return (
     <div className="app vault-layer">
       <main className="vault-screen">
-        <span className="brand vault-brand">
-          <LogoMark />
-          <span className="brand-name">Finalysis</span>
-        </span>
+        <Brand className="vault-brand" />
         <section className="card vault-card" aria-labelledby="vault-title">
           <h1 id="vault-title">{title}</h1>
           {children}

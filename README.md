@@ -1,8 +1,9 @@
-# Finalysis
+# Finalysis Ledger
 
-Local-first personal financial analytics: import bank and card statements, categorize spending,
-and ask questions about your own data. Spring Boot backend + React (Vite, TypeScript) frontend.
-Features and their status are tracked in [docs/requirements.md](docs/requirements.md).
+Finalysis Ledger (Finalysis for short) is local-first personal financial analytics: import bank and card statements,
+categorize spending, and ask questions about your own data. Spring Boot backend + React (Vite, TypeScript) frontend.
+Features and their status are tracked in [docs/requirements.md](docs/requirements.md). "Finalysis Ledger" is the name
+on screen; the repo, the Java packages, the `finalysis.*` settings and the infrastructure keep `finalysis`.
 
 ```
 backend/      Spring Boot 4 REST API (Java 21, Maven wrapper) — runs on :8080
@@ -343,7 +344,9 @@ phone on your home network in:
      Settings. To remove it: delete the profile.
 
    The CA can only vouch for addresses in your home network's range (a name constraint), so even if its key leaked it
-   couldn't impersonate another site.
+   couldn't impersonate another site. The phone lists it as "Finalysis Ledger local CA (your range)". A CA made before
+   the app was renamed is listed as "Finalysis local CA (your range)": it stays in use and stays trusted, and there is
+   nothing to install again until the app makes a new one (the range changed, or the CA is within 30 days of its end).
 4. On the phone, open the address Settings shows (`https://<address>:<port>`) and log in with the vault's password.
    macOS may ask once whether Java may accept incoming connections: allow it, or the phone can't reach the listener.
 

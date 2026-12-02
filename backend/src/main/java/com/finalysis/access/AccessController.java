@@ -1,5 +1,6 @@
 package com.finalysis.access;
 
+import com.finalysis.config.Brand;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.util.Set;
@@ -77,7 +78,8 @@ class AccessController {
         int port = body.port() == null ? current.port() : body.port();
         String address = body.address() == null ? current.address() : body.address();
         if (port < 1024 || port > 65535 || reserved.contains(port) || port == request.getLocalPort()) {
-            throw AccessException.settingInvalid("Choose a port from 1024 to 65535 that Finalysis doesn't already use.");
+            throw AccessException.settingInvalid(
+                    "Choose a port from 1024 to 65535 that " + Brand.SHORT_NAME + " doesn't already use.");
         }
         if (enabled && (addresses.range(address).isEmpty() || !addresses.available().contains(address))) {
             throw AccessException.settingInvalid("Choose one of this computer's home-network addresses.");

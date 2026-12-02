@@ -7,6 +7,7 @@ import { VaultContext } from '../../vault/VaultContext'
 import AfterImport from './AfterImport'
 import FileDrop from './FileDrop'
 import type { OriginalFile, PickedFile } from './fileHandles'
+import { SHORT_NAME } from '../../brand'
 
 /**
  * What happens to a statement file after its import (docs/plans/phase-8.md §7, §10 "Statement files"): keep a copy in
@@ -121,7 +122,7 @@ test('a browser without file handles: the app says which file to delete yourself
 
   await user.click(await screen.findByRole('button', { name: 'Delete the original' }))
 
-  expect(screen.getByText(/can’t delete files for Finalysis/)).toHaveTextContent(`Delete ${FILE.name} yourself`)
+  expect(screen.getByText(new RegExp(`can’t delete files for ${SHORT_NAME}`))).toHaveTextContent(`Delete ${FILE.name} yourself`)
   expect(screen.queryByRole('button', { name: 'Delete it permanently' })).not.toBeInTheDocument()
 })
 
