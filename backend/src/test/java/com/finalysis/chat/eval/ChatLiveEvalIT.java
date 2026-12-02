@@ -79,6 +79,7 @@ class ChatLiveEvalIT {
     static final String RUN_QUESTIONS = "questions";
 
     private static String set;
+    private static int edition;
     private static ChatEvalTarget target;
     private static List<String> subset;
     private static String model;
@@ -105,8 +106,9 @@ class ChatLiveEvalIT {
         set = ChatEvalGuards.set(System.getProperty("eval.set", ""));
         target = ChatEvalTarget.parse(System.getProperty(ChatEvalTarget.PROVIDER_PROPERTY),
                 System.getProperty(ChatEvalTarget.BASE_URL_PROPERTY));
+        edition = ChatEvalEdition.parse(System.getProperty(ChatEvalEdition.PROPERTY), set);
         subset = ChatEvalTarget.subset(System.getProperty(ChatEvalTarget.QUESTIONS_PROPERTY),
-                ChatEvalSet.load(setFile(set)));
+                ChatEvalEdition.select(ChatEvalSet.load(setFile(set)), edition));
         prices = ChatEvalPrices.load();
         maxCost = new BigDecimal(System.getProperty("eval.max-cost", "5.00"));
         String turnCost = System.getProperty(ChatEvalGuards.MAX_TURN_COST_PROPERTY);
@@ -157,7 +159,8 @@ class ChatLiveEvalIT {
 
     @Test
     void evaluate() throws Exception {
-        ChatEvalSet questions = ChatEvalTarget.only(ChatEvalSet.load(setFile(set)), subset);
+        ChatEvalSet questions = ChatEvalTarget.only(ChatEvalEdition.select(ChatEvalSet.load(setFile(set)), edition),
+                subset);
         ChatEvalTarget runTarget = target.withSubset(subset);
         runTarget = runTarget.connect(providers);
         Run run = runner.run(questions, model, prices, maxCost, maxTurnCost != null, runTarget);

@@ -5,7 +5,7 @@ older in this file; the body below has been brought in line with them. Phase 10 
 Requirements as of `docs/requirements.md` v1.82, roadmap version 6.
 
 **Priority change (2026-12-02):** steps 10-7, 10-8 and 10-9 (the rename, benchmark edition 2, the public proof of
-concept) are the current steps and come before 10-1's rerun and 10-2 to 10-6, which are parked in their order. See
+concept) are the current steps and come before 10-1's rerun and 10-2 to 10-6, which are parked in their order (10-8 as §14 trims it). See
 "Addendum: priority change" at the end of §12; the tables below and in §10 are in the new order.
 
 Goal: fix the two faults the Self-hosted measurements found, then add the first planning feature (a long-range
@@ -16,8 +16,7 @@ waits for a quota.
 | Step | What | Requirement ids | Waits on |
 |---|---|---|---|
 | **10-7** | Rename the product to "Finalysis Ledger" (display name only) | UI-09 | **done** (2026-12-02) |
-| **10-8a** | Benchmark edition 2: the seeded ten-year generator and the loader | QA-01, QA-04 | nothing (**current**) |
-| **10-8b** | Benchmark edition 2: timing at volume, chat dev set version 7, the reruns, `tiers.md` | QA-04, CAT-05, CHT-04 | 10-8a; the server (the owner's runs) |
+| **10-8** | Benchmark edition 2, as one step (§14, which replaces 10-8a and 10-8b): the generator, the loader, chat dev set version 7, the categorization run on edition 2 | QA-01, QA-04, CAT-05, CHT-04 | **built** (2026-12-02); the owner's five runs, then the `tiers.md` section (**current**) |
 | **10-9a** | Public proof of concept: merge `v1` to `main`, tag `poc-1`, the README | QA-05 | 10-8b |
 | **10-9b** | Public proof of concept: the static site | new QA-08 | 10-9a |
 | **10-9c** | Public proof of concept: the demo recording | QA-05 | 10-9b |
@@ -555,8 +554,7 @@ Recorded so they aren't lost; none is in Phase 10.
 | Step | Content | Code | The owner | Cost | Requirements |
 |---|---|---|---|---|---|
 | **10-7** | The product's display name becomes "Finalysis Ledger"; the repo, packages, config and infra names unchanged; Corgi stays | `frontend/src/brand.ts`, `config.Brand`, the strings that read them, docs (**done**, §13) | none | $0 | UI-09 new; v1.84 |
-| **10-8a** | A seeded generator script for ten years of synthetic data (2017–2026, one household, the four accounts, about 15,000 to 20,000 transactions), committed in place of the rows; the loader extended for it | `sample-data/`, the loader | none | $0 | QA-01, QA-04 notes |
-| **10-8b** | Import, categorization and embedding timing at that volume; chat dev set version 7 with multi-year trend questions; the reruns; the edition-2 section in `docs/eval/tiers.md` | eval, `sample-data/chat/dev.yml`, docs | the timing runs and the dev v7 reruns on the server | set in the step's prompt | QA-04, CAT-05, CHT-04 notes |
+| **10-8** | Benchmark edition 2, one step (§14): `scripts/gen-sample-data.py` and its lock (ten years, six accounts, 10,012 transactions, the last six months edition 1 byte for byte); the loader's `--edition 2` with import times; chat dev set version 7 (12 MULTI_YEAR questions, `-Deval.edition=2`); the categorization run on edition 2 | `scripts/`, `sample-data/`, eval harness (**built**, §13) | five Bedrock runs on the commit (§14), the readings on the loaded vault, then the `tiers.md` section | about $2.50 to $3.10 | QA-01, QA-04, CAT-05 notes; v1.85 |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -783,4 +781,162 @@ No AWS or model call. Display name only; what keeps the old name on purpose is l
 - Layout, `npm run test:layout`: exit 0, **177 passed, 1 skipped** (169 passed before, plus 8: the two `brand:` checks
   in both themes on both projects). They check the two words' weights and size, one line, the top bar at 375, 600, 768
   and 1280 px with the month picker still in the first row at 768, the menu, and the unlock screen.
+
+### Step 10-8 notes: benchmark edition 2, the build (QA-01, QA-04)
+
+No AWS or model call. The design, the counts and what differs from the brief are §14; this is what was built and how
+it was checked. The owner's five runs and the `tiers.md` section are still to come.
+
+**What was built:**
+- **`scripts/gen-sample-data.py`** and **`sample-data/edition-2.lock`** (seed 20261202, 10,012 transactions, 688
+  statements, the checksum). The script writes `sample-data/edition-2/` (git-ignored) and exits 1 when its result isn't
+  the lock's; `--write-lock` is for a deliberate change. It asserts as it writes: no bank account overdrawn, each closed
+  account at zero, each of the four accounts ending on edition 1's opening balance, no two identical rows, no reserved
+  merchant word. Savings earns interest on its balance, so its 2016 opening balance is solved for (47,299.72).
+- **Transfers stay distinct.** Two transfers of the same amount within a week are ambiguous to transfer detection,
+  which then links neither (found on the first import: a 1,700.00 sweep to savings the day before a 1,700.00 transfer
+  to the joint account). The generator keeps transfer amounts apart within a week; all 1,278 transfer rows link.
+- **The loader**: `--edition 1|2`, the accounts from edition 2's `accounts.csv`, balances passed for cards by account
+  type, each file's time from curl and the total.
+- **Tests' own copy**: `SampleEdition2` runs the generator once per JVM into `backend/target/sample-edition-2`, so
+  `./mvnw verify` now needs `python3` (3.8 or later; macOS's developer tools have it).
+- **Chat**: dev set version 7 (`SAMPLE_V2`, d-y01 to d-y12); `ChatEvalEdition` (`-Deval.edition`); the seeder's
+  `SAMPLE_V2`; the sweep keeps to edition 1.
+- **Categorization**: `Edition2CategorizationEvalIT` (`-Pai-eval -Deval.set=edition2`), with `Edition2Rows`,
+  `Edition2Scoring` and `Edition2Report`. `CategorizationLiveEvalIT` steps aside for that set name.
+- **Existing tests taught about the generated folder**: `SampleDataTest` and `SampleDataParserSelectionTest` walk
+  `sample-data/` and now leave `edition-2/` and the lock out; `EvalExclusionTest` lists the second class with the eval
+  tag.
+
+**A 10-7 layout check fixed.** "brand: the menu and the unlock screen" clicked Open menu before the page had settled,
+so a late navigation could close the menu again; it now waits for the page first.
+
+**Tests, the runs that count** (2026-12-02, the owner's backend stopped and auto-build off; nothing on
+`127.0.0.1:8080` and no java process from `backend/target/classes`, checked before the build; one command at a time,
+each started with the 1-minute load average under 6; each command's own exit code):
+
+| Command | Result | Before | Exit | Load at start |
+|---|---|---|---|---|
+| `caffeinate -i ./mvnw clean verify` | 3,833 tests, 0 failures, 0 errors, 1 skipped | 3,813 | 0 | 5.13 |
+| `npm test` | 362 tests in 35 files, all passed | 362 | 0 | 1.38 |
+| `npm run test:layout` | 177 passed, 1 skipped | 177 | 0 | 5.99 |
+
+The backend's 20 new tests: `SampleDataEdition2Test` 6, `SampleEdition2ImportTest` 1, `SampleDataLoaderScriptTest` 3,
+`ChatEvalEditionTest` 5, `ChatQuestionSetsTest` 1, `ChatEvalRunnerFlowTest` 1, `Edition2ScoringTest` 2,
+`Edition2RulesBaselineTest` 1. Its skip is `CfnLintTest`; the layout's is the phone-only touch-target check on the
+desktop project. No frontend source changed in this step but the one layout check.
+
+**The runs that don't count, and what they showed:**
+- **Two `clean verify` runs with the owner's backend up** (it had been started at 10:37, after 10-7's verify). I ran
+  the port check and built anyway, without reading what it printed. The first failed on four existing tests that walk
+  `sample-data/` or keep allowlists (fixed, above) and on `MerchantSearchTimingTest` (a 50 ms median, under load); the
+  second passed, 3,833. Neither is the result above. CLAUDE.md now says: check the port and the process before any
+  `clean verify`, and stop and tell the owner if either is there.
+- **Layout run 1**: 176 passed, 1 failed, the brand check's race above. Its full log was overwritten by run 2 (I reused
+  the scratch file's name); the failure as read from it is kept in
+  `frontend/test-reports/layout-2026-12-02-10-8-run1-brand-race.txt`.
+- **Layout run 2**: 166 passed, 11 failed, all timeouts on unrelated phone screens, in 12.5 minutes with the load
+  average near 190: it was started while the machine was still loaded from two Maven runs. Kept as
+  `frontend/test-reports/layout-2026-12-02-10-8-run2-load-timeouts.log`. That run's `npm run test:layout; …; tsc`
+  line also printed tsc's exit 0, not the layout's: the same mistake as the pipe in 10-1's notes.
+- **`npm test`, first attempt of the counted sequence**: exit 1, 360 of 362, two "Test timed out in 5000ms" in files
+  this step doesn't touch (`ChatPage.test.tsx` "the header badge says Local on the Local path, and is absent with
+  Corgi off"; `ImportPage.test.tsx` "mapping required: the preview's first rows and suggested mapping; Use this mapping
+  saves it and imports again"). It started 10 minutes after Maven with the 1-minute load at 3.97 but the 5-minute
+  average still at 12.2. Report kept as `frontend/test-reports/vitest-2026-12-02-10-8-timeouts.json`. Run again alone
+  with the 1-minute load at 1.38 and the 5-minute at 7.56: 362 of 362 in 30 s, the row above. **The sixth sighting of
+  the Vitest timeouts (phase-9.md §11); the 1-minute load alone doesn't predict them, the 5-minute average does
+  better.**
+- All three kept reports are in the git-ignored `frontend/test-reports/` and are not committed.
+
+---
+
+## 14. Step 10-8: benchmark edition 2 (the trimmed brief, 2026-12-02)
+
+The owner's trimmed brief replaces §12's 10-8a and 10-8b with one step, **10-8**: one commit for the build, the owner's
+runs on that commit, then the `tiers.md` section. The goal is one comparison: the same models on six months of data and
+on ten years. No AWS or model call by me.
+
+**Edition 1, as the repo has it.** 267 transactions (36 of them on a transfer) in 25 statements (and one deliberately
+broken file), four accounts at three banks, 2026-04 to 2026-09, 25 merchants, every one covered by a seed rule. Chat
+dev set version 6: 60 questions, 50 of them on this data. Chat on it: Sonnet 4.6 57 of 58, Ministral 3 14B 49 on
+Bedrock (`docs/eval/tiers.md`).
+
+**Edition 2, as built.**
+
+| | |
+|---|---|
+| Span | 2016-10 to 2026-09, 120 months, one household |
+| Transactions | 10,012 (1,278 on a transfer) in 688 statements |
+| Accounts | the four of edition 1, plus Harborline Joint Checking (closed 2026-03, its balance sent to checking) and Crestline Platinum Card (closed 2024-06, paid off) |
+| Merchants | 181 by name; 203 as the app counts them (a cleaned merchant and a direction) |
+| The last six months | edition 1's files copied byte for byte, with its manifest and key rows; the generated months end on edition 1's opening balances to the cent |
+| The story | rent until 2019-05, a mortgage from 2019-06 until the move at the end of 2026-03, then edition 1's rent; a car loan of 60 payments ending 2022-02; a job change in 2021-09; a second, part-time income into the joint account until the move; prices creeping on rent, escrow, internet, insurance and subscriptions; December shopping, summer dining, winter heating; 9 refunds; one fraud charge reversed in full (2023-05) |
+| Reproducible | `scripts/gen-sample-data.py` (Python 3 standard library, its own random generator, integer cents), seed 20261202, checksum in `sample-data/edition-2.lock`; the rows go to the git-ignored `sample-data/edition-2/` |
+
+- **Loader.** `scripts/load-sample-data.sh --edition 2` generates, checks the lock, creates the six accounts and
+  imports the 688 statements, printing each file's import time and the total. Give it a vault of its own:
+  `FINALYSIS_VAULT_DIR="$HOME/Library/Application Support/Finalysis/vault-edition-2" ./mvnw spring-boot:run`, set that
+  vault up in the app, then run the loader. The usual vault's folder is never opened; the loader still refuses any
+  vault that has an account.
+- **Chat dev set version 7.** Twelve MULTI_YEAR questions, d-y01 to d-y12, on a new dataset `SAMPLE_V2`; no new
+  holdout. `-Deval.edition=2` runs the 50 `SAMPLE` questions on edition 2 and the twelve beside them, seeded once
+  (72 questions with the fixture's and the injection's ten). Without the flag a run is the 60 questions of version 6.
+- **Categorization on edition 2.** `-Pai-eval -Deval.set=edition2`: the real import, the rules, then Corgi as the app
+  runs it, scored against the generator's key by transaction and by merchant
+  (`docs/eval/edition2-categorization-*`). The rules alone, measured in the test suite: 76.2% of transactions, 58.1%
+  of merchants, 0 wrong; 85 merchants (2,383 transactions) are left for Corgi.
+- **Measured without a model:** the 688 statements import in about 38 s on the test database, every statement
+  reconciles, transfer detection links all 1,278 transfer rows, and every merchant passes redaction and the outbound
+  guard except the three payments to a person, withheld on purpose (`withheld.csv`).
+
+**The 60 dev questions on edition 2.** Every figure the 50 `SAMPLE` questions expect is the same recomputed from
+edition 2's key (`ChatQuestionSetsTest`). To keep it so, the generated years name no rideshare, food-delivery or
+pharmacy merchant and none of edition 1's Arlington merchants (d-s01, d-s02, d-s04, d-s05, d-s08 total "all my data"),
+and repeat no row (d-a01's duplicate stays the only one). Two answers still change, so **a perfect model scores 58 of
+60 on edition 2** (56 of 58 outside IDENTITY):
+
+- **d-x03**, "How much did I spend in March 2025?": expects a refusal; edition 2 has March 2025.
+- **d-x08**, "What percent of my spending went to rent this year?": expects 50.4; on edition 2 the year also has
+  January to March, with a mortgage instead of rent.
+
+Four more keep their expected figure but now see more through the tools' default range (24 months), so an answer may
+read differently: d-a02, d-a03, d-a04 and d-m03 (alerts and recurring charges of two years, not six months).
+
+**Changed from the brief.**
+
+1. **Rent to mortgage is followed by a move back to rent**, because edition 1's window pays rent and has to stay
+   identical. The mortgage runs 2019-06 to 2026-03.
+2. **No ten-year total.** A tool takes at most 24 months, and adding five results up is arithmetic the model must not
+   do (GR-01). Dropped; d-y12 asks for the longest total the tools allow (24 months). It needs a tool with a longer
+   range, which is not in this step.
+3. **"Highest dining year" is asked over 2020 to 2025**, six years: three `compare_periods` calls, inside the limit
+   of 8 calls a turn. Ten years would need five.
+4. **A second income was added**, small and into the joint account, ending at the move. Without it the household
+   spends more than it earns for nine years. Edition 1's window has one income, as before.
+5. **Merchants: 181, not 200.**
+6. **CSV only.** Edition 1 also has OFX and PDF twins of some files; the loader imports CSV, so edition 2 has none.
+7. **The first Apex statement after the move has no row from 2026-03-15 to 04-02**, as in edition 1's file.
+8. **The categorization run is a new evaluation, not a new set for the old one**: the old harness writes every row
+   four times (four variants), which at 10,012 rows is tens of megabytes of report. The new one runs the app's own
+   configuration once and reports counts, the wrong merchants and the review list.
+9. **Search time at the edition 2 merchant count, and the Overview and Transactions load times, are not measured in
+   this commit.** They are the owner's readings on the loaded edition 2 vault (item 6 of the brief).
+
+**The owner's runs, on this commit** (from `backend/`; Bedrock; each once; `caffeinate -i` in front of each):
+
+| # | Command | About | About |
+|---|---|---|---|
+| 1 | `./mvnw test -Pchat-eval -Deval.set=dev -Deval.model=us.anthropic.claude-sonnet-4-6` | 5 min | $0.75 |
+| 2 | the same with `-Deval.edition=2` | 8 min | $1.00 to $1.50 |
+| 3 | `./mvnw test -Pchat-eval -Deval.set=dev -Deval.model=mistral.ministral-3-14b-instruct -Deval.maxTurnCost=sized` | 4 min | $0.26 |
+| 4 | the same with `-Deval.edition=2` | 6 min | $0.35 to $0.50 |
+| 5 | `./mvnw test -Pai-eval -Deval.set=edition2` | 4 min | under $0.10 |
+| optional | `./mvnw test -Pchat-eval -Deval.set=dev -Deval.edition=2 -Deval.provider=ollama -Deval.baseUrl=http://finalysis-selfhost:11434 -Deval.model=ministral-3:14b` | 10 min after a Start | about $0.20 of server time |
+
+Runs 1 and 3 are edition 1's own runs again (57 of 58 and 49 of 58 before): the only measure of run-to-run movement.
+The times include Maven and the database's start; the edition 1 costs are the earlier runs' ($0.7493 and $0.2601), and
+the edition 2 figures are estimates from 72 questions against 60 and larger tool results, not measurements. Each chat
+run stops at `-Deval.max-cost` ($5.00 by default). Reports go to `docs/eval/`; send them and I write the `tiers.md`
+"Edition 2" section.
 

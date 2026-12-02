@@ -20,6 +20,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
@@ -53,6 +54,8 @@ import org.springframework.test.context.DynamicPropertySource;
  */
 @Tag(NoCloudAiGuard.EVAL_TAG)
 @EnabledIfSystemProperty(named = NoCloudAiGuard.EVAL_PROPERTY, matches = "true")
+// -Deval.set=edition2 is the other evaluation of this profile (Edition2CategorizationEvalIT), not a set of this one.
+@DisabledIfSystemProperty(named = "eval.set", matches = Edition2CategorizationEvalIT.SET)
 @IntegrationTest
 @ActiveProfiles("aws")
 @Import({EvalSeeder.class, EvalRunner.class})

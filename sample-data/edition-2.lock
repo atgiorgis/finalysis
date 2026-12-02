@@ -1,0 +1,8 @@
+# Edition 2 of the synthetic sample data: what scripts/gen-sample-data.py must produce.
+# The rows are not committed. Rewritten only by --write-lock, after a deliberate change.
+edition=2
+seed=20261202
+transactions=10012
+statements=688
+merchants=181
+sha256=fdd7a22a1d5d12ad99da89d39b671dc9790a862ac6ff56b5b269ceeb97bab1b1

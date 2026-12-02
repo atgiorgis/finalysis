@@ -8,6 +8,7 @@ import com.finalysis.categorize.MerchantIndexRefresh;
 import com.finalysis.chat.ChatInjectionFixture;
 import com.finalysis.chat.eval.ChatEvalResults.IndexBuild;
 import com.finalysis.support.ImportTestSupport;
+import com.finalysis.support.SampleEdition2;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,9 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>{@code SAMPLE}: {@code sample-data/statements/} with {@code answer-key.csv}'s categories, and the accounts
  *       named as a user would name them ({@link #SAMPLE_NAMES}, step 8b), so questions such as "my Summit card" have
  *       an account name to be redacted to its alias;</li>
+ *   <li>{@code SAMPLE_V2}: edition 2 of the sample data (docs/plans/phase-10.md §14), the ten years
+ *       {@code scripts/gen-sample-data.py} generates, with its own answer key's categories and its six accounts named
+ *       the same way; only an {@code -Deval.edition=2} run asks for it;</li>
  *   <li>{@code FIXTURE}: the analytics fixture ({@code sample-data/analytics/}) with its categories;</li>
  *   <li>{@code INJECTION}: the chat injection fixture ({@code sample-data/chat/injection/}).</li>
  * </ul>
@@ -39,7 +43,9 @@ class ChatEvalSeeder {
             "northfield-checking", List.of("Northfield Checking", "Northfield Credit Union"),
             "northfield-savings", List.of("Northfield Savings", "Northfield Credit Union"),
             "apex-visa", List.of("Apex Visa", "Apex Bank"),
-            "summit-card", List.of("Summit Card", "Summit Financial"));
+            "summit-card", List.of("Summit Card", "Summit Financial"),
+            "harborline-joint", List.of("Harborline Joint", "Harborline Bank"),
+            "crestline-card", List.of("Crestline Card", "Crestline Bank"));
 
     private final ImportTestSupport support;
     private final JdbcTemplate jdbc;
@@ -71,6 +77,17 @@ class ChatEvalSeeder {
         Map<String, Long> accounts = switch (dataset) {
             case "SAMPLE" -> {
                 SampleDataImport sample = new SampleDataImport(support, json);
+                Map<String, Long> ids = sample.load();
+                sample.applyAnswerKey(jdbc, ids);
+                ids.forEach((slug, id) -> {
+                    List<String> names = SAMPLE_NAMES.get(slug);
+                    jdbc.update("UPDATE account SET name = ?, institution = ? WHERE id = ?", names.get(0),
+                            names.get(1), id);
+                });
+                yield ids;
+            }
+            case ChatEvalEdition.EDITION_2 -> {
+                SampleDataImport sample = SampleEdition2.importer(support, json);
                 Map<String, Long> ids = sample.load();
                 sample.applyAnswerKey(jdbc, ids);
                 ids.forEach((slug, id) -> {

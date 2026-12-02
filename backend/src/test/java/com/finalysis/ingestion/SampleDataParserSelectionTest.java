@@ -48,10 +48,16 @@ class SampleDataParserSelectionTest {
         }
     }
 
+    /**
+     * The committed sample files. Edition 2 (docs/plans/phase-10.md §14) is not among them: its rows are generated into
+     * the git-ignored {@code edition-2/} and pinned by {@code edition-2.lock}, and {@code SampleEdition2ImportTest}
+     * imports every one of its statements.
+     */
     static Stream<Path> sampleFiles() throws IOException {
         try (Stream<Path> files = Files.walk(ImportTestSupport.SAMPLE_DATA)) {
             return files.filter(Files::isRegularFile)
                     .map(ImportTestSupport.SAMPLE_DATA::relativize)
+                    .filter(path -> !path.startsWith("edition-2") && !path.equals(Path.of("edition-2.lock")))
                     .sorted()
                     .toList()
                     .stream();

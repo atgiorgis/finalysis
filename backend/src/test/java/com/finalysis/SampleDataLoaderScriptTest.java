@@ -323,6 +323,62 @@ class SampleDataLoaderScriptTest {
         assertThat(Files.readString(SCRIPT)).doesNotContain("--host").contains("http://127.0.0.1:");
     }
 
+    /** Phase 10 step 10-8a: each file's import time, and the total. */
+    @Test
+    void everyFileIsTimedAndTheTotalIsPrinted() throws Exception {
+        Run run = run("");
+
+        assertThat(run.exit()).as(run.output()).isZero();
+        assertThat(run.output())
+                .containsPattern("northfield-checking_2026-04\\.csv +imported: 12 transactions, 0 duplicates, "
+                        + "balance check PASSED in \\d+\\.\\d s\\n")
+                .containsPattern("\\(expected: the deliberately broken June file\\) in \\d+\\.\\d s\\n")
+                .containsPattern("\\nImport time: \\d+\\.\\d s for 26 files \\(edition 1\\)\\n");
+    }
+
+    /**
+     * Edition 2 (docs/plans/phase-10.md §14): the script generates the ten years first, checks them against the lock,
+     * creates the six accounts of {@code accounts.csv} and imports every statement of the generated manifest, the
+     * cards with their balances.
+     */
+    @Test
+    void editionTwoIsGeneratedThenItsSixAccountsAndEveryStatementAreLoaded() throws Exception {
+        assumeTrue(Files.isExecutable(Path.of("/usr/bin/python3")), "python3");
+        Run run = run("", "--edition", "2");
+
+        assertThat(run.exit()).as(run.output()).isZero();
+        List<String[]> generated = Files.readAllLines(REPO.resolve("sample-data/edition-2/statements-manifest.csv"))
+                .stream().skip(1).map(line -> line.split(",", -1)).toList();
+        assertThat(generated).hasSizeGreaterThan(600);
+        assertThat(run.output())
+                .contains("Account: Harborline Joint Checking (Harborline Bank, CHECKING ending 4410)")
+                .contains("Account: Crestline Platinum Card (Crestline, CREDIT_CARD ending 7781)")
+                .contains("crestline-card: the suggested CSV mapping saved")
+                .contains("Files: " + (generated.size() - 1) + " imported, 1 already imported, 0 in the review queue, "
+                        + "0 refused")
+                .containsPattern("Import time: \\d+\\.\\d s for " + generated.size() + " files \\(edition 2\\)");
+        assertThat(lines().stream().filter(line -> line.equals("POST /api/accounts"))).hasSize(6);
+        List<Call> imports = calls.stream().filter(c -> c.target().contains("/imports?")).toList();
+        assertThat(imports.stream().map(c -> fileName(c.body())))
+                .containsExactlyElementsOf(generated.stream().map(r -> Path.of(r[0]).getFileName().toString()).toList());
+        // The cards print no balance, so theirs come from the manifest; the bank accounts print their own.
+        assertThat(imports).filteredOn(c -> fileName(c.body()).startsWith("crestline-card"))
+                .allSatisfy(c -> assertThat(c.target()).contains("openingBalance=").contains("closingBalance="));
+        assertThat(imports).filteredOn(c -> fileName(c.body()).startsWith("harborline-joint"))
+                .isNotEmpty().allSatisfy(c -> assertThat(c.target()).doesNotContain("Balance="));
+    }
+
+    @Test
+    void anEditionOtherThanOneOrTwoIsRefused() throws Exception {
+        Run run = run("", "--edition", "3");
+
+        assertThat(run.exit()).isNotZero();
+        assertThat(run.output()).contains("--edition must be 1 or 2");
+        assertThat(calls).isEmpty();
+        assertThat(run("", "--help").output()).contains("--edition 1|2").contains("FINALYSIS_VAULT_DIR")
+                .contains("vault-edition-2");
+    }
+
     @Test
     void aPortThatIsNotANumberIsRefused() throws Exception {
         ProcessBuilder builder = new ProcessBuilder("/bin/bash", SCRIPT.toString(), "--port", "80;rm").redirectErrorStream(true);

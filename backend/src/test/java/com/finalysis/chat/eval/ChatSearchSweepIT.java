@@ -144,7 +144,9 @@ class ChatSearchSweepIT {
             throw new EvalRefusedException("The context isn't on the " + connected.path() + " path; nothing was sent");
         }
         String embeddingModel = providers.state().providers().embedding().modelId();
-        ChatEvalSet dev = ChatEvalSet.load(ImportTestSupport.SAMPLE_DATA.resolve("chat/dev.yml"));
+        // The sweep is edition 1's: the set without the questions written for edition 2.
+        ChatEvalSet dev = ChatEvalEdition.select(
+                ChatEvalSet.load(ImportTestSupport.SAMPLE_DATA.resolve("chat/dev.yml")), 1);
         SearchSweepRunner.Sweep sweep = runner.run(dev, SearchSweepRunner.loadQueries());
         assertThat(recorder.totalCalls()).as("the sweep calls no chat model").isZero();
         return new SearchSweepReport(git.commit(), git.dirty(), startedAt.toString(), connected, embeddingModel,

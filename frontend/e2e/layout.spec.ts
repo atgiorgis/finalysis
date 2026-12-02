@@ -843,6 +843,9 @@ for (const theme of ['dark', 'light'] as const) {
     await page.addInitScript((t) => localStorage.setItem('finalysis.theme', t), theme)
     await mockApi(page)
     await page.goto('/overview?month=2026-09')
+    // The page has settled before the menu opens: a click while it still loads can land before a navigation that
+    // closes the menu again (seen once under load, 10-8 notes).
+    await expect(page.getByText('Where it went')).toBeVisible()
     await page.getByRole('button', { name: 'Open menu' }).click()
     const menu = page.getByRole('dialog', { name: 'Menu' })
     await expect(menu.locator('.brand-name')).toHaveText(PRODUCT_NAME)

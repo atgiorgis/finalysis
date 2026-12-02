@@ -176,7 +176,9 @@ class EvalExclusionTest {
             }
         }
 
-        assertThat(tagged).containsExactly(Path.of("CategorizationLiveEvalIT.java"));
+        // The two evaluations of the ai-eval profile: the labeled sets, and edition 2 (-Deval.set=edition2).
+        assertThat(tagged).containsExactlyInAnyOrder(Path.of("CategorizationLiveEvalIT.java"),
+                Path.of("Edition2CategorizationEvalIT.java"));
     }
 
     /** In this build the switch is off, so the guard stays in force even for the tagged class. */

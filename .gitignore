@@ -26,6 +26,8 @@ private-data/
 *.tif
 *.tiff
 !sample-data/**
+# Edition 2 of the sample data is generated (scripts/gen-sample-data.py); only its lock is committed.
+sample-data/edition-2/
 
 
 # Model files (local LLM weights, OCR language data)

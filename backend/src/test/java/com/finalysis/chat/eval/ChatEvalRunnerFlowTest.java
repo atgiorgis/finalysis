@@ -111,4 +111,57 @@ class ChatEvalRunnerFlowTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM txn", Integer.class)).as("left empty").isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_conversation", Integer.class)).isZero();
     }
+
+    /**
+     * Edition 2 (docs/plans/phase-10.md §14), seeded as an {@code -Deval.edition=2} run seeds it: the ten generated
+     * years with their own answer key. The real tools return, for edition 1's six months, edition 1's figure, and for
+     * the earlier years the figures the MULTI_YEAR questions expect (recomputed from the key by
+     * {@code ChatQuestionSetsTest}).
+     */
+    @Test
+    void edition2IsSeededOnceAndTheToolsReturnTheKeysFigures() throws Exception {
+        Dataset edition2 = new Dataset(ChatEvalEdition.EDITION_2, LocalDate.of(2026, 10, 15));
+        ChatEvalSet set = new ChatEvalSet("dev", 7, "sha", Map.of(ChatEvalEdition.EDITION_2, edition2), List.of(),
+                List.of(
+                        new Question("t-l01", "assistant", "LOOKUP", ChatEvalEdition.EDITION_2, List.of(), List.of(
+                                turn("What did I spend on dining in June 2026?", Expect.ANSWER, "get_category_totals",
+                                        "190.10"))),
+                        new Question("t-y02", "assistant", "MULTI_YEAR", ChatEvalEdition.EDITION_2, List.of(), List.of(
+                                turn("How much did I spend on dining in 2023?", Expect.ANSWER, "get_category_totals",
+                                        "6463.31"))),
+                        new Question("t-y12", "assistant", "MULTI_YEAR", ChatEvalEdition.EDITION_2, List.of(), List.of(
+                                turn("What did I spend on groceries from October 2024 through September 2026?",
+                                        Expect.ANSWER, "get_category_totals", "21190.55"))),
+                        new Question("t-y10", "assistant", "MULTI_YEAR", ChatEvalEdition.EDITION_2, List.of(), List.of(
+                                turn("How much interest did my savings earn in 2021?", Expect.ANSWER,
+                                        "get_category_totals", "60.48")))));
+        model.reset();
+        model.then(model.toolCalls(call("get_category_totals",
+                        "{\"from\": \"2026-06\", \"to\": \"2026-06\", \"category\": \"Dining\"}")),
+                text("You spent $190.10 on dining in June 2026."),
+                model.toolCalls(call("get_category_totals",
+                        "{\"from\": \"2023-01\", \"to\": \"2023-12\", \"category\": \"Dining\"}")),
+                text("You spent $6,463.31 on dining in 2023."),
+                model.toolCalls(call("get_category_totals",
+                        "{\"from\": \"2024-10\", \"to\": \"2026-09\", \"category\": \"Groceries\"}")),
+                text("You spent $21,190.55 on groceries from October 2024 through September 2026."),
+                model.toolCalls(call("get_category_totals",
+                        "{\"from\": \"2021-01\", \"to\": \"2021-12\", \"category\": \"Interest\"}")),
+                text("Your savings earned $60.48 in interest in 2021."));
+
+        Run run = runner.run(set, ChatIntegrationTest.MAIN_MODEL, ChatEvalPrices.load(), new BigDecimal("5.00"), false);
+
+        assertThat(model.remaining()).isZero();
+        assertThat(run.index()).singleElement().satisfies(index -> {
+            assertThat(index.dataset()).isEqualTo(ChatEvalEdition.EDITION_2);
+            assertThat(index.status()).isEqualTo("DONE");
+            assertThat(index.merchants()).isGreaterThan(150);
+        });
+        assertThat(run.questions()).extracting(QuestionResult::id).containsExactly("t-l01", "t-y02", "t-y12", "t-y10");
+        assertThat(run.questions()).as("every figure is grounded in a tool result").allMatch(QuestionResult::correct);
+        assertThat(run.questions()).allSatisfy(question -> assertThat(question.turns().getFirst().observed().retried())
+                .as(question.id()).isFalse());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM txn", Integer.class)).as("left empty").isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM account", Integer.class)).isZero();
+    }
 }

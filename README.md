@@ -243,6 +243,15 @@ listed as expected.
   override; to load it again, start from an empty vault or reset the dev database.
 - `--categorize` is off by default: on the Cloud path it sends merchant names and amounts to Amazon Bedrock (paid
   calls); on Self-hosted or Local it uses that server.
+- `--edition 2` loads **edition 2** instead: ten years (2016-10 to 2026-09) in six accounts, 10,012 transactions, two of
+  the accounts closed along the way. Its rows are not in the repo: the script first runs `scripts/gen-sample-data.py`
+  (`python3`, standard library only), which writes `sample-data/edition-2/` (git-ignored) from the seed in
+  `sample-data/edition-2.lock` and refuses a result whose checksum isn't the lock's. The last six months are edition 1
+  byte for byte. Give it a vault of its own, so your usual vault's folder is never opened: stop the backend, start it
+  with `FINALYSIS_VAULT_DIR="$HOME/Library/Application Support/Finalysis/vault-edition-2" ./mvnw spring-boot:run`, set
+  that vault up in the app, then run `scripts/load-sample-data.sh --edition 2`. Start the backend without
+  `FINALYSIS_VAULT_DIR` to go back.
+- Each file's import time is printed, and the total at the end.
 - It needs `curl` and macOS's `plutil`, nothing to install. `SampleDataLoaderScriptTest` runs it against a fake backend
   in `./mvnw verify`.
 
