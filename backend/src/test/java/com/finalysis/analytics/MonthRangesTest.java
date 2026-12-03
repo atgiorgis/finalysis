@@ -42,6 +42,17 @@ class MonthRangesTest {
         assertInvalid(() -> ranges.resolve(month("2024-04"), NONE, LATEST), "from");
     }
 
+    /** The drill-down's rule: a page bounds it, so a series of ten years is a range like any other. */
+    @Test
+    void theDrillDownsRangeHasTheSameDefaultsAndNoBound() {
+        assertThat(ranges.resolveAnyLength(month("2016-10"), month("2026-10"), LATEST)).map(MonthRange::length)
+                .contains(121);
+        assertThat(ranges.resolveAnyLength(month("2024-04"), NONE, LATEST)).contains(range("2024-04", "2026-04"));
+        assertThat(ranges.resolveAnyLength(NONE, NONE, LATEST)).contains(range("2025-11", "2026-04"));
+        assertThat(ranges.resolveAnyLength(NONE, NONE, NONE)).isEmpty();
+        assertInvalid(() -> ranges.resolveAnyLength(month("2026-03"), month("2026-02"), LATEST), "to");
+    }
+
     @Test
     void fromAfterToIsInvalid() {
         assertInvalid(() -> ranges.resolve(month("2026-03"), month("2026-02"), LATEST), "to");

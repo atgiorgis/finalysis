@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
  *   <li>{@code from} defaults to {@code default-months} months ending at {@code to};</li>
  *   <li>{@code from ≤ to}, and the range is at most {@code max-months} months long, or the request is a 400.</li>
  * </ul>
+ * The drill-down alone takes a range of any length ({@link #resolveAnyLength}): its page bounds it.
  */
 @Component
 public class MonthRanges {
@@ -40,22 +41,36 @@ public class MonthRanges {
      */
     public Optional<MonthRange> resolve(Optional<YearMonth> from, Optional<YearMonth> to,
                                         Optional<YearMonth> latestMonth, int defaultMonths) {
+        Optional<MonthRange> range = resolveAnyLength(from, to, latestMonth, defaultMonths);
+        if (range.isPresent() && range.get().length() > properties.maxMonths()) {
+            throw invalid(to.isPresent() ? "to" : "from", "the range must be at most " + properties.maxMonths()
+                    + " months, both ends included"
+                    + (to.isPresent() ? "" : "; without to, it ends at " + range.get().to()));
+        }
+        return range;
+    }
+
+    /**
+     * The same defaults without the {@code max-months} bound, for the one read a page bounds instead: the drill-down
+     * (at most {@link DrillDownFilter#MAX_SIZE} rows and one total, however many months). A recurring series names the
+     * months of its first to its last charge, which on years of data is longer than any range the totals accept.
+     *
+     * @throws InvalidRequestException for {@code from > to}
+     */
+    Optional<MonthRange> resolveAnyLength(Optional<YearMonth> from, Optional<YearMonth> to,
+                                          Optional<YearMonth> latestMonth) {
+        return resolveAnyLength(from, to, latestMonth, properties.defaultMonths());
+    }
+
+    private Optional<MonthRange> resolveAnyLength(Optional<YearMonth> from, Optional<YearMonth> to,
+                                                  Optional<YearMonth> latestMonth, int defaultMonths) {
         if (from.isPresent() && to.isPresent() && from.get().isAfter(to.get())) {
             throw invalid("to", "must not be before from");
         }
         Optional<YearMonth> end = to
                 .or(() -> latestMonth.map(latest -> from.filter(f -> f.isAfter(latest)).orElse(latest)))
                 .or(() -> from);
-        if (end.isEmpty()) {
-            return Optional.empty();
-        }
-        MonthRange range = new MonthRange(from.orElse(end.get().minusMonths(defaultMonths - 1)),
-                end.get());
-        if (range.length() > properties.maxMonths()) {
-            throw invalid(to.isPresent() ? "to" : "from", "the range must be at most " + properties.maxMonths()
-                    + " months, both ends included" + (to.isPresent() ? "" : "; without to, it ends at " + range.to()));
-        }
-        return Optional.of(range);
+        return end.map(e -> new MonthRange(from.orElse(e.minusMonths(defaultMonths - 1)), e));
     }
 
     private static InvalidRequestException invalid(String field, String message) {

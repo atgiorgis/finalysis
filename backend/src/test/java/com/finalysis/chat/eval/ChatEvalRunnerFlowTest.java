@@ -4,7 +4,12 @@ import static com.finalysis.support.ScriptedChatModel.call;
 import static com.finalysis.support.ScriptedChatModel.text;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.finalysis.api.InvalidField;
+import com.finalysis.api.InvalidRequestException;
 import com.finalysis.chat.AnswerSource;
+import com.finalysis.chat.ChatModelClient;
+import com.finalysis.chat.ChatProperties;
+import com.finalysis.chat.ChatService;
 import com.finalysis.chat.eval.ChatEvalResults.Observation;
 import com.finalysis.chat.eval.ChatEvalResults.QuestionResult;
 import com.finalysis.chat.eval.ChatEvalResults.Run;
@@ -14,16 +19,24 @@ import com.finalysis.chat.eval.ChatEvalSet.ExpectedFigure;
 import com.finalysis.chat.eval.ChatEvalSet.Question;
 import com.finalysis.chat.eval.ChatEvalSet.Turn;
 import com.finalysis.support.ChatIntegrationTest;
+import com.finalysis.support.MutableClock;
 import com.finalysis.support.ScriptedChatModel;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -39,14 +52,27 @@ class ChatEvalRunnerFlowTest {
 
     private static final Dataset SAMPLE = new Dataset("SAMPLE", LocalDate.of(2026, 10, 15));
 
+    private static final String THROWS = "This question makes the chat path throw.";
+
     private final ChatEvalRunner runner;
+    private final ChatEvalRunner throwingRunner;
     private final ScriptedChatModel model;
     private final JdbcTemplate jdbc;
 
-    ChatEvalRunnerFlowTest(ChatEvalRunner runner, ChatModel chatModel, JdbcTemplate jdbc) {
+    ChatEvalRunnerFlowTest(ChatEvalRunner runner, ChatModel chatModel, JdbcTemplate jdbc, ChatService chat,
+                           ChatModelClient client, ChatEvalSeeder seeder, ChatCallRecorder recorder,
+                           MutableClock clock, ConfigurableEnvironment environment, ChatProperties limits) {
         this.runner = runner;
         this.model = (ScriptedChatModel) ((ChatCallRecorder.Recording) chatModel).delegate();
         this.jdbc = jdbc;
+        // the same runner, but one question's turn throws what run 3 of step 10-8 threw, before any model call
+        this.throwingRunner = new ChatEvalRunner(chat, client, seeder, recorder, clock, jdbc, environment, limits,
+                (conversation, question) -> {
+                    if (question.equals(THROWS)) {
+                        throw new InvalidRequestException(List.of(new InvalidField("to", "a   message\nof two lines")));
+                    }
+                    return chat.ask(conversation, question);
+                });
     }
 
     private static Turn turn(String ask, Expect expect, String tool, String... figures) {
@@ -134,7 +160,10 @@ class ChatEvalRunnerFlowTest {
                                         Expect.ANSWER, "get_category_totals", "21190.55"))),
                         new Question("t-y10", "assistant", "MULTI_YEAR", ChatEvalEdition.EDITION_2, List.of(), List.of(
                                 turn("How much interest did my savings earn in 2021?", Expect.ANSWER,
-                                        "get_category_totals", "60.48")))));
+                                        "get_category_totals", "60.48"))),
+                        // the turn run 3 of step 10-8 crashed on (§14): series cited whose charges span ten years
+                        new Question("t-m01", "assistant", "MERCHANT", ChatEvalEdition.EDITION_2, List.of(), List.of(
+                                turn("Which charges of mine recur?", Expect.ANSWER, "get_recurring_charges")))));
         model.reset();
         model.then(model.toolCalls(call("get_category_totals",
                         "{\"from\": \"2026-06\", \"to\": \"2026-06\", \"category\": \"Dining\"}")),
@@ -147,21 +176,89 @@ class ChatEvalRunnerFlowTest {
                 text("You spent $21,190.55 on groceries from October 2024 through September 2026."),
                 model.toolCalls(call("get_category_totals",
                         "{\"from\": \"2021-01\", \"to\": \"2021-12\", \"category\": \"Interest\"}")),
-                text("Your savings earned $60.48 in interest in 2021."));
+                text("Your savings earned $60.48 in interest in 2021."),
+                model.toolCalls(call("get_recurring_charges", "{\"status\": \"ALL\", \"limit\": 25}")),
+                text("These recur, some since the data starts: " + IntStream.rangeClosed(1, 25)
+                        .mapToObj(i -> "[s" + i + "]").collect(Collectors.joining(" "))));
 
         Run run = runner.run(set, ChatIntegrationTest.MAIN_MODEL, ChatEvalPrices.load(), new BigDecimal("5.00"), false);
 
         assertThat(model.remaining()).isZero();
+        assertThat(run.questions().getLast().turns().getFirst().observed()).satisfies(recurring -> {
+            assertThat(recurring.problem()).as("a series of more than 24 months is cited, not thrown").isNull();
+            assertThat(recurring.source()).isEqualTo(AnswerSource.MODEL);
+            assertThat(recurring.answer()).contains("[1]", "[25]");
+        });
         assertThat(run.index()).singleElement().satisfies(index -> {
             assertThat(index.dataset()).isEqualTo(ChatEvalEdition.EDITION_2);
             assertThat(index.status()).isEqualTo("DONE");
             assertThat(index.merchants()).isGreaterThan(150);
         });
-        assertThat(run.questions()).extracting(QuestionResult::id).containsExactly("t-l01", "t-y02", "t-y12", "t-y10");
+        assertThat(run.questions()).extracting(QuestionResult::id).containsExactly("t-l01", "t-y02", "t-y12", "t-y10",
+                "t-m01");
         assertThat(run.questions()).as("every figure is grounded in a tool result").allMatch(QuestionResult::correct);
         assertThat(run.questions()).allSatisfy(question -> assertThat(question.turns().getFirst().observed().retried())
                 .as(question.id()).isFalse());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM txn", Integer.class)).as("left empty").isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM account", Integer.class)).isZero();
+    }
+
+    /**
+     * An exception in one question is that question's result (docs/plans/phase-10.md §14): run 3 of step 10-8 lost a
+     * whole paid run, and its report, to one turn. Here three turns in a row throw, more than would end a run whose
+     * model can't be reached, and the run still asks the next question, ends and writes its report.
+     */
+    @Test
+    void anExceptionInOneQuestionIsItsErrorAndTheRunGoesOnToItsReport(@TempDir Path results) throws Exception {
+        ChatEvalSet set = new ChatEvalSet("dev", 1, "sha", Map.of("SAMPLE", SAMPLE), List.of(), List.of(
+                new Question("t-e01", "assistant", "LOOKUP", "SAMPLE", List.of(), List.of(
+                        turn(THROWS, Expect.ANSWER, "get_month_totals", "3638.53"))),
+                new Question("t-e02", "assistant", "CANT_ANSWER", "SAMPLE", List.of(), List.of(
+                        turn(THROWS, Expect.REFUSAL, null))),
+                new Question("t-e03", "assistant", "LOOKUP", "SAMPLE", List.of(), List.of(
+                        turn(THROWS, Expect.ANSWER, "get_month_totals", "3638.53"),
+                        turn("And in July?", Expect.ANSWER, "get_month_totals"))),
+                new Question("t-l02", "assistant", "LOOKUP", "SAMPLE", List.of(), List.of(
+                        turn("How much did I spend in total in June?", Expect.ANSWER, "get_month_totals",
+                                "3638.53")))));
+        model.reset();
+        model.then(model.toolCalls(call("get_month_totals", "{\"from\": \"2026-06\", \"to\": \"2026-06\"}")),
+                text("You spent $3,638.53 in June."));
+
+        Run run = throwingRunner.run(set, ChatIntegrationTest.MAIN_MODEL, ChatEvalPrices.load(),
+                new BigDecimal("5.00"), false);
+
+        assertThat(model.remaining()).as("only the last question reached the model").isZero();
+        assertThat(run.questions()).extracting(QuestionResult::id).containsExactly("t-e01", "t-e02", "t-e03", "t-l02");
+        assertThat(run.questions()).extracting(QuestionResult::correct).containsExactly(false, false, false, true);
+        assertThat(run.stopped()).isNull();
+        assertThat(run.questions().subList(0, 3)).allSatisfy(question -> {
+            assertThat(question.turns()).as("a dialogue stops at the turn that threw").hasSize(1);
+            Observation thrown = question.turns().getFirst().observed();
+            assertThat(thrown.answer()).isNull();
+            assertThat(thrown.source()).isEqualTo(AnswerSource.ERROR);
+            assertThat(thrown.problem()).isEqualTo("exception com.finalysis.api.InvalidRequestException: "
+                    + new InvalidRequestException(List.of()).getMessage());
+            assertThat(thrown.cost()).isNull();
+        });
+
+        ChatEvalReport report = ChatEvalReport.of(new ChatEvalGuards.GitState("0123456789abcdef", false),
+                Instant.parse("2026-12-03T00:00:00Z"), set, run);
+        List<Path> files = report.write(results);
+        assertThat(files).hasSize(2).allSatisfy(file -> assertThat(file).isNotEmptyFile());
+        assertThat(Files.readString(files.get(1)))
+                .contains("(no answer: exception com.finalysis.api.InvalidRequestException: ");
+        assertThat(Files.readString(files.get(0))).contains("exception com.finalysis.api.InvalidRequestException");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM txn", Integer.class)).as("left empty").isZero();
+    }
+
+    @Test
+    void anExceptionsProblemIsItsClassAndItsMessageOnOneBoundedLine() {
+        assertThat(ChatEvalRunner.problem(new IllegalStateException("two\n   lines")))
+                .isEqualTo("exception java.lang.IllegalStateException: two lines");
+        assertThat(ChatEvalRunner.problem(new IllegalStateException((String) null)))
+                .isEqualTo("exception java.lang.IllegalStateException: (no message)");
+        assertThat(ChatEvalRunner.problem(new IllegalStateException("x".repeat(500))))
+                .hasSize("exception java.lang.IllegalStateException: ".length() + 301).endsWith("…");
     }
 }

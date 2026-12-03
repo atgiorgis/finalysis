@@ -2,13 +2,10 @@ package com.finalysis.categorize.eval;
 
 import com.finalysis.account.AccountRepository;
 import com.finalysis.ai.ActiveProviders;
-import com.finalysis.ai.AiPath;
 import com.finalysis.ai.AiProviders;
 import com.finalysis.ai.TextEmbedder;
 import com.finalysis.analytics.SampleDataImport;
 import com.finalysis.categorize.AiCategorizer;
-import com.finalysis.categorize.AiCategorizer.AiRunResult;
-import com.finalysis.categorize.eval.Edition2Scoring.Score;
 import com.finalysis.categorize.eval.EvalGuards.EvalRefusedException;
 import com.finalysis.categorize.eval.EvalGuards.GitState;
 import com.finalysis.chat.eval.ChatEvalTarget;
@@ -19,12 +16,10 @@ import com.finalysis.support.NoCloudAiGuard;
 import com.finalysis.support.SampleEdition2;
 import com.finalysis.vault.PlainDatabaseConnection;
 import com.finalysis.vault.VaultService;
-import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -66,8 +61,6 @@ class Edition2CategorizationEvalIT {
 
     static final String SET = "edition2";
     static final Path RESULTS = CategorizationLiveEvalIT.RESULTS;
-    /** A run stops asking after this many passes; each takes up to {@code max-items-per-run} merchants. */
-    static final int MAX_PASSES = 6;
 
     private static ChatEvalTarget target;
     private static String model;
@@ -103,17 +96,39 @@ class Edition2CategorizationEvalIT {
         this.postgres = postgres;
     }
 
+    /** @param model on Ollama the model tag; null on Cloud, where the configured categorization model runs */
+    record Guarded(ChatEvalTarget target, String model) {
+    }
+
     @BeforeAll
     static void guards() {
-        target = ChatEvalTarget.parse(System.getProperty(ChatEvalTarget.PROVIDER_PROPERTY),
-                System.getProperty(ChatEvalTarget.BASE_URL_PROPERTY));
-        model = target.ollama() ? CategorizationLiveEvalIT.ollamaModel(System.getProperty("eval.model")) : null;
-        if (!target.ollama() && System.getProperty("eval.model") != null) {
+        Guarded guarded = guards(System::getProperty);
+        target = guarded.target();
+        model = guarded.model();
+        git = GitState.readOrUnknown(CategorizationLiveEvalIT.REPOSITORY);
+        startedAt = Instant.now();
+    }
+
+    /**
+     * The guards as a function of the properties ({@code Edition2EvalCommandTest} walks the commands through it).
+     * {@code -Deval.model} is given only when it has a value: the pom declares {@code eval.model} empty and surefire
+     * hands that to every test JVM, so "set" alone says nothing about the command. Reading the empty default as a
+     * choice refused the Cloud run of step 10-8 (docs/plans/phase-10.md §14), which names no model.
+     *
+     * @throws EvalRefusedException naming what the command must say; nothing was touched
+     */
+    static Guarded guards(UnaryOperator<String> property) {
+        ChatEvalTarget target = ChatEvalTarget.parse(property.apply(ChatEvalTarget.PROVIDER_PROPERTY),
+                property.apply(ChatEvalTarget.BASE_URL_PROPERTY));
+        String named = property.apply("eval.model");
+        if (target.ollama()) {
+            return new Guarded(target, CategorizationLiveEvalIT.ollamaModel(named));
+        }
+        if (named != null && !named.isBlank()) {
             throw new EvalRefusedException("-Deval.model chooses an Ollama model; on Cloud the categorization model "
                     + "is the configured one (finalysis.ai.roles.categorization)");
         }
-        git = GitState.readOrUnknown(CategorizationLiveEvalIT.REPOSITORY);
-        startedAt = Instant.now();
+        return new Guarded(target, null);
     }
 
     /** Cloud, or on Ollama a context that starts Off with the model tag, switched to in {@link #evaluate()}. */
@@ -135,105 +150,12 @@ class Edition2CategorizationEvalIT {
 
     @Test
     void evaluate() throws Exception {
-        ChatEvalTarget connected = target.connect(providers);
-        if (active.path() == AiPath.OFF || active.path() != connected.path() || !active.usable()
-                || !embedder.enabled()) {
-            throw new IllegalStateException("The evaluation needs AI on the " + connected.path()
-                    + " path, with a chat and an embedding model");
-        }
-        Integer existing = jdbc.queryForObject("SELECT count(*) FROM txn", Integer.class);
-        if (existing == null || existing != 0) {
-            throw new IllegalStateException("The evaluation needs a database with no txns; found " + existing);
-        }
-        List<String[]> key = SampleEdition2.answerKey();
-
-        long start = System.nanoTime();
-        Map<String, Long> accounts = sample.load();
-        long importMillis = millisSince(start);
-        Score rules = Edition2Scoring.of(Edition2Rows.read(jdbc, accounts, key));
-
-        start = System.nanoTime();
-        int passes = 0;
-        int calls = 0;
-        int retries = 0;
-        int sent = 0;
-        int withExamples = 0;
-        int lowConfidence = 0;
-        int invalid = 0;
-        int withheld = 0;
-        int blocked = 0;
-        int embeddingCalls = 0;
-        int embedded = 0;
-        long inputTokens = 0;
-        long outputTokens = 0;
-        long embeddingTokens = 0;
-        boolean lowerBound = false;
-        AiRunResult result;
-        do {
-            result = categorizer.run(false);
-            passes++;
-            calls += result.calls();
-            retries += result.retries();
-            sent += result.itemsSent();
-            withExamples += result.itemsWithExamples();
-            lowConfidence += result.itemsLowConfidence();
-            invalid += result.itemsInvalid();
-            withheld = Math.max(withheld, result.personToPerson());
-            blocked = Math.max(blocked, result.redactionBlocked());
-            inputTokens += result.inputTokens();
-            outputTokens += result.outputTokens();
-            embeddingCalls += result.embeddings().calls();
-            embedded += result.embeddings().embedded();
-            embeddingTokens += result.embeddings().inputTokens();
-            lowerBound |= result.callsWithoutUsage() + result.embeddings().callsWithoutUsage() > 0;
-        } while (result.status() == AiCategorizer.Status.DONE && result.itemsRemaining() > 0 && passes < MAX_PASSES);
-        long aiMillis = millisSince(start);
-        Score withCorgi = Edition2Scoring.of(Edition2Rows.read(jdbc, accounts, key));
-
-        String chatModel = active.categorization().modelId();
-        BigDecimal cost = connected.ollama() ? null
-                : EvalPrices.load().cost(chatModel, inputTokens, outputTokens, embedder.modelId(), embeddingTokens);
-        Map<String, Long> timings = new LinkedHashMap<>();
-        timings.put("Import of " + SampleEdition2.manifest().size() + " statements (with the rules)", importMillis);
-        timings.put("Corgi's run (embeddings and model calls)", aiMillis);
-        Map<String, Object> run = new LinkedHashMap<>();
-        run.put("Last pass's status", result.status().name());
-        run.put("Passes", passes);
-        run.put("Merchants sent to the model", sent);
-        run.put("of them with examples", withExamples);
-        run.put("Answers below the threshold", lowConfidence);
-        run.put("Invalid answers", invalid);
-        run.put("Payments to a person, never sent", withheld);
-        run.put("Held back by redaction", blocked);
-        run.put("Merchants still waiting", result.itemsRemaining());
-        run.put("Model calls", calls);
-        run.put("Retries", retries);
-        run.put("Input tokens", inputTokens);
-        run.put("Output tokens", outputTokens);
-        run.put("Embedding calls", embeddingCalls);
-        run.put("Merchants embedded", embedded);
-        run.put("Embedding input tokens", embeddingTokens);
-        run.put("Cost is a lower bound (a call reported no usage)", lowerBound);
-        Map<String, String> settings = new LinkedHashMap<>();
-        for (String name : List.of("finalysis.ai.categorization.min-confidence",
-                "finalysis.ai.categorization.min-confidence-by-path." + connected.path().name(),
-                "finalysis.ai.categorization.batch-size", "finalysis.ai.categorization.max-items-per-run",
-                "finalysis.ai.categorization.examples.min-similarity")) {
-            String value = environment.getProperty(name);
-            if (value != null) {
-                settings.put(name, value);
-            }
-        }
-        Edition2Report report = new Edition2Report(git, startedAt, SampleEdition2.lock(), connected.describe(),
-                chatModel, embedder.modelId(), settings, rules, withCorgi, cost, timings, run);
+        Edition2Report report = new Edition2EvalRun(sample, jdbc, categorizer, providers, active, embedder, environment)
+                .run(target, git, startedAt);
 
         EvalDatabaseGuard.check(plainDatabase, vault.status(), postgres);
         List<Path> files = report.write(RESULTS);
         System.out.println(report.consoleSummary());
         System.out.println("Results: " + files.get(0) + " and " + files.get(1));
-    }
-
-    private static long millisSince(long start) {
-        return (System.nanoTime() - start) / 1_000_000;
     }
 }

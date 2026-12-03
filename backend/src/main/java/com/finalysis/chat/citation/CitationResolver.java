@@ -142,7 +142,8 @@ public class CitationResolver {
 
     private DrillDown drillDown(Map<String, String> params, Map<Map<String, String>, DrillDown> resolved) {
         return resolved.computeIfAbsent(params, p -> {
-            DrillDownResponse response = drillDowns.transactions(filter(p));
+            // any range: a series cites its first to its last charge, longer than a total's range on years of data
+            DrillDownResponse response = drillDowns.transactionsOverAnyRange(filter(p));
             List<CitedTxn> samples = txns(response.items().stream().map(DrillDownResponse.Item::id).toList());
             return new DrillDown(DrillDown.PATH, new TreeMap<>(p), response.total(), samples);
         });

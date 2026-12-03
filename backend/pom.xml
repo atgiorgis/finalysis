@@ -44,7 +44,9 @@
         <eval.direct-min-similarity>0.97</eval.direct-min-similarity>
         <eval.holdout.confirm>false</eval.holdout.confirm>
         <!-- Inputs of the chat evaluation (chat-eval profile) and the chat smoke test: the Bedrock model id (the price
-             file must list it; no default), questions or the search-floor sweep, and the run budget in dollars. -->
+             file must list it; no default), questions or the search-floor sweep, and the run budget in dollars.
+             Surefire hands each of these to every test JVM, so an empty one is set, to an empty text: a guard reads
+             empty as "not given", never "set" as "chosen" (docs/plans/phase-10.md §14, the harness defect). -->
         <eval.model></eval.model>
         <eval.run>questions</eval.run>
         <eval.max-cost>5.00</eval.max-cost>

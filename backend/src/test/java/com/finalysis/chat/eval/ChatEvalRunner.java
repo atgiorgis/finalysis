@@ -47,6 +47,11 @@ import org.springframework.web.ErrorResponseException;
  * conversation through {@link ChatService} (the API's own path: redaction, guard, limits, grounding, citations), a
  * dialogue's turns in one. Each turn is scored as it ends ({@link ChatEvalScoring}).
  *
+ * <p>A question never ends the run (docs/plans/phase-10.md §14): an exception the chat path throws for one turn is that
+ * turn's result, source {@code ERROR} with the exception's class and message, scored wrong, and the next question is
+ * asked. Its trace goes to the console. Such a turn doesn't count toward the failed-turns stop below, which is about a
+ * model that can't be reached, and its model calls, if it made any, are in no cost figure (the turn was never stored).
+ *
  * <p>Two stops: the run budget ({@code -Deval.max-cost}, dollars, summed from the turns' estimates), which ends the run
  * with what was answered and says so; and {@value #MAX_CONSECUTIVE_FAILURES} failed turns in a row (expired credentials,
  * a missing model grant), which aborts with nothing written, since nothing was evaluated.
@@ -54,11 +59,22 @@ import org.springframework.web.ErrorResponseException;
 class ChatEvalRunner {
 
     static final int MAX_CONSECUTIVE_FAILURES = 3;
+    /** How a turn's {@code problem} starts when the chat path threw instead of answering or refusing. */
+    static final String EXCEPTION = "exception ";
+    static final int MAX_EXCEPTION_MESSAGE = 300;
     static final List<String> SETTING_PREFIXES = List.of("finalysis.chat.", "finalysis.ai.",
             "spring.ai.bedrock.converse.chat.options.", "spring.ai.bedrock.titan.embedding.",
             "spring.ai.bedrock.aws.region", "spring.ai.bedrock.aws.timeout", "spring.ai.model.");
 
+    /** One turn through the chat path; {@link ChatService#ask} but in the runner's own tests. */
+    @FunctionalInterface
+    interface Asker {
+
+        ChatTurnResponse ask(long conversation, String question);
+    }
+
     private final ChatService chat;
+    private final Asker asker;
     private final ChatModelClient client;
     private final ChatEvalSeeder seeder;
     private final ChatCallRecorder recorder;
@@ -70,7 +86,14 @@ class ChatEvalRunner {
     ChatEvalRunner(ChatService chat, ChatModelClient client, ChatEvalSeeder seeder, ChatCallRecorder recorder,
                    MutableClock clock, JdbcTemplate jdbc, ConfigurableEnvironment environment,
                    ChatProperties limits) {
+        this(chat, client, seeder, recorder, clock, jdbc, environment, limits, chat::ask);
+    }
+
+    ChatEvalRunner(ChatService chat, ChatModelClient client, ChatEvalSeeder seeder, ChatCallRecorder recorder,
+                   MutableClock clock, JdbcTemplate jdbc, ConfigurableEnvironment environment,
+                   ChatProperties limits, Asker asker) {
         this.chat = chat;
+        this.asker = asker;
         this.client = client;
         this.seeder = seeder;
         this.recorder = recorder;
@@ -131,6 +154,9 @@ class ChatEvalRunner {
                 results.add(result);
                 for (TurnResult turn : result.turns()) {
                     spent = spent.add(Objects.requireNonNullElse(turn.observed().cost(), BigDecimal.ZERO));
+                    if (threw(turn.observed())) {
+                        continue; // the app's failure on this question, not a model that can't be reached
+                    }
                     failuresInARow = turn.observed().answered() ? 0 : failuresInARow + 1;
                     if (failuresInARow >= MAX_CONSECUTIVE_FAILURES) {
                         throw new RunAbortedException(failuresInARow + " turns in a row failed (last: "
@@ -178,14 +204,15 @@ class ChatEvalRunner {
         long start = System.nanoTime();
         ChatTurnResponse response;
         try {
-            response = chat.ask(conversation, turn.ask());
+            response = asker.ask(conversation, turn.ask());
         } catch (ErrorResponseException e) {
-            TurnCalls calls = recorder.end();
             String type = e.getBody().getType() == null ? String.valueOf(e.getStatusCode().value())
                     : e.getBody().getType().toString().replace("urn:finalysis:problem:", "");
-            return new Observation(null, type, AnswerSource.ERROR, null, false, 0, 0, List.of(), null, calls.calls(),
-                    null, null, 0, 0, 0, null, millis(start), calls.retryFigures(), calls.rejectedAnswer(),
-                    calls.searchQueries(), null, calls.invalidArguments());
+            return failed(type, start);
+        } catch (RuntimeException e) {
+            System.err.println("The chat path threw on \"" + turn.ask() + "\"; recorded as this turn's ERROR:");
+            e.printStackTrace();
+            return failed(problem(e), start);
         }
         long millis = millis(start);
         TurnCalls calls = recorder.end();
@@ -199,6 +226,25 @@ class ChatEvalRunner {
                 Objects.requireNonNullElse(usage.cacheWriteTokens(), 0), usage.callsWithoutUsage(), usage.estimatedCost() == null ? null : new BigDecimal(usage.estimatedCost()),
                 millis, calls.retryFigures(), calls.rejectedAnswer(), calls.searchQueries(),
                 citationsFound(turn.citations(), response.citations(), seeded.accounts()), calls.invalidArguments());
+    }
+
+    /** A turn without an answer: why, and what the recorder saw of it. */
+    private Observation failed(String problem, long start) {
+        TurnCalls calls = recorder.end();
+        return new Observation(null, problem, AnswerSource.ERROR, null, false, 0, 0, List.of(), null, calls.calls(),
+                null, null, 0, 0, 0, null, millis(start), calls.retryFigures(), calls.rejectedAnswer(),
+                calls.searchQueries(), null, calls.invalidArguments());
+    }
+
+    /** {@value #EXCEPTION}, the exception's class and its message on one line, cut at a fixed length. */
+    static String problem(RuntimeException e) {
+        String message = e.getMessage() == null ? "(no message)" : e.getMessage().replaceAll("\\s+", " ").strip();
+        return EXCEPTION + e.getClass().getName() + ": " + (message.length() <= MAX_EXCEPTION_MESSAGE ? message
+                : message.substring(0, MAX_EXCEPTION_MESSAGE) + "…");
+    }
+
+    static boolean threw(Observation observation) {
+        return observation.problem() != null && observation.problem().startsWith(EXCEPTION);
     }
 
     /** Whether every expected row is among the turn's cited transactions; null when none is expected. */

@@ -849,6 +849,63 @@ desktop project. No frontend source changed in this step but the one layout chec
   better.**
 - All three kept reports are in the git-ignored `frontend/test-reports/` and are not committed.
 
+### Step 10-8 fix notes: the two failed runs (ANA-01, CHT-05, QA-04)
+
+No AWS or model call. What failed, why and what was chosen are in §14 ("The first runs" onward); this is what changed
+and how it was checked.
+
+**What changed:**
+- **App.** `MonthRanges.resolveAnyLength` (the same defaults, no bound) and
+  `DrillDownService.transactionsOverAnyRange`, used by `GET /api/analytics/transactions` and `CitationResolver`.
+  `DrillDownService.transactions` keeps the bound and stays what the tools and the dashboard read. No frontend change:
+  the Recurring tab's link and the citation's link now open.
+- **Eval runner.** `ChatEvalRunner` records a thrown turn as its ERROR and goes on; a small `Asker` seam lets its test
+  throw from one question.
+- **Guards.** `ChatLiveEvalIT.guards` and `Edition2CategorizationEvalIT.guards` are functions of the properties, called
+  with `System::getProperty` by the live classes and with a command's properties by the tests; the categorization
+  guard reads an empty `eval.model` as not given. A comment in `pom.xml` says why.
+- **`Edition2EvalRun`**: the body of the categorization evaluation, moved out of the live class unchanged so a test
+  runs the same code with a fake model.
+- **Reproduced first.** `Edition2CitationTest` was written before the fix and failed on `89c3bab` with run 3's own
+  exception (`MonthRanges.invalid` from `citeFallback`), after passing its assertion that only
+  `get_recurring_charges` issues a ref longer than 24 months.
+
+**Tests, the runs that count** (2026-12-02; nothing on `127.0.0.1:8080` and no java process from
+`backend/target/classes`, checked before the build; one command at a time; each command's own exit code):
+
+| Command | Result | Before | Exit | Load at start |
+|---|---|---|---|---|
+| `caffeinate -i ./mvnw clean verify` | 3,855 tests, 0 failures, 0 errors, 1 skipped (12:42 min) | 3,833 | 0 | 2.45 |
+| `npm test` (second attempt) | 362 tests in 35 files, all passed (34 s) | 362 | 0 | 1.09 |
+| `npm run test:layout` (second attempt) | 177 passed, 1 skipped | 177 | 0 | 2.01 |
+
+The backend's 22 new tests: `ChatEvalCommandsTest` 10, `Edition2EvalCommandTest` 4, `Edition2CitationTest` 2,
+`Edition2EvalRunTest` 2, `ChatEvalRunnerFlowTest` 2, `ChatEvalEdition2WalkTest` 1, `MonthRangesTest` 1. Three of the
+new classes import the ten years, about three minutes of the build together. `DrillDownTest`'s "25 months is a 400"
+became "25 months is listed".
+
+**The runs that don't count.** No frontend source changed in this step, and both first attempts failed.
+- **`npm test`, first attempt**: exit 1, 353 of 362 in 365 s (a normal run is about 30 s), nine "Test timed out in
+  5000ms": `AlertsPage.test.tsx` "the three months to the month picked, counts by type, every alert with what it
+  found"; `ChatPage.test.tsx` "each answer is labelled Corgi; the figures note is omitted when no figure was checked",
+  "the header total is the backend's, read again after each answer; the page adds nothing", "while answering: the
+  question, then "Corgi is thinking…" with the avatar"; `ImportPage.test.tsx` "a matched sign keeps the single "Use
+  this mapping" button and its found sign", "mapping mismatch: the problem as returned, with the same preview, and no
+  button to replace the mapping", "mapping required: a mapping the API refuses is said, and nothing is imported",
+  "mapping required: the preview's first rows and suggested mapping; Use this mapping saves it and imports again",
+  "the suggested mapping says when amounts would be flipped, and that it is a guess". It started right after Maven
+  with the load at 2.66 / 3.37 / 3.60 and ended at 29.40. Report kept as
+  `frontend/test-reports/vitest-2026-12-02-10-8-fix-timeouts.json`. **The seventh sighting of the Vitest timeouts,
+  and the first that neither load average predicted.**
+- **Layout, first attempt**: exit 1, 176 passed, 1 failed: desktop, "brand: the menu and the unlock screen say the
+  name in full (light)", the menu dialog not found after the click. The same check and the same symptom as 10-8's
+  run 1, so the wait added there does not close the race; it passed on the second attempt. The load was 2.96 at the
+  start and 111 at the end of the 1.4 minutes. Kept as
+  `frontend/test-reports/layout-2026-12-02-10-8-fix-run1-brand.log`. **Open: this check is flaky and not fixed here.**
+- The second layout attempt waited 50 minutes for the 5-minute load average to fall under 5 with none of these
+  commands running; something else on the machine was loading it.
+- Both kept reports are in the git-ignored `frontend/test-reports/` and are not committed.
+
 ---
 
 ## 14. Step 10-8: benchmark edition 2 (the trimmed brief, 2026-12-02)
@@ -923,20 +980,127 @@ read differently: d-a02, d-a03, d-a04 and d-m03 (alerts and recurring charges of
 9. **Search time at the edition 2 merchant count, and the Overview and Transactions load times, are not measured in
    this commit.** They are the owner's readings on the loaded edition 2 vault (item 6 of the brief).
 
-**The owner's runs, on this commit** (from `backend/`; Bedrock; each once; `caffeinate -i` in front of each):
+**The owner's runs** (from `backend/`; Bedrock; each once). The table was renumbered on 2026-12-02 to the order the
+owner ran them in, with the whole command line; runs 1 and 2 were on `89c3bab`, runs 3 to 5 are on the fix commit
+below.
 
 | # | Command | About | About |
 |---|---|---|---|
-| 1 | `./mvnw test -Pchat-eval -Deval.set=dev -Deval.model=us.anthropic.claude-sonnet-4-6` | 5 min | $0.75 |
-| 2 | the same with `-Deval.edition=2` | 8 min | $1.00 to $1.50 |
-| 3 | `./mvnw test -Pchat-eval -Deval.set=dev -Deval.model=mistral.ministral-3-14b-instruct -Deval.maxTurnCost=sized` | 4 min | $0.26 |
-| 4 | the same with `-Deval.edition=2` | 6 min | $0.35 to $0.50 |
-| 5 | `./mvnw test -Pai-eval -Deval.set=edition2` | 4 min | under $0.10 |
-| optional | `./mvnw test -Pchat-eval -Deval.set=dev -Deval.edition=2 -Deval.provider=ollama -Deval.baseUrl=http://finalysis-selfhost:11434 -Deval.model=ministral-3:14b` | 10 min after a Start | about $0.20 of server time |
+| 1 | `AWS_PROFILE=finalysis caffeinate -i ./mvnw test -Pchat-eval -Deval.set=dev -Deval.model=us.anthropic.claude-sonnet-4-6` | 5 min | $0.75 |
+| 2 | `AWS_PROFILE=finalysis caffeinate -i ./mvnw test -Pchat-eval -Deval.set=dev -Deval.model=mistral.ministral-3-14b-instruct -Deval.maxTurnCost=sized` | 4 min | $0.26 |
+| 3 | `AWS_PROFILE=finalysis caffeinate -i ./mvnw test -Pchat-eval -Deval.set=dev -Deval.model=us.anthropic.claude-sonnet-4-6 -Deval.edition=2` | 8 min | $1.00 to $1.50 |
+| 4 | `AWS_PROFILE=finalysis caffeinate -i ./mvnw test -Pchat-eval -Deval.set=dev -Deval.model=mistral.ministral-3-14b-instruct -Deval.maxTurnCost=sized -Deval.edition=2` | 6 min | $0.35 to $0.50 |
+| 5 | `AWS_PROFILE=finalysis caffeinate -i ./mvnw test -Pai-eval -Deval.set=edition2` | 4 min | under $0.10 |
+| optional | `caffeinate -i ./mvnw test -Pchat-eval -Deval.set=dev -Deval.edition=2 -Deval.provider=ollama -Deval.baseUrl=http://finalysis-selfhost:11434 -Deval.model=ministral-3:14b` | 10 min after a Start | about $0.20 of server time |
 
-Runs 1 and 3 are edition 1's own runs again (57 of 58 and 49 of 58 before): the only measure of run-to-run movement.
+Runs 1 and 2 are edition 1's own runs again (57 of 58 and 49 of 58 before): the only measure of run-to-run movement.
 The times include Maven and the database's start; the edition 1 costs are the earlier runs' ($0.7493 and $0.2601), and
 the edition 2 figures are estimates from 72 questions against 60 and larger tool results, not measurements. Each chat
 run stops at `-Deval.max-cost` ($5.00 by default). Reports go to `docs/eval/`; send them and I write the `tiers.md`
-"Edition 2" section.
+"Edition 2" section. The same six lines are `MavenCommand.RUN_1` to `RUN_5` and `RUN_SELF_HOSTED` in the tests, which
+walk them (below).
 
+### The first runs (2026-12-02, on `89c3bab`)
+
+| Run | Result | Report |
+|---|---|---|
+| 1, Sonnet 4.6, edition 1 | 57 of 60 | `chat-dev-89c3bab1e6b4-20261203T000029Z` (clean tree) |
+| 2, Ministral 3 14B, edition 1 | 46 of 60 | `chat-dev-89c3bab1e6b4-20261203T000820Z` ("working tree dirty") |
+| 3, Sonnet 4.6, edition 2 | crashed about 200 s in, after the import; no report | none |
+| 5, categorization, edition 2 | refused by a guard before any model call | none |
+
+**Run 2's "working tree dirty"** is run 1's report. `git status --porcelain` counts untracked files, and run 1 had
+just written its two files into `docs/eval/`. No tracked file differed from `89c3bab`: the code that ran is the
+commit's. Every later run in a row will say "dirty" for the same reason unless the reports are committed between
+runs; for a dev run the header only records it.
+
+### Edition 2 finding: a cited recurring series failed the turn
+
+**What happened.** Run 3 ended in `InvalidRequestException: One or more fields are invalid`, thrown from
+`MonthRanges` through `DrillDownService` and `CitationResolver` (the `Series` case) out of `ChatService.ask`, and the
+runner let it end the run. The model's answer and its figures were fine; building the citation failed.
+
+**Which limit.** `finalysis.analytics.max-months`, 24: the longest `from` to `to` range a request may ask for. A
+citation of a recurring series is a drill-down over the series' account and merchant from the month of its first
+charge to the month of its last, and that range went through the same bound.
+
+**Which tools can return such a range.** One: `get_recurring_charges`. Every other ref's range passed the tools' own
+24-month bound before the tool ran (given ranges are checked, defaults are clamped by `DataMonths`, a comparison's
+periods are checked each); a series' months are not a range anyone asked for, they are what the detector found. So
+the owner's guess (a search or a merchant total over all the data) was close but not it: those are clamped to the
+last 24 months. `Edition2CitationTest` runs every tool at its widest on the ten years and asserts that only this tool
+issues a ref longer than the bound.
+
+**What scale broke, and why six months never could.** A series is one run of monthly charges, however long. On
+edition 1 no run can be longer than the data, six months (four on the fixture), so no series could pass 24 and the
+bound was unreachable from a citation. On edition 2, 14 of the 25 series `get_recurring_charges` returns
+span more than 24 months (30 to 120; three run the whole ten years): a subscription or a utility paid since 2016. Any answer
+that cited one failed. The same is true of every real ledger older than two years.
+
+**The same defect in the UI.** The Recurring tab's "its charges" link (`frontend/src/series.ts`) opens `/drill` with
+the same `from` and `to`, so on such a ledger it got the same 400. No chat needed. Six months of sample data hid
+that too.
+
+**The fix: the drill-down accepts the range** (not "show the citation without a link"). `GET
+/api/analytics/transactions` and a citation's drill-down take a range of any length
+(`DrillDownService.transactionsOverAnyRange`, `MonthRanges.resolveAnyLength`); everything else keeps the bound. Why
+this one:
+- The bound exists so that no response grows with the history. The drill-down is the one read a page already bounds:
+  at most 200 rows and one total, whatever the months.
+- A citation without a link would have hidden the defect, not fixed it: on a long ledger most recurring citations
+  would lose their rows, and the Recurring tab's link would still be a 400.
+- It needs no new citation shape, so nothing stored, sent or rendered changes.
+
+The tools still read the drill-down under the bound (`DrillDownService.transactions`), so `list_transactions` with
+only a far `from` is still told the range is too long, and no tool result changes. What can still fail a citation
+after this: an account or category deleted between the tool call and the answer of the same turn (a 404 from the
+drill-down). That is milliseconds wide and was left as it is; a fallback for it would be a new citation shape for a
+case no test can reach.
+
+### Harness defect: one exception ended the run
+
+`ChatEvalRunner` caught only the chat problems (`ErrorResponseException`). Anything else left `run()`, so one turn
+cost the whole run and its report, after the model calls had been paid for. Now an exception is that turn's result:
+source `ERROR`, problem `exception <class>: <message>` (one line, at most 300 characters), scored wrong, its trace on
+the console, and the next question is asked. Such turns don't count toward the stop at three failed turns in a row,
+which is about a model that can't be reached. What a thrown turn spent is in no cost figure: the turn was never
+stored, so neither the run's sum nor the ledger has it.
+
+### Harness defect: the categorization guard read a default as a choice
+
+Run 5 was refused with "-Deval.model chooses an Ollama model; on Cloud the categorization model is the configured
+one", though the command names no model. `backend/pom.xml` declares `<eval.model></eval.model>` (the chat
+evaluation's input) and lists it in surefire's `systemPropertyVariables`, so every test JVM gets `eval.model` set to
+an empty text; Maven's "System property [eval.set] overwritten by user properties" is the same mechanism seen from
+the other side. `Edition2CategorizationEvalIT` asked `System.getProperty("eval.model") != null`, which is always
+true under Maven. The chat evaluation never tripped on it because it reads the property with `""` as its default. The
+guard now refuses only a model with a value; on Cloud without one the run uses
+`finalysis.ai.roles.categorization` (Haiku 4.5). It was mine, from the build commit, and no test ran the guard with
+the properties Maven really passes.
+
+### Walked before the next paid run
+
+No model, no AWS. `MavenCommand` (test support) works out from `pom.xml` the system properties a command line gives
+the test JVM, pom defaults included, and which tagged evaluation class then runs.
+
+| Command | Properties, class, guards | The run itself, without a model |
+|---|---|---|
+| 1, 2 | `ChatEvalCommandsTest` | done on `89c3bab`; the six months are every other chat test's data |
+| 3 | `ChatEvalCommandsTest` | `ChatEvalEdition2WalkTest`: the 72 questions on the ten years (and the fixture and injection data) through the runner to a written report, a scripted model calling the tools at their widest and citing every ref |
+| 4 | `ChatEvalCommandsTest` (model id, sized turn cost limit) | as run 3: nothing else differs before the model |
+| 5 | `Edition2EvalCommandTest` | `Edition2EvalRunTest`: the import, the rules, Corgi's passes with a fake model, scoring and the written report, through the same `Edition2EvalRun` the live class uses; the `aws` profile's two models are priced |
+| optional | `ChatEvalCommandsTest` (Self-hosted, host, tag) | as run 3 for the data; **not walked:** the connection (Tailscale, the server's Ollama, the model pulled), which the run checks itself before it sends anything, and the Ollama path's payloads on this data |
+
+What the walk can't show: what a real model writes. A scripted model cites refs and quotes no figure, so grounding
+of figures on ten years is exercised only by `ChatEvalRunnerFlowTest`'s four edition 2 questions.
+
+**Do the fixes change edition 1?** No answer, citation or score of runs 1 and 2 can differ:
+- the tools read the drill-down by the old rule, so every tool result is the same;
+- a citation's drill-down differs from before only for a range longer than 24 months, and before the fix that range
+  threw and ended the run; both runs ended, so neither had one (nor can edition 1's data hold one);
+- the runner's new branch runs only when a turn throws, which before also ended the run;
+- the chat guards were moved into a function of the properties and compute the same values; the changed guard is the
+  categorization evaluation's.
+
+So runs 1 and 2 on `89c3bab` stand, and the write-up names two commits: `89c3bab` for runs 1 and 2, the fix commit
+for runs 3 to 5.

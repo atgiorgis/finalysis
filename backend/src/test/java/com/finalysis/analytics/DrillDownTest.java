@@ -227,7 +227,12 @@ class DrillDownTest {
                 .andExpect(jsonPath("$.errors[0].message").value(containsString("LINKED_TRANSFER")))
                 .andExpect(content().string(not(containsString("SAVINGS"))));
         mockMvc.perform(get(path).param("measure", "LOST")).andExpect(status().isBadRequest());
+        // 25 months: longer than a total's range may be, and listed all the same (a page bounds the drill-down)
         mockMvc.perform(get(path).param("from", "2024-04").param("to", "2026-04"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.range.from").value("2024-04"))
+                .andExpect(jsonPath("$.range.to").value("2026-04"));
+        mockMvc.perform(get(path).param("from", "2026-04").param("to", "2026-03"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("to"));
         long unknown = jdbc.queryForObject("SELECT max(id) + 1000 FROM account", Long.class);

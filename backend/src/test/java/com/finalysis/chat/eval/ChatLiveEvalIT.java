@@ -15,6 +15,8 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -101,31 +103,28 @@ class ChatLiveEvalIT {
         this.postgres = postgres;
     }
 
+    /**
+     * What the guards settle before anything is touched.
+     *
+     * @param model       the Bedrock id, or on Ollama the model tag
+     * @param maxTurnCost the run's own turn cost limit; null for the app's (and always on Ollama, where it is off)
+     */
+    record Guarded(String set, int edition, ChatEvalTarget target, List<String> subset, String model,
+                   ChatEvalPrices prices, BigDecimal maxCost, BigDecimal maxTurnCost) {
+    }
+
     @BeforeAll
     static void guards() {
-        set = ChatEvalGuards.set(System.getProperty("eval.set", ""));
-        target = ChatEvalTarget.parse(System.getProperty(ChatEvalTarget.PROVIDER_PROPERTY),
-                System.getProperty(ChatEvalTarget.BASE_URL_PROPERTY));
-        edition = ChatEvalEdition.parse(System.getProperty(ChatEvalEdition.PROPERTY), set);
-        subset = ChatEvalTarget.subset(System.getProperty(ChatEvalTarget.QUESTIONS_PROPERTY),
-                ChatEvalEdition.select(ChatEvalSet.load(setFile(set)), edition));
-        prices = ChatEvalPrices.load();
-        maxCost = new BigDecimal(System.getProperty("eval.max-cost", "5.00"));
+        Guarded guarded = guards(System::getProperty);
+        set = guarded.set();
+        edition = guarded.edition();
+        target = guarded.target();
+        subset = guarded.subset();
+        model = guarded.model();
+        prices = guarded.prices();
+        maxCost = guarded.maxCost();
+        maxTurnCost = guarded.maxTurnCost();
         String turnCost = System.getProperty(ChatEvalGuards.MAX_TURN_COST_PROPERTY);
-        if (target.ollama()) {
-            model = System.getProperty("eval.model", "").strip();
-            if (model.isEmpty()) {
-                throw new ChatEvalGuards.EvalRefusedException("Choose the Ollama model: -Deval.model=<tag>");
-            }
-            if (turnCost != null) {
-                throw new ChatEvalGuards.EvalRefusedException("-D" + ChatEvalGuards.MAX_TURN_COST_PROPERTY
-                        + " has no effect on Ollama: the turn cost limit is off there (no token cost)");
-            }
-            maxTurnCost = null;
-        } else {
-            model = ChatEvalGuards.model(System.getProperty("eval.model", ""), prices);
-            maxTurnCost = ChatEvalGuards.maxTurnCost(turnCost, prices, model);
-        }
         if (turnCost != null && turnCost.strip().equals(ChatEvalTurnCost.SIZED)) {
             System.out.println("Turn cost limit sized from the price of " + model + ": $" + maxTurnCost.toPlainString());
         }
@@ -136,6 +135,39 @@ class ChatLiveEvalIT {
             git = GitState.readOrUnknown(REPOSITORY);
         }
         startedAt = Instant.now();
+    }
+
+    /**
+     * Every guard that reads a property, as a function of the properties, so a command's own properties can be walked
+     * through it without a run ({@code ChatEvalCommandsTest}). {@code property} answers null for a property not set; Maven
+     * sets some to an empty text when the command gives none (the pom's defaults), which is read as not given.
+     *
+     * @throws EvalRefusedException naming what the command must say; nothing was touched
+     */
+    static Guarded guards(UnaryOperator<String> property) {
+        String set = ChatEvalGuards.set(Objects.requireNonNullElse(property.apply("eval.set"), ""));
+        ChatEvalTarget target = ChatEvalTarget.parse(property.apply(ChatEvalTarget.PROVIDER_PROPERTY),
+                property.apply(ChatEvalTarget.BASE_URL_PROPERTY));
+        int edition = ChatEvalEdition.parse(property.apply(ChatEvalEdition.PROPERTY), set);
+        List<String> subset = ChatEvalTarget.subset(property.apply(ChatEvalTarget.QUESTIONS_PROPERTY),
+                ChatEvalEdition.select(ChatEvalSet.load(setFile(set)), edition));
+        ChatEvalPrices prices = ChatEvalPrices.load();
+        BigDecimal maxCost = new BigDecimal(Objects.requireNonNullElse(property.apply("eval.max-cost"), "5.00"));
+        String turnCost = property.apply(ChatEvalGuards.MAX_TURN_COST_PROPERTY);
+        String named = Objects.requireNonNullElse(property.apply("eval.model"), "");
+        if (target.ollama()) {
+            if (named.isBlank()) {
+                throw new ChatEvalGuards.EvalRefusedException("Choose the Ollama model: -Deval.model=<tag>");
+            }
+            if (turnCost != null) {
+                throw new ChatEvalGuards.EvalRefusedException("-D" + ChatEvalGuards.MAX_TURN_COST_PROPERTY
+                        + " has no effect on Ollama: the turn cost limit is off there (no token cost)");
+            }
+            return new Guarded(set, edition, target, subset, named.strip(), prices, maxCost, null);
+        }
+        String model = ChatEvalGuards.model(named, prices);
+        return new Guarded(set, edition, target, subset, model, prices, maxCost,
+                ChatEvalGuards.maxTurnCost(turnCost, prices, model));
     }
 
     /**

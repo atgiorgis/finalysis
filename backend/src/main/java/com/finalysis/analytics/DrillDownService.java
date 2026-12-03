@@ -4,12 +4,13 @@ import com.finalysis.analytics.DrillDownResponse.Item;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The txns behind any total (for the Phase 7 drill-down, docs/plans/phase-5.md §5.2): same range rules, same bucket
+ * The txns behind any total (for the Phase 7 drill-down, docs/plans/phase-5.md §5.2): same range defaults, same bucket
  * rule, bounded pages. Read-only, in one REPEATABLE READ transaction, so the page and its total agree.
  */
 @Service
@@ -29,14 +30,37 @@ public class DrillDownService {
     }
 
     /**
+     * The txns behind a total whose range the totals' own rules allow: what a tool reads, so a range it resolves from
+     * one given end is bounded like every other tool's.
+     *
      * @throws com.finalysis.api.InvalidRequestException for a reversed or too long range
      * @throws com.finalysis.api.NotFoundException       for an unknown account or category
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public DrillDownResponse transactions(DrillDownFilter filter) {
         CoverageMap map = coverage.load();
-        Optional<MonthRange> range = filter.month().map(m -> new MonthRange(m, m))
-                .or(() -> ranges.resolve(filter.from(), filter.to(), map.latestMonth()));
+        return transactions(filter, map, () -> ranges.resolve(filter.from(), filter.to(), map.latestMonth()));
+    }
+
+    /**
+     * The same over a range of any length: the endpoint itself and a citation's drill-down (docs/plans/phase-10.md
+     * §14). The page bounds the response, not the months, and what is listed is not always a total's range: a recurring
+     * series is its first to its last charge, ten years on ten years of data. Refusing that range failed the chat turn
+     * that cited the series and the Recurring tab's link to its charges.
+     *
+     * @throws com.finalysis.api.InvalidRequestException for a reversed range
+     * @throws com.finalysis.api.NotFoundException       for an unknown account or category
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public DrillDownResponse transactionsOverAnyRange(DrillDownFilter filter) {
+        CoverageMap map = coverage.load();
+        return transactions(filter, map,
+                () -> ranges.resolveAnyLength(filter.from(), filter.to(), map.latestMonth()));
+    }
+
+    private DrillDownResponse transactions(DrillDownFilter filter, CoverageMap map,
+                                           Supplier<Optional<MonthRange>> fromAndTo) {
+        Optional<MonthRange> range = filter.month().map(m -> new MonthRange(m, m)).or(fromAndTo);
         filter.accountId().ifPresent(references::requireAccount);
         filter.categoryId().ifPresent(references::requireCategory);
         if (range.isEmpty() || map.isEmpty()) {

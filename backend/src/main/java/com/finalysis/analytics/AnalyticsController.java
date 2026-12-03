@@ -85,7 +85,10 @@ public class AnalyticsController {
                 Optional.ofNullable(categoryId));
     }
 
-    /** The txns behind a total; see {@link DrillDownFilter} for the filters. */
+    /**
+     * The txns behind a total; see {@link DrillDownFilter} for the filters. The one endpoint without the
+     * {@code max-months} bound: a page bounds it, and a recurring series' charges span more months than a total may.
+     */
     @GetMapping("/transactions")
     public DrillDownResponse transactions(@RequestParam(required = false) YearMonth month,
                                           @RequestParam(required = false) YearMonth from,
@@ -98,7 +101,7 @@ public class AnalyticsController {
                                           @RequestParam(defaultValue = "false") boolean noMerchant,
                                           @RequestParam(defaultValue = "0") int page,
                                           @RequestParam(defaultValue = "" + DrillDownFilter.DEFAULT_SIZE) int size) {
-        return drillDown.transactions(new DrillDownFilter(Optional.ofNullable(month), Optional.ofNullable(from),
+        return drillDown.transactionsOverAnyRange(new DrillDownFilter(Optional.ofNullable(month), Optional.ofNullable(from),
                 Optional.ofNullable(to), Optional.ofNullable(bucket), Optional.ofNullable(measure),
                 Optional.ofNullable(accountId), Optional.ofNullable(categoryId), Optional.ofNullable(merchant),
                 noMerchant, page, size));
