@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,15 +30,20 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public final class SampleDataImport {
 
-    /** An account of a sample folder: what the importer needs to create it. */
-    public record SampleAccount(String slug, String name, String institution, AccountType type, String lastFour) {
+    /**
+     * An account of a sample folder: what the importer needs to create it.
+     *
+     * @param closedOn the last day it was open, sent to the API once its statements are in; null while open
+     */
+    public record SampleAccount(String slug, String name, String institution, AccountType type, String lastFour,
+                                LocalDate closedOn) {
     }
 
     private static final List<SampleAccount> EDITION_1 = List.of(
-            new SampleAccount("northfield-checking", null, null, AccountType.CHECKING, "1001"),
-            new SampleAccount("northfield-savings", null, null, AccountType.SAVINGS, "1002"),
-            new SampleAccount("apex-visa", null, null, AccountType.CREDIT_CARD, "2001"),
-            new SampleAccount("summit-card", null, null, AccountType.CREDIT_CARD, "3001"));
+            new SampleAccount("northfield-checking", null, null, AccountType.CHECKING, "1001", null),
+            new SampleAccount("northfield-savings", null, null, AccountType.SAVINGS, "1002", null),
+            new SampleAccount("apex-visa", null, null, AccountType.CREDIT_CARD, "2001", null),
+            new SampleAccount("summit-card", null, null, AccountType.CREDIT_CARD, "3001", null));
 
     private final ImportTestSupport support;
     private final JsonMapper jsonMapper;
@@ -89,6 +95,13 @@ public final class SampleDataImport {
             }
             support.upload(accounts.get(slug), Path.of(entry[0]).getFileName().toString(),
                     read(entry[0]), params).andExpect(status().isCreated());
+        }
+        // A closed account is told so once its statements are in, as a user would (docs/plans/phase-10.md §14, the
+        // run 3 diagnosis): without it every month after its last statement is a partial month for the household.
+        for (SampleAccount account : sampleAccounts) {
+            if (account.closedOn() != null) {
+                support.close(accounts.get(account.slug()), account.closedOn()).andExpect(status().isOk());
+            }
         }
         return accounts;
     }

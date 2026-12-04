@@ -8,6 +8,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -94,10 +95,14 @@ public final class SampleEdition2 {
         return rows("withheld.csv").stream().map(cells -> cells[0]).toList();
     }
 
-    /** The importer for the generated folder, its accounts named as the generator names them. */
+    /**
+     * The importer for the generated folder, its accounts named as the generator names them and the two closed ones
+     * closed on their {@code closed_on}.
+     */
     public static SampleDataImport importer(ImportTestSupport support, JsonMapper json) {
         List<SampleAccount> accounts = accounts().stream()
-                .map(c -> new SampleAccount(c[0], c[1], c[2], AccountType.valueOf(c[3]), c[4])).toList();
+                .map(c -> new SampleAccount(c[0], c[1], c[2], AccountType.valueOf(c[3]), c[4],
+                        c[5].isEmpty() ? null : LocalDate.parse(c[5]))).toList();
         return SampleDataImport.edition2(support, json, directory(), accounts);
     }
 

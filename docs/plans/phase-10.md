@@ -555,6 +555,7 @@ Recorded so they aren't lost; none is in Phase 10.
 |---|---|---|---|---|---|
 | **10-7** | The product's display name becomes "Finalysis Ledger"; the repo, packages, config and infra names unchanged; Corgi stays | `frontend/src/brand.ts`, `config.Brand`, the strings that read them, docs (**done**, §13) | none | $0 | UI-09 new; v1.84 |
 | **10-8** | Benchmark edition 2, one step (§14): `scripts/gen-sample-data.py` and its lock (ten years, six accounts, 10,012 transactions, the last six months edition 1 byte for byte); the loader's `--edition 2` with import times; chat dev set version 7 (12 MULTI_YEAR questions, `-Deval.edition=2`); the categorization run on edition 2 | `scripts/`, `sample-data/`, eval harness (**built**, §13) | five Bedrock runs on the commit (§14), the readings on the loaded vault, then the `tiers.md` section | about $2.50 to $3.10 | QA-01, QA-04, CAT-05 notes; v1.85 |
+| **10-10** | Seeing past 24 months (§15, **planned 2026-12-04, not built**): the context block's first month, clamped results that say so, `get_yearly_totals`, merchant first and last seen, a merchant filter on recurring charges, a closed date in the UI; prompt `chat-11`, dev set version 8 | `chat`, `analytics`, `account`, frontend, eval | the four chat runs again, as the "after" columns | about $2.80 | CHT-01, CHT-04, CHT-05, ANA-01, ANA-07, DAT-01, UI-02 notes |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -566,7 +567,8 @@ Recorded so they aren't lost; none is in Phase 10.
 | 10-6 | g6.12xlarge and gpt-oss-120b options, timeouts per type and model | template, scripts, settings | create, chat and categorization runs, destroy (**when the quota is approved**) | ~$5 | QA-04 note; v1.88 |
 | close-out | `docs/eval/tiers.md`, README, requirements, roadmap 8, CLAUDE.md, newman on every folder, tag `phase-10-done` when the owner says | docs | none | $0 | roadmap 8 |
 
-Rows are in the order the steps run (§12's addendum). 10-7 to 10-9 have no body section in this plan: each is specified
+Rows are in the order the steps run (§12's addendum; 10-10 was added on 2026-12-04, to be built once runs 3 and 4
+of 10-8 are in). 10-7 to 10-9 have no body section in this plan: each is specified
 by its own prompt, and its notes go in §13. The requirement versions on rows 10-2 to 10-6 are the ones planned on
 2026-11-05 and no longer hold; each step takes the next version when it lands.
 
@@ -667,6 +669,10 @@ into `docs/requirements.md` by its own step, the first at 10-7:
 4. 10-4, recovery-key rotation (§5).
 5. 10-5, a second region (§6).
 6. 10-6, gpt-oss-120b, on quota approval (§7).
+
+**Added 2026-12-04: step 10-10, "seeing past 24 months" (§15),** after 10-8 and before 10-9a. It comes from the
+first edition 2 chat run (§14, "Run 3 diagnosis") and is built only after the owner's runs 3 and 4 on the a1
+commit, so the window findings are published as measured first. The roadmap goes to version 8 with it.
 
 **Versions.** The roadmap goes to version 7 with this change. Requirements stay at v1.83 (step 10-1's bump) until
 10-7.
@@ -906,6 +912,37 @@ became "25 months is listed".
   commands running; something else on the machine was loading it.
 - Both kept reports are in the git-ignored `frontend/test-reports/` and are not committed.
 
+### Step 10-8 a1 notes: the loaders close edition 2's two closed accounts (QA-01, QA-04)
+
+No AWS or model call, and no app code. What it fixes and how it was found are in §14 ("Run 3 diagnosis" and "a1,
+built"); the plan for the window findings is §15.
+
+**What changed:** `scripts/load-sample-data.sh` (keeps `closed_on`, sends the closures after the import),
+`SampleDataImport.SampleAccount` (a `closedOn`), `SampleEdition2.importer` (reads it), `ImportTestSupport.close`;
+tests `Edition2ClosedAccountsTest` (new, 6) and `SampleDataLoaderScriptTest` (the two closure calls on edition 2,
+none on edition 1; 1 new). Docs: §14's diagnosis, a1 and run 5; §15; requirements v1.87; roadmap version 8.
+
+**Edition 1 compared, not argued:** a one-off test wrote the context block and 38 tool results on the sample data,
+the fixture and the injection data to a file, once before the change and once after: identical, 115,319 bytes. The
+test was deleted and is not in the commit; §15.5 makes it a kept test in 10-10.
+
+**Two assertions of the new test were wrong on the first run, and the data was right:** the latest month with data
+is 2026-10, not 2026-09 (a card statement runs into October, as on edition 1), and a `get_month_totals` over 19
+months is cut to the tools' 8 KB cap, so the test reads shorter ranges and fails on any cut result.
+
+**Tests, the runs that count** (2026-12-04; nothing on `127.0.0.1:8080` and no java process from
+`backend/target/classes`, checked before the build; one command at a time; each command's own exit code; each a
+first attempt):
+
+| Command | Result | Before | Exit | Load at start |
+|---|---|---|---|---|
+| `caffeinate -i ./mvnw clean verify` | 3,862 tests, 0 failures, 0 errors, 1 skipped (12:37 min) | 3,855 | 0 | 1.89 |
+| `npm test` | 362 tests in 35 files, all passed (32 s) | 362 | 0 | 2.79 |
+| `npm run test:layout` | 177 passed, 1 skipped | 177 | 0 | 2.80 |
+
+No run was discarded this time. The four Maven runs before the build were single test classes while writing the
+tests, not counted.
+
 ---
 
 ## 14. Step 10-8: benchmark edition 2 (the trimmed brief, 2026-12-02)
@@ -1104,3 +1141,406 @@ of figures on ten years is exercised only by `ChatEvalRunnerFlowTest`'s four edi
 
 So runs 1 and 2 on `89c3bab` stand, and the write-up names two commits: `89c3bab` for runs 1 and 2, the fix commit
 for runs 3 to 5.
+
+### Run 3 diagnosis (2026-12-04, Sonnet 4.6 on edition 2, `cfa07d1`)
+
+Report `chat-dev-cfa07d109d7e-20261204T144413Z`: 55 of 72, which is 48 of the 60 and 7 of the 12 MULTI_YEAR; $1.21,
+355 s. Sonnet on edition 1 was 57 of 60 (run 1). Read from the report and the code; no code changed, no model call.
+Its header says "working tree dirty" for the same reason as run 2's: the earlier reports are untracked.
+
+The 12 wrong among the 60, by cause:
+
+| Cause | Questions | Count |
+|---|---|---:|
+| The two closed accounts were seeded as open (below) | d-c06, d-m02, d-t01, d-t02, d-t03, d-t05, d-a05, d-m03 | 8 |
+| Predicted in this section before the run | d-x03, d-x08 | 2 |
+| Wrong on edition 1 too (run 1) | d-s03, d-x06 | 2 |
+
+Without the first row the run is 56 of 60, against the 58 a perfect model can reach here and run 1's 57.
+
+#### 1. Closed accounts: the app has the concept; edition 2's seeding never used it
+
+**The owner's reading, corrected.** The app does have a closed account: `account.closed_on` (V19, Phase 5 step 3),
+set by `PUT /api/accounts/{id}/closure`. `CoverageMap` expects a closed account only up to that day, so later months
+are not partial because of it; the context block marks the account `closed`, and `get_data_coverage` returns its
+`closedOn`. What is true is the second half: an account whose statements simply stop, with no closed date, is
+expected in every later month, and each of those months is PARTIAL.
+
+**The defect is mine, in the 10-8 build.** The generator writes `closed_on` into `accounts.csv` (Harborline Joint
+2026-03-31, Crestline 2024-06-30). Both loaders read the column and drop it: `scripts/load-sample-data.sh` (the
+`read` at "the accounts" names `closed_on` and never sends it) and `SampleEdition2.importer` (`SampleAccount` has no
+such field), which the chat seeder and the categorization run use. So the run's database had six open accounts. No
+test looked at coverage after the import: `ChatQuestionSetsTest` recomputes the expected figures from the key, not
+through the tools, and the scripted walk quotes no figure. "Every figure the 50 questions expect is the same on
+edition 2" was true of the key and untrue of what the tools returned.
+
+**And the product gap behind it.** Nothing in the UI sets a closed date: the Import tab shows "closed" when the API
+has set one, and the add-account form never does. A household with a card closed two years ago gets what run 3 got.
+Edition 1 has no closed account, so six months could not show it.
+
+**Everything that depends on a complete month**, and what it did with the latest one stuck at 2024-06:
+
+| Where | Rule | In run 3 |
+|---|---|---|
+| Context block (`ContextBlockFactory`) | sends `latestMonth` and `latestCompleteMonth` | 2026-10 (a card statement runs into October, as in edition 1) and 2024-06; "June" was read as June 2024 (d-m02, three turns; d-c06, whose 1,818.75 and 954.70 are the two cards' June 2024 spending in the key) |
+| `get_trends` default month (`TrendsService`) | the latest complete month, else the latest | trends "now" were June 2024 (d-t01, d-t05, which name the month in the answer) |
+| Trailing 3- and 6-month averages (`TrendsService.trailing`) | only COMPLETE months count | 0 of 3 and 0 of 6 for any month after 2024-09 (d-t02, d-t03) |
+| Category spike alert (`CategorySpikeCheck`) | its baseline is that trailing average, with `min-baseline-months` complete months | no spike after mid-2024: the Shopping spike (1,183.67) and the Dining one are absent (d-a05, d-m03 turn 1) |
+| `get_month_totals`, `get_account_totals`, `get_category_totals`, `compare_periods` | each month's coverage, PARTIAL_COVERAGE data notes, `latestCompleteMonth` | the "partial coverage for CHECKING-2 and CARD-3" note, in 38 answer lines of the report; prompt rule 6 asks for it |
+| Alerts' `dataFlags` (`AlertQueryService`) | flags of the months an alert used | the same note on alert answers |
+| Monthly summary (`MonthlyRecordsReader.defaultMonth`) | the latest complete month | not in the eval; would summarize June 2024 |
+| The app's opening month (`ShellData`, every tab) | `latestCompleteMonth ?? latestMonth` | not in the eval; a vault loaded with the script opens on June 2024 |
+| Overview and charts (month picker, cash flow, trend chart, KPI note, data quality tile) | mark a PARTIAL month | not in the eval; every month after 2024-06 marked partial, its lead sentence replaced by the partial note |
+
+Not coverage-dependent, checked: the recurring list's ACTIVE status uses the series' own account's last covered day.
+That has its own closed-account quirk, in item 4.
+
+**What this explains: 8 of the 12**, the table's first row. In each, the tool returned what the answer says; the
+model read the context and the results correctly. None is a model error.
+
+#### 2. The 24-month window
+
+**What the model is told about the data's range.** The context block has today, `latestMonth`,
+`latestCompleteMonth`, the accounts (alias, type, closed), the categories and the alert types. It has no first
+month. The only place the data's start appears is `get_data_coverage` (each account's `firstDay`), which no failing
+question called.
+
+**Which tools default to the last 24 months without saying earlier data exists.** Five, through `DataMonths`:
+`search_transactions`, `get_merchant_totals`, `get_alerts`, `get_top_merchants` and `list_transactions`. Their
+`from` is described as "Default: the first month with data (at most 24 months before `to`), so everything is
+covered", and their result's `from` is the clamped month. On ten years that reads as "the data starts in
+2024-11", which is what three answers say. The other range tools default to 6 months and say so; nothing in any
+result says more data exists before `from`.
+
+The five wrong MULTI_YEAR questions are not one cause:
+
+| Question | What happened | Cause |
+|---|---|---|
+| d-y04 (mortgage start) | `list_transactions` and `get_category_totals` on defaults; "the data only starts at 2024-11" | the window read as the data's start |
+| d-y07 (Netflix since 2017) | search, recurring, list; "the data only goes back to November 2024" | the same |
+| d-y08 (Brightway paychecks) | search, two lists over 2024-11 to 2026-10; fallback at the token limit | the same, then TOKENS |
+| d-y05 (car loan end) | one `get_recurring_charges`, 25 rows, no loan | **not the window**: the tool returns at most 25 series, newest last charge first, and the loan ended in 2022-02. Edition 2 has more than 25 series (the 25 the tests see end at a 5-month one and hold none of 60 months). It has no merchant filter and no second page |
+| d-y06 (highest dining year) | one call over six years refused (RANGE_TOO_LONG), then three two-year calls and a repeat; fallback at the token limit | the model chose two-year totals, which can't be split into years without arithmetic; the plan expected three `compare_periods` calls. A model and question-design miss at the turn's token limit, not a defect |
+
+So the owner's reading holds for d-y04, d-y07 and d-y08, and for d-y06 as described; d-y05 is the recurring list's
+cap. The seven that passed gave explicit ranges (d-y01 to d-y03, d-y09, d-y10, d-y12) or called
+`get_data_coverage` (d-y11).
+
+#### 3. The expected changes
+
+- **d-x03 and d-x08 are the two predicted above.** d-x03 answers March 2025 (5,073.86), which edition 2 has. d-x08
+  fell back at the token limit showing Housing at 54.9% for 2026-01 to 2026-10; the expected 50.4 is edition 1's.
+  Neither can be right against this key on edition 2.
+- **d-s03 and d-x06 are the same misses as run 1's.** d-s03 finds no gas merchant on either edition (run 1 offered
+  Transportation's 182.33; run 3 reports its candidates at 0). d-x06 asks which card is "Horizon" on both, which the
+  scorer doesn't count as a refusal.
+- Run 1's third miss, d-x04, was right in run 3: run-to-run movement, not edition 2.
+
+#### 4. Fixes, as options
+
+| | Fix | Cost | Can it change edition 1? |
+|---|---|---|---|
+| a1 | **Seed the closed dates.** The test importer and `load-sample-data.sh` send `closed_on` from `accounts.csv` to `PUT /api/accounts/{id}/closure`; `SampleEdition2ImportTest` asserts the latest complete month is 2026-09 and that 2026-04 to 2026-09 are COMPLETE | small: test support, the script and its test; no app code | no: edition 1 has no closed account, and its loaders don't change |
+| a2 | **A closed date in the UI**: set and clear it on the account in the Import tab | medium: one form, its tests and layout checks; the API exists | no figure changes; no account is closed there |
+| a3 | **Infer closure** when statements stop and the last closing balance is zero | medium, and I advise against inferring silently: a dormant account or a late statement would turn real gaps into "complete". Offer it instead ("no statement since June 2024: closed?") as part of a2 | yes if automatic: the fixture's accounts with gaps could change coverage. No if it is only a suggestion |
+| b1 | **The context block states the data's first month**, with one prompt line saying a default range is not the whole data | small in code; it is a prompt change (a new prompt version, and 10-3 has `chat-11` planned) | **yes**: every prompt changes, so any answer can; runs 1 and 2 would be rerun |
+| b2 | **A windowed result says so**: the five tools add the data's first month to a result only when the default range was clamped | small to medium: five views, the outbound guard's kinds, tests | no, if the descriptions stay as they are: six months is never clamped, so edition 1's results are byte for byte the same. Correcting "so everything is covered" in the descriptions changes every prompt, as b1 |
+| c | **First and last seen dates per merchant over all data** on `search_transactions` and `get_merchant_totals` rows, so "when did X start or end" needs no window (d-y04, d-y05, d-y08 directly; d-y07 gets the months to ask for) | medium: one min/max query, two views, grounding of dates, tests | **yes**: the results gain fields on edition 1 too |
+| d | **The recurring list's cap** (d-y05): a merchant filter or an ENDED-first order on `get_recurring_charges` | small to medium; c makes it unnecessary for this question | yes for a new parameter (the schema is in every prompt); an order change alters edition 1's list only if it has more than 25 series, which it doesn't |
+
+Also found, not behind any wrong answer: a recurring series on a closed account stays ACTIVE for good, because its
+status compares the last charge with that account's own last covered day (Harborline's bills, last paid 2026-03).
+It should be ENDED once the account is closed. Small; no edition 1 effect.
+
+Not proposed: raising the 24-month bound. It is what keeps a result inside the token limits that d-y06, d-y08 and
+d-x08 already reached.
+
+#### 5. Recommendation: run 4 waits for a1, and for nothing else
+
+- **Wait for a1.** As seeded, edition 2 measures my loader, not the model: 8 of 60 are lost before the model
+  writes a word, and run 4 would lose the same eight. a1 is test support and a script, with no app code and no effect
+  on edition 1, so runs 1 and 2 on `89c3bab` still stand.
+- **Run 3 is rerun after a1** (about $1.21). The 55 of 72 is not a result to publish: the seven complete-month
+  questions would be scored against data the app was misinformed about. It stays in the write-up as how the seeding
+  defect was found.
+- **Run 5 is unaffected** by a1 (categorization doesn't read coverage) and can go either side of it.
+- **b, c and d are a separate step after the baseline.** The window findings are the edition 2 result the benchmark
+  was built to find: what ten years breaks that six months can't. They belong in `tiers.md` as measured, then get
+  fixed with their own before and after. b1 and c would also force reruns of runs 1 and 2; folding them in now
+  leaves no clean comparison.
+- **a2 is worth its own step** whatever the benchmark needs: it is the only one of these a real user hits today
+  with no workaround in the UI.
+- **The owner's loaded edition 2 vault**, if the script filled it, has the same six open accounts: the app opens on
+  June 2024 there. Any Overview or Transactions timing read from it is of that state. After a1 the script sets the
+  dates; reloading or two closure calls corrects it.
+
+What I can't tell from the report: the arguments of each tool call (the report keeps names, statuses and row counts),
+so "June was read as June 2024" rests on the answers naming the month and on the figures matching the key, and
+whether d-y05 asked for ALL or ACTIVE is unknown. Whether all eight recover after a1 is a prediction until the rerun.
+
+### a1, built (2026-12-04): the loaders close the two accounts
+
+The fix the diagnosis recommended, and nothing else. No app code changed.
+
+- **The corrected premise, once more, since the first reading was the opposite:** `account.closed_on` and
+  `PUT /api/accounts/{id}/closure` exist since Phase 5 (V19). The app handled a closed account correctly all along.
+  The two edition 2 loaders dropped the generator's `closed_on`, so the app was never told.
+- **`scripts/load-sample-data.sh --edition 2`** keeps `closed_on` from `accounts.csv` and, once every statement is
+  in, sends it for each closed account, printing "Closed: Harborline Joint Checking, on 2026-03-31". Edition 1 sends
+  nothing: its exact call list is still asserted, and a new test says no closure is called.
+- **The test importer** (`SampleDataImport`, through `SampleEdition2.importer`) does the same through the API, so
+  the chat seeder and the categorization run get it without a change of their own.
+- **`Edition2ClosedAccountsTest`**, on the ten years after the import, reads what the model reads:
+  - the context block and `get_data_coverage` give 2026-09 as the latest complete month (the latest month is
+    2026-10, as on edition 1), both accounts are marked closed, and neither has a gap after its last statement;
+  - the 28 household months from 2024-06 to 2026-09 are all COMPLETE with no PARTIAL_COVERAGE flag; each closed
+    account is COMPLETE in its last month and NONE, not partial, afterwards;
+  - `get_trends` defaults to 2026-09, and five categories there have 3 of 3 and 6 of 6 months in their averages, with
+    the figures d-t01, d-t02, d-t03 and d-t05 expect (263.08, 668.52, 187.48, 38.38 against 40.77);
+  - August 2026 has its two category spikes, Shopping 1,183.67 against a baseline of 244.42 and Dining 340.63
+    (d-a05, d-m03);
+  - June 2026 is 1,175.20 on CARD-1 and 328.02 on CARD-2, and 3,638.53 in total (d-c06, d-m02).
+- **Edition 1 did not move.** Before and after the change, 38 tool calls and the context block on its three datasets
+  (the sample data, the fixture, the injection data) were written to a file by a one-off test, not committed: 115,319
+  bytes each time, identical (SHA-256 `89ae6b5e…`). Runs 1 and 2 on `89c3bab` stand.
+- **The eight questions it explains:** d-c06, d-m02, d-t01, d-t02, d-t03, d-t05, d-a05, d-m03. The test shows the
+  tools now return each one's expected figures; whether the model then answers all eight is the rerun's to say.
+- **The first run 3 report is kept as "before a1":** `chat-dev-cfa07d109d7e-20261204T144413Z`, 55 of 72 on six open
+  accounts. It is not a benchmark result. The rerun on the a1 commit is run 3.
+
+Seen while writing the test, and left for 10-10: `get_trends` without a category is cut to the 8 KB result cap on
+edition 2 (it has more categories than edition 1), so the model sees only some of its rows.
+
+**Repairing an edition 2 vault that is already loaded** (the backend running on that vault, unlocked). Either:
+
+1. Two closure calls. Find the two ids, then close each account on its date:
+   ```
+   curl -s http://127.0.0.1:8080/api/accounts
+   curl -s -X PUT -H 'Content-Type: application/json' -d '{"closedOn":"2026-03-31"}' http://127.0.0.1:8080/api/accounts/<Harborline Joint Checking's id>/closure
+   curl -s -X PUT -H 'Content-Type: application/json' -d '{"closedOn":"2024-06-30"}' http://127.0.0.1:8080/api/accounts/<Crestline Platinum Card's id>/closure
+   ```
+   Nothing is re-imported and nothing else needs rebuilding: coverage, trends and alerts are computed when asked
+   for. `curl -s http://127.0.0.1:8080/api/analytics/coverage` should then say `"latestCompleteMonth":"2026-09"`.
+2. Or delete and reload: stop the backend, delete the `vault-edition-2` folder, start it again with the same
+   `FINALYSIS_VAULT_DIR`, set the vault up, and run `scripts/load-sample-data.sh --edition 2`, which now closes both.
+   About 40 s of import; use it if the vault was also categorized or edited and should be clean.
+
+Any Overview or Transactions load time read from that vault before the repair was of the six-open-accounts state.
+
+### Run 5 (2026-12-04, categorization on edition 2, `cfa07d1`)
+
+Report `edition2-categorization-cfa07d109d7e-20261204T154046Z`; Haiku 4.5 at the app's 0.80 threshold, Titan
+embeddings; one pass, 4 model calls, $0.0126. a1 does not touch it: categorization reads no coverage.
+
+| | Transactions | Merchants |
+|---|---:|---:|
+| Total | 10,012 | 203 |
+| By the rules | 7,627 (76.2%), 0 wrong | 118 (58.1%) |
+| By Corgi | 1,882 (18.8%) | 74 (36.5%) |
+| Left for review | 503 (5.0%) | 11 (5.4%) |
+| Wrong against the key | 169 (1.7%) | 5 (2.5%) |
+| Correct against the key | 9,340 (93.3%) | 187 (92.1%) |
+
+- **167 of the 169 wrong transactions are three car-related merchants filed as Shopping where the key says
+  Transportation:** Granite Mutual Auto Insurance (114), Sparkle Bay Car Wash (28) and Treadwell Tire Brake (25).
+  The other two are one transaction each (Globaltek Digital Svcs as Subscriptions, Two Rivers Moving Storage as
+  Shopping). So the 1.7% is five merchants, and by merchant the error is 2.5%; by transaction it is driven by how
+  often a wrong merchant recurs over ten years, here one insurer billed monthly.
+- **No merchant got examples on Titan:** 85 merchants were sent, 0 of them with examples, although 201 were embedded
+  (201 calls, 1,553 tokens). Every answer is the model's own, with nothing retrieved from the 118 merchants the rules
+  had already categorized. Whether that is the similarity floor (0.97 for direct matches, and the examples'
+  `min-similarity`) being out of reach for invented merchant names, or something that should have matched, is not
+  answered by the report; it lists the count only.
+- 11 merchants (503 transactions) were answered below the threshold and left for review, more than half of them
+  one gas station (Petroline, 256) and the car loan (60): the same Transportation family the three wrong ones
+  belong to.
+- The report says "Payments to a person, never sent: 0", while the import test finds the three withheld
+  descriptions. Not looked into here; it may count only what reaches the AI's queue.
+
+---
+
+## 15. 10-10: seeing past 24 months (plan, 2026-12-04; not built)
+
+**Status: plan only.** It is built after the owner finishes runs 3 and 4 of 10-8 on the a1 commit, so the window
+findings of §14 are published as measured first, and this step has a before to stand against. No AWS or model call
+by me; the owner runs the four chat runs at the end.
+
+### 15.1 What it is for
+
+On ten years of data a model was told nothing about the years it could not see. Three answers said the data starts
+in November 2024 (§14, "The 24-month window"); a loan that ended in 2022 was beyond the recurring list's 25 rows; a
+six-year comparison could only be built from two-year pieces the model may not add up. The household with a closed
+card had no way to say so in the app.
+
+**What stays.** `finalysis.analytics.max-months` (24) stays on every detailed tool: it is what keeps a result
+inside the per-call and per-turn token limits that d-y06, d-y08 and d-x08 already reached. This step does not widen
+a window. It removes the silence around it (a, b), adds one tool whose output does not grow with the months (c),
+makes "when did it start or end" a lookup (d, e), and lets a user close an account (f).
+
+### 15.2 The six changes
+
+**a. The context block states the first month with data.** `ContextBlockView` gains `firstMonth`, the month of the
+household's earliest covered day, beside `latestMonth` and `latestCompleteMonth` (from `CoverageService`; kind
+MONTH, which chat may already send). Prompt `chat-11` adds one item under "Where things are": the data runs from
+`firstMonth` to `latestMonth`; a tool's default range may be shorter than that, and the result's `from` and `to` say
+what it covered.
+
+**b. A result clamped to the window says so.** The five tools that default to every month with data through
+`DataMonths` (`search_transactions`, `get_merchant_totals`, `get_alerts`, `get_top_merchants`,
+`list_transactions`) add `earlierDataFrom`, the data's first month, when and only when the default range was cut to
+24 months. The field is left out, not null, when nothing was cut, so a result on six months is byte for byte what it
+is today. Their `from` description stops saying "so everything is covered" and says: the first month with data, or
+24 months before `to` if the data is longer; `earlierDataFrom` in the result then says so. A range the model gives
+itself is never clamped and gets no field.
+
+**c. A new read-only tool, `get_yearly_totals`.**
+- **Arguments:** `fromYear` and `toYear` (whole years; default the first and the latest year with data), and at
+  most one each of `category`, `account` (alias) and `merchant` (a text resolved through the turn's merchant
+  directory, as `list_transactions` takes one).
+- **Result:** one row per calendar year with `spent`, `received`, `net` and `count`, by the bucket rules of the
+  month totals (transfers between own accounts excluded; with a category, its rows by `compare_periods`' category
+  rules; with a merchant, its spending rows), and `monthsWithData`, so 2016 (three months) and the current year are
+  not read as whole years. Then one `total` row over the range, summed in SQL in the same query, not from the rows.
+  And `highestSpentYear` and `highestReceivedYear`, chosen in Java, as `compare_periods` returns `higherPeriod`
+  (open question 1).
+- **Why it is not under the 24-month limit:** the limit bounds what a result holds, and this result is one row per
+  year, ten on edition 2. Its own bound is the years: at most 30 rows, a longer range refused as RANGE_TOO_LONG.
+- **Math:** the model may quote any row and the range total, and say which year was largest. It still adds,
+  subtracts and averages nothing: a sum of some of the years that is not the total row is not in the result and
+  fails grounding, as now.
+- **Grounding (CHT-04):** every `spent`, `received` and `net` is MONEY and every `count` COUNT, in the grounded set
+  under its row's ref, as a month total's are. A row's `year` joins the set as a new kind, YEAR, so "2023 was your
+  highest year" is grounded by the row for 2023. Today a bare year in an answer is a figure with nothing behind it
+  and costs a grounding retry (run 3 had one). A year no row returned stays ungrounded.
+- **Citations (CHT-05):** each year row is a cell whose drill-down is `GET /api/analytics/transactions` for
+  `from=<year>-01&to=<year>-12` with the same filters and the row's measure: twelve months, inside every bound.
+  The total row is a cell with one drill-down over the whole range, which the drill-down has accepted since
+  `cfa07d1` (any range, paged). Each figure's basis is a sum over its drill-down's total, so the existing rule holds
+  and is tested: every cited sum equals its rows.
+- **Outbound (SEC-01):** years, totals and counts, a category name, an alias, a redacted merchant. Nothing new in
+  kind but YEAR, which is a calendar year and nothing else.
+- **Behind it:** a `YearlyTotalsService` in `analytics` on `TxnBucketSql`, and a read-only
+  `GET /api/analytics/years`, so the tool is a thin adapter over an endpoint like the other twelve and
+  `ToolsMatchEndpointsTest` covers it.
+- Prompt `chat-11`, under "Which tools": a total, a comparison or a largest year over more than 24 months, or by
+  year, is `get_yearly_totals`; never add up several shorter results.
+
+**d. Merchant first-seen and last-seen dates over all data.** Carried by `search_transactions` (each candidate) and
+`get_merchant_totals` (each merchant): `firstSeen` and `lastSeen`, the dates of the merchant's earliest and latest
+transaction in all the data whatever the result's range, each with the ref of that transaction. One min/max query
+per result over the merchants it already names. So "when did I start paying X" and "when did X end" are one call,
+and the answer can cite the row itself, which the three date questions' expected citations ask for. Dates are not
+figures to the grounding check (a date next to a month name is masked), so nothing changes there. The names say
+"seen" so they are not read as the range's ends. `get_top_merchants` keeps its `firstDate` and `lastDate`, which
+are the range's.
+
+**e. `get_recurring_charges` can reach an old series, and a series ends with its account.**
+- A `merchant` argument (resolved as in c) returns that merchant's series whatever the list's cap, with status ALL
+  implied. The list stays at 25, newest last charge first. The `status` choice ENDED exists already but
+  is cut the same way, at 25 newest first, so it reaches an old series only when few have ended since.
+- Each series also gives `firstAmount`, the first charge of its run, beside `typicalAmount` and `lastAmount`, so a
+  price over the years is two fields of one row (d-y07).
+- **Closed accounts (ANA-07):** a series is ACTIVE only while its account is open. Today its status compares the
+  last charge with that account's own last covered day, so Harborline's bills, last paid in 2026-03, are ACTIVE for
+  good. With `closed_on` set the series is ENDED. The Recurring tab and `NEW_RECURRING`'s inputs are checked for the
+  same rule in the build.
+
+**f. An account's closed date in the UI.** On the Import tab's account row: "Mark as closed", a date (default the
+end of its last statement), and "Reopen" on a closed one, through the closure endpoints that exist. **The
+suggestion is offered, never applied:** `AccountResponse` gains `suggestedClosedOn`, computed in Java, when the
+account's last statement ended at a zero closing balance and more than 60 days before the household's last covered
+day (open question 4). The row then reads "No statement since June 2024, and the balance was 0.00. Closed on June
+30, 2024?" with "Yes, closed then", "Pick another date" and "No, still open"; the last is remembered so it is not
+asked again. Until the user answers, nothing about coverage changes. The Overview's partial-month note names the
+account it is waiting for and links there. The frontend computes none of it.
+
+### 15.3 Per change: tests, requirements, what the model sees, what is rerun
+
+| | Tests | Requirements | Prompt or tool list | Changes edition 1's prompts or results? |
+|---|---|---|---|---|
+| a | the block on the fixture, edition 1 and edition 2 (2016-09); `ChatTurnPayloadTest`, `ChatPayloadGuardTest` (kind MONTH); `SystemPromptRulesTest` | CHT-01, SEC-01 notes | context block, prompt `chat-11` | yes: every round's prompt |
+| b | `SearchDefaultRangeTest` on edition 2 for the five tools (present when clamped, absent with a given range); edition 1's results unchanged byte for byte; `ToolRegistryTest` (descriptions) | CHT-01 note | five tool descriptions; a result field on long data only | the descriptions, yes; the results, no |
+| c | `YearlyTotalsTest` (by hand on the fixture; the years add up to the total; each year equals its twelve month totals; filters; partial years; the 30-year bound); `ToolsMatchEndpointsTest`; `CitationTest` and `Edition2CitationTest` (every row's sum equals its drill-down, the total's the whole range); grounding of a bare year, with and without a row; `ChatReadOnlyTest`; `AnalyticsPerformanceTest` on 50,000 rows; Postman 9 | CHT-01 (13 tools), CHT-04, CHT-05, ANA-01 notes | a 13th tool, prompt `chat-11` | yes: the tool list is in every prompt |
+| d | `MerchantSearchTest`, `SearchDefaultRangeTest`, `ToolsMatchEndpointsTest`; on edition 2: the mortgage's first row 2019-06-01, the loan's last 2022-02-08, Brightway's first 2021-09-10, each citable; payload guard | CHT-01, CHT-05 notes | two results gain fields | yes: results on any data |
+| e | `RecurringChargesTest` (merchant filter past the cap; first amount; ENDED on a closed account, ACTIVE again when reopened); `ToolRegistryTest`; the Recurring tab's tests; alerts unchanged on edition 1 | ANA-07, CHT-01 notes | one tool's schema; a result field | yes: the schema and the result |
+| f | `AccountControllerTest` (suggestion: zero balance and 60 days; not for a balance, not when declined); `ImportPage.test.tsx`; layout checks for the row and its question on phone and desktop; `CoverageTest` unchanged | DAT-01, UI-02, ANA-01 notes | none | no |
+
+- **Prompt `chat-11`:** every line of `chat-10` kept word for word, pinned by `SystemPromptRulesTest` against a
+  frozen copy, as `chat-10` pinned `chat-9`; the additions are one item under "Where things are" (a, b) and one
+  under "Which tools" (c). `chat-11` was the name 10-3 had planned; 10-3 takes the next (open question 3).
+- **What is rerun:** a to e all change what the model reads, on edition 1 too, so all four chat runs are repeated,
+  once, on the finished step, not after each change. f changes nothing a run reads.
+- **What is not rerun:** the chat holdout (measured once, on `chat-9`; never again), the categorization evaluations
+  (run 5 and the dev set: nothing here touches categorization), the search sweep (the search floor is unchanged).
+  The parked 10-1 rerun on the server, when it happens, will be on `chat-11`; its comparison with `bb822aa` then
+  carries both changes and its notes must say so.
+- **Requirements:** notes on the ids above, statuses unchanged; one version bump for the step.
+
+### 15.4 The measurement
+
+Four chat runs on the finished step, the "after" columns beside the "before" ones:
+
+| Run | Before | After, about |
+|---|---|---|
+| Sonnet 4.6, edition 1 (60 questions) | run 1, `89c3bab`: 57 of 60, $0.81 | $0.85 |
+| Ministral 3 14B, edition 1 | run 2, `89c3bab`: 46 of 60, $0.28 | $0.30 |
+| Sonnet 4.6, edition 2 (72, plus the new ones) | run 3 on the a1 commit | $1.30 |
+| Ministral 3 14B, edition 2 | run 4 on the a1 commit | $0.40 to $0.55 |
+
+About $2.90 in all, estimated from the before runs' costs with a slightly longer prompt and three more questions;
+each run still stops at `-Deval.max-cost` ($5.00). Runs 1 and 2 serve as edition 1's before without being repeated:
+a1 cannot move edition 1 (§14), so `89c3bab` and the a1 commit answer its questions from the same results.
+
+**Which change should recover which question.** A prediction, to be checked against the after runs:
+
+| Question | Run 3's miss | Recovered by | How sure |
+|---|---|---|---|
+| d-y04, mortgage start (June 2019) | the window read as the data's start | **d** (`firstSeen` on the mortgage merchant, with its row to cite); a and b stop the false "data starts in 2024-11" | high |
+| d-y05, car loan end (February 2022) | the recurring list's 25 rows | **d** (`lastSeen` from a search for the loan) or **e** (the merchant's series) | high |
+| d-y06, highest dining year 2020 to 2025 | two-year totals, then the token limit | **c** (one call, six rows, the highest named in Java) | high |
+| d-y07, Netflix since January 2017 | "the data only goes back to November 2024" | **e** (`firstAmount` 9.99 and `lastAmount` 15.49 on its series), if the series is one run since 2017; else a and b, then a `list_transactions` for 2017-01 | medium: a gap in the run would start a new series |
+| d-y08, Brightway paychecks start (September 2021) | the window, then the token limit | **d** (`firstSeen`, whatever the direction of the rows) | high |
+
+Not expected to change: d-x03 and d-x08 (the key, §14), d-s03 and d-x06 (wrong on both editions). The eight
+complete-month questions are a1's, not this step's.
+
+**Dev set version 8: three MULTI_YEAR questions that only `get_yearly_totals` can answer.** They run with
+`-Deval.edition=2` only, like d-y01 to d-y12; a run without the flag is still the 60 questions. The expected
+figures are recomputed from the generator's key by `ChatQuestionSetsTest` when the step is built, not written here.
+
+| Id | Question | Why only the new tool |
+|---|---|---|
+| d-y13 | "How much have I spent on groceries since my data starts?" | a ten-year total: five 24-month results would have to be added |
+| d-y14 | "Which year did I spend the most overall, and how much?" | the best year across the whole range; ten yearly totals from the detailed tools are more calls than a turn has |
+| d-y15 | "What was my total income from 2017 through 2025?" | a nine-year range total, the tool's total row for a range the model gives |
+
+The 72 questions of version 7 are scored apart from the three new ones in the after columns, so before and after
+compare like with like.
+
+### 15.5 Order of work, and what stays out
+
+1. f first: it is independent, reruns nothing, and is the one change a user needs today.
+2. c with its endpoint, then d and e, then b, each with its tests and edition 1's results compared before and after
+   (the one-off snapshot of a1 becomes a kept test).
+3. a and `chat-11` last, with dev set version 8; then the owner's four runs, the after columns in `tiers.md`.
+
+Out: raising `max-months`; a range tool that returns months over more than 24; quarter or month rows in
+`get_yearly_totals`; inferring a closed date without the user; any change to categorization, the holdout or the
+search floor.
+
+### 15.6 Open questions
+
+1. **Who picks the largest year?** The plan returns `highestSpentYear` and `highestReceivedYear` from Java, since
+   step 8d found a model naming the wrong side of a comparison. The brief lets the model pick. Java's pick, the
+   model's, or both with the scorer checking the model's against Java's?
+2. **Partial years.** 2016 has three months and the current year is unfinished. Recommended: return them with
+   `monthsWithData` and leave them out of the "highest" fields, saying so in the result. Or count them like any
+   year?
+3. **Numbering.** This step takes `chat-11` and dev set version 8; 10-3 (Plan with Corgi) then takes `chat-12` and
+   version 9. Agreed?
+4. **The closed-date suggestion's rule:** a zero closing balance and no statement for more than 60 days. Is 60 days
+   right for an account whose statements are quarterly, and should a bank account that was emptied but is still
+   open ever be asked?
+5. **Results cut at the 8 KB cap on ten years.** `get_trends` without a category is already cut on edition 2
+   (§14). Is fixing that in this step (trends ordered by amount, or a category required past a row count), or is it
+   measured in the after runs and left for a later one?

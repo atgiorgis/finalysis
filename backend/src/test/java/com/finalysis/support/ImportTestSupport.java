@@ -11,6 +11,7 @@ import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -81,6 +82,12 @@ public class ImportTestSupport {
     public ResultActions putMapping(long accountId, String json) throws Exception {
         return mockMvc.perform(put("/api/accounts/{id}/csv-mapping", accountId)
                 .contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    /** {@code PUT /api/accounts/{id}/closure}: the account's last open day. */
+    public ResultActions close(long accountId, LocalDate closedOn) throws Exception {
+        return mockMvc.perform(put("/api/accounts/{id}/closure", accountId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"closedOn\": \"" + closedOn + "\"}"));
     }
 
     public static byte[] sample(String relativePath) {

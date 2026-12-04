@@ -37,7 +37,8 @@ are listed as expected. The total import time is printed at the end.
 
   --edition 1|2   1 (the default): the committed six months, four accounts. 2: ten years, six accounts, about 10,000
                   transactions, generated first by scripts/gen-sample-data.py (needs python3) into
-                  sample-data/edition-2/ and checked against sample-data/edition-2.lock.
+                  sample-data/edition-2/ and checked against sample-data/edition-2.lock. Two of the six accounts
+                  closed (2024-06 and 2026-03); once the statements are in, each is closed on that date.
                   Give edition 2 a vault of its own, so your usual vault is never opened. Stop the backend, then:
                     cd backend && FINALYSIS_VAULT_DIR="$HOME/Library/Application Support/Finalysis/vault-edition-2" \
                         ./mvnw spring-boot:run
@@ -220,30 +221,33 @@ fi
 
 # ---------------------------------------------------------------------------- the accounts
 
-# slug|name|institution|type|last four. Edition 1: the answer key's four accounts (sample-data/answer-key.csv), as
-# Postman's setup creates them. Edition 2: the six of its accounts.csv, two of them closed before 2026-04.
+# slug|name|institution|type|last four|closed on. Edition 1: the answer key's four accounts
+# (sample-data/answer-key.csv), as Postman's setup creates them, none closed. Edition 2: the six of its accounts.csv,
+# two of them closed before 2026-04; their closed_on is sent once the statements are in (below).
 ACCOUNTS=(
-  "northfield-checking|Northfield Bank Checking|Northfield Bank|CHECKING|1001"
-  "northfield-savings|Northfield Bank Savings|Northfield Bank|SAVINGS|1002"
-  "apex-visa|Apex Rewards Visa|Apex|CREDIT_CARD|2001"
-  "summit-card|Summit Cash Card|Summit|CREDIT_CARD|3001"
+  "northfield-checking|Northfield Bank Checking|Northfield Bank|CHECKING|1001|"
+  "northfield-savings|Northfield Bank Savings|Northfield Bank|SAVINGS|1002|"
+  "apex-visa|Apex Rewards Visa|Apex|CREDIT_CARD|2001|"
+  "summit-card|Summit Cash Card|Summit|CREDIT_CARD|3001|"
 )
 if [[ $edition == 2 ]]; then
   ACCOUNTS=()
   while IFS=, read -r slug name institution type last_four closed_on; do
     [[ $slug == slug || -z $slug ]] && continue
-    ACCOUNTS+=("$slug|$name|$institution|$type|$last_four")
+    ACCOUNTS+=("$slug|$name|$institution|$type|$last_four|$closed_on")
   done <"$SAMPLE/accounts.csv"
   ((${#ACCOUNTS[@]} == 6)) || die "edition 2 has six accounts; $SAMPLE/accounts.csv lists ${#ACCOUNTS[@]}"
 fi
 readonly ACCOUNTS
 
-# Per account, by its place in ACCOUNTS: its slug, its type, the id the backend gave it, and whether its CSV mapping
-# is saved.
+# Per account, by its place in ACCOUNTS: its slug, its type, the id the backend gave it, whether its CSV mapping
+# is saved, its name and the last day it was open (empty while open).
 slugs=()
 types=()
 ids=()
 mapped=()
+names=()
+closed=()
 
 # The place of a slug in ACCOUNTS; fails for a slug that isn't there.
 account_index() {
@@ -255,7 +259,7 @@ account_index() {
 }
 
 for entry in "${ACCOUNTS[@]}"; do
-  IFS='|' read -r slug name institution type last_four <<<"$entry"
+  IFS='|' read -r slug name institution type last_four closed_on <<<"$entry"
   status=$(printf '{"name":"%s","institution":"%s","type":"%s","lastFour":"%s"}' \
       "$name" "$institution" "$type" "$last_four" \
     | api POST /api/accounts -H 'Content-Type: application/json' --data-binary @-)
@@ -265,6 +269,8 @@ for entry in "${ACCOUNTS[@]}"; do
   types+=("$type")
   ids+=("$new_id")
   mapped+=("no")
+  names+=("$name")
+  closed+=("$closed_on")
   printf 'Account: %s (%s, %s ending %s)\n' "$name" "$institution" "$type" "$last_four"
 done
 
@@ -362,6 +368,21 @@ done <"$MANIFEST"
 printf '\nFiles: %d imported, %d already imported, %d in the review queue, %d refused\n' \
   "$imported" "$already" "$review" "$failed"
 printf 'Import time: %s s for %d files (edition %s)\n' "$(seconds_text "$total_millis")" "$files" "$edition"
+
+# ---------------------------------------------------------------------------- the closed accounts
+
+# An account that closed is told so, after its last statement is in (PUT /api/accounts/{id}/closure, as the API has had
+# since Phase 5). Without it the app expects statements from the account for ever, and every month after its last one
+# is a partial month: no later month is complete, so trailing averages have nothing to average and "the latest
+# complete month" stays the month the account closed (docs/plans/phase-10.md section 14, the run 3 diagnosis).
+for ((i = 0; i < ${#slugs[@]}; i++)); do
+  [[ -n ${closed[i]} ]] || continue
+  [[ ${closed[i]} =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "accounts.csv: ${slugs[i]} has closed_on ${closed[i]}"
+  status=$(printf '{"closedOn":"%s"}' "${closed[i]}" \
+    | api PUT "/api/accounts/${ids[i]}/closure" -H 'Content-Type: application/json' --data-binary @-)
+  [[ $status == 200 ]] || die "closing ${names[i]}: $(problem "$status")"
+  printf 'Closed: %s, on %s\n' "${names[i]}" "${closed[i]}"
+done
 
 # ---------------------------------------------------------------------------- categorization, on request only
 

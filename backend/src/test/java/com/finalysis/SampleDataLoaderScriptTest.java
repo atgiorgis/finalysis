@@ -104,6 +104,8 @@ class SampleDataLoaderScriptTest {
             send(exchange, 200, "{\"format\":\"csv\",\"suggestedMapping\":{\"mapping\":" + MAPPING + ",\"notes\":[]}}");
         } else if (method.equals("PUT") && path.endsWith("/csv-mapping")) {
             send(exchange, 201, "{}");
+        } else if (method.equals("PUT") && path.endsWith("/closure")) {
+            send(exchange, 200, "{}");
         } else if (method.equals("POST") && path.endsWith("/imports")) {
             String file = fileName(body);
             if (file.contains("savings_2026-05")) {
@@ -339,7 +341,8 @@ class SampleDataLoaderScriptTest {
     /**
      * Edition 2 (docs/plans/phase-10.md §14): the script generates the ten years first, checks them against the lock,
      * creates the six accounts of {@code accounts.csv} and imports every statement of the generated manifest, the
-     * cards with their balances.
+     * cards with their balances. Then it closes the two accounts that closed, on their {@code closed_on}: left open,
+     * every month after their last statement is a partial month (§14, the run 3 diagnosis).
      */
     @Test
     void editionTwoIsGeneratedThenItsSixAccountsAndEveryStatementAreLoaded() throws Exception {
@@ -366,6 +369,26 @@ class SampleDataLoaderScriptTest {
                 .allSatisfy(c -> assertThat(c.target()).contains("openingBalance=").contains("closingBalance="));
         assertThat(imports).filteredOn(c -> fileName(c.body()).startsWith("harborline-joint"))
                 .isNotEmpty().allSatisfy(c -> assertThat(c.target()).doesNotContain("Balance="));
+
+        // the six accounts get ids 11 to 16 in accounts.csv's order; the fifth and sixth are the closed ones
+        List<Call> closures = calls.stream().filter(c -> c.target().endsWith("/closure")).toList();
+        assertThat(closures).extracting(c -> c.line() + " " + c.body()).containsExactly(
+                "PUT /api/accounts/15/closure {\"closedOn\":\"2026-03-31\"}",
+                "PUT /api/accounts/16/closure {\"closedOn\":\"2024-06-30\"}");
+        assertThat(calls.indexOf(closures.getFirst())).as("after every statement is in")
+                .isGreaterThan(calls.indexOf(imports.getLast()));
+        assertThat(run.output()).contains("Closed: Harborline Joint Checking, on 2026-03-31\n")
+                .contains("Closed: Crestline Platinum Card, on 2024-06-30\n");
+    }
+
+    /** Edition 1 has no closed account: nothing is closed, and nothing says so. */
+    @Test
+    void editionOneClosesNoAccount() throws Exception {
+        Run run = run("");
+
+        assertThat(run.exit()).as(run.output()).isZero();
+        assertThat(calls).noneMatch(c -> c.target().contains("/closure"));
+        assertThat(run.output()).doesNotContain("Closed:");
     }
 
     @Test
