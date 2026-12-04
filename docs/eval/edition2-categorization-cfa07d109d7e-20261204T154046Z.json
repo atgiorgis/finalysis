@@ -1,0 +1,792 @@
+{
+  "commit" : "cfa07d109d7ec294d121212f2c8c57bbbcb9d26d",
+  "dirty" : true,
+  "startedAt" : "2026-12-04T15:40:46.597864Z",
+  "data" : {
+    "edition" : "2",
+    "seed" : "20261202",
+    "transactions" : "10012",
+    "statements" : "688",
+    "merchants" : "181",
+    "sha256" : "fdd7a22a1d5d12ad99da89d39b671dc9790a862ac6ff56b5b269ceeb97bab1b1"
+  },
+  "target" : "Path: Cloud (Amazon Bedrock)",
+  "model" : "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "embeddingModel" : "amazon.titan-embed-text-v2:0",
+  "settings" : {
+    "finalysis.ai.categorization.min-confidence" : "0.8",
+    "finalysis.ai.categorization.batch-size" : "25",
+    "finalysis.ai.categorization.max-items-per-run" : "500"
+  },
+  "rulesOnly" : {
+    "transactions" : {
+      "total" : 10012,
+      "byRules" : 7627,
+      "byAi" : 0,
+      "review" : 2385,
+      "wrong" : 0,
+      "correct" : 7627
+    },
+    "merchants" : {
+      "total" : 203,
+      "byRules" : 118,
+      "byAi" : 0,
+      "review" : 85,
+      "wrong" : 0,
+      "correct" : 118
+    },
+    "wrong" : [ ],
+    "review" : [ {
+      "merchant" : "PETROLINE",
+      "direction" : "OUT",
+      "expected" : "Transportation",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 256
+    }, {
+      "merchant" : "LUNA KITCHEN",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 229
+    }, {
+      "merchant" : "GRANITE MUTUAL AUTO INSURANCE",
+      "direction" : "OUT",
+      "expected" : "Transportation",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 114
+    }, {
+      "merchant" : "BLUEFLAME NATURAL GAS",
+      "direction" : "OUT",
+      "expected" : "Utilities",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 82
+    }, {
+      "merchant" : "KINDLEWOOD NEWS DIGITAL",
+      "direction" : "OUT",
+      "expected" : "Subscriptions",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 66
+    }, {
+      "merchant" : "LA COSECHA MERCADO",
+      "direction" : "OUT",
+      "expected" : "Groceries",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 66
+    }, {
+      "merchant" : "LAKESHORE AUTO FINANCE LOAN PMT",
+      "direction" : "OUT",
+      "expected" : "Transportation",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 60
+    }, {
+      "merchant" : "CEDAR POST GELATO",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 59
+    }, {
+      "merchant" : "SALTMARSH SEAFOOD CO",
+      "direction" : "OUT",
+      "expected" : "Groceries",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 56
+    }, {
+      "merchant" : "FIREFLY CHOPHOUSE",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 54
+    }, {
+      "merchant" : "DELLWOOD PROVISIONS",
+      "direction" : "OUT",
+      "expected" : "Groceries",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 52
+    }, {
+      "merchant" : "NC DIVISION OF MOTOR VEHICLES",
+      "direction" : "OUT",
+      "expected" : "Transportation",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 45
+    }, {
+      "merchant" : "FOXGLOVE EATERY",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 42
+    }, {
+      "merchant" : "SILVER SPOON EATERY",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 42
+    }, {
+      "merchant" : "ZEPHYR CREAMERY",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 42
+    }, {
+      "merchant" : "STREAMHAUS PLUS",
+      "direction" : "OUT",
+      "expected" : "Subscriptions",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 40
+    }, {
+      "merchant" : "IRONWORKS FITNESS CLUB",
+      "direction" : "OUT",
+      "expected" : "Health",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 39
+    }, {
+      "merchant" : "PAGEFLIP AUDIOBOOKS",
+      "direction" : "OUT",
+      "expected" : "Subscriptions",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 39
+    }, {
+      "merchant" : "BLUE HERON FARMSTAND",
+      "direction" : "OUT",
+      "expected" : "Groceries",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 36
+    }, {
+      "merchant" : "PIEDMONT PANTRY CO-OP",
+      "direction" : "OUT",
+      "expected" : "Groceries",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 35
+    }, {
+      "merchant" : "HONEYCOMB POKE",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 33
+    }, {
+      "merchant" : "TRAILHEAD MAPS PRO",
+      "direction" : "OUT",
+      "expected" : "Subscriptions",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 33
+    }, {
+      "merchant" : "YARDBIRD CREAMERY",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 32
+    }, {
+      "merchant" : "NINE MILE BUTCHER SHOP",
+      "direction" : "OUT",
+      "expected" : "Groceries",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 31
+    }, {
+      "merchant" : "PEAKFORM YOGA STUDIO",
+      "direction" : "OUT",
+      "expected" : "Health",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 30
+    }, {
+      "merchant" : "PUZZLEBOX GAMES PASS",
+      "direction" : "OUT",
+      "expected" : "Subscriptions",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 29
+    }, {
+      "merchant" : "SALT EMBER CANTINA",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 28
+    }, {
+      "merchant" : "SPARKLE BAY CAR WASH",
+      "direction" : "OUT",
+      "expected" : "Transportation",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 28
+    }, {
+      "merchant" : "PAPERMOON GIFTS",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 26
+    }, {
+      "merchant" : "LITTLE HARBOR CREAMERY",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 25
+    }, {
+      "merchant" : "LOOMCRAFT FABRICS",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 25
+    }, {
+      "merchant" : "TREADWELL TIRE BRAKE",
+      "direction" : "OUT",
+      "expected" : "Transportation",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 25
+    }, {
+      "merchant" : "MELODIA HIFI",
+      "direction" : "OUT",
+      "expected" : "Subscriptions",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 24
+    }, {
+      "merchant" : "VINEYARD ROW CANTINA",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 23
+    }, {
+      "merchant" : "CLOUDNEST STORAGE",
+      "direction" : "OUT",
+      "expected" : "Subscriptions",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 22
+    }, {
+      "merchant" : "NIGHTINGALE CHOPHOUSE",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 22
+    }, {
+      "merchant" : "BARLEY HOUSE BREWING CO",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 21
+    }, {
+      "merchant" : "KESTREL SPORTING CO",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 21
+    }, {
+      "merchant" : "PLUM STREET KITCHEN",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 20
+    }, {
+      "merchant" : "QUARTER MOON SMOKEHOUSE",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 20
+    }, {
+      "merchant" : "TALLOW WICK CANDLE CO",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 20
+    }, {
+      "merchant" : "PAPER CRANE BBQ",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 19
+    }, {
+      "merchant" : "TRUEBLUE PAINT SUPPLY",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 19
+    }, {
+      "merchant" : "TWO OWLS NOODLE BAR",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 19
+    }, {
+      "merchant" : "WESTBROOK APPLIANCE",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 19
+    }, {
+      "merchant" : "IRON SKILLET SMOKEHOUSE",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 17
+    }, {
+      "merchant" : "ORBITAL GAMES",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 17
+    }, {
+      "merchant" : "LINGUAFLOW PREMIUM",
+      "direction" : "OUT",
+      "expected" : "Subscriptions",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 15
+    }, {
+      "merchant" : "MOONRISE KITCHEN",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 15
+    }, {
+      "merchant" : "FERNHILL GARDEN CENTER",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 14
+    }, {
+      "merchant" : "CORNER POST BREWING CO",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 13
+    }, {
+      "merchant" : "JACKRABBIT GELATO",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 13
+    }, {
+      "merchant" : "LAZY RIVER DUMPLING HOUSE",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 13
+    }, {
+      "merchant" : "MERIDIAN DEPT STORE",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 13
+    }, {
+      "merchant" : "TANGERINE NOODLE BAR",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 13
+    }, {
+      "merchant" : "GOOSE CREEK EATERY",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 12
+    }, {
+      "merchant" : "LANTERN HILL PEDIATRICS",
+      "direction" : "OUT",
+      "expected" : "Health",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 12
+    }, {
+      "merchant" : "SUNDIAL WATCH REPAIR",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 12
+    }, {
+      "merchant" : "SKYBRIDGE AIRLINES",
+      "direction" : "OUT",
+      "expected" : "Transportation",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 11
+    }, {
+      "merchant" : "THISTLE NOODLE BAR",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 11
+    }, {
+      "merchant" : "WANDERING OX CANTINA",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 11
+    }, {
+      "merchant" : "COASTLINER RAIL",
+      "direction" : "OUT",
+      "expected" : "Transportation",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 10
+    }, {
+      "merchant" : "OAK IVY STATIONERS",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 10
+    }, {
+      "merchant" : "CLEARBROOK DERMATOLOGY",
+      "direction" : "OUT",
+      "expected" : "Health",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 9
+    }, {
+      "merchant" : "EAST GATE BBQ",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 9
+    }, {
+      "merchant" : "LITTLE ACORN KIDS",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 9
+    }, {
+      "merchant" : "LAMPLIGHT DUMPLING HOUSE",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 7
+    }, {
+      "merchant" : "BRIGHTPAW PET SUPPLY",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 6
+    }, {
+      "merchant" : "STONE OVEN BREWING CO",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 6
+    }, {
+      "merchant" : "RIVERSTONE SMOKEHOUSE",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 5
+    }, {
+      "merchant" : "DAPPLEWOOD FURNITURE",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 4
+    }, {
+      "merchant" : "EVERWELL LABS",
+      "direction" : "OUT",
+      "expected" : "Health",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 4
+    }, {
+      "merchant" : "STARLING OPTICS ONLINE",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 4
+    }, {
+      "merchant" : "SUNRISE CHIROPRACTIC",
+      "direction" : "OUT",
+      "expected" : "Health",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 4
+    }, {
+      "merchant" : "DRIFTWOOD BBQ",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 3
+    }, {
+      "merchant" : "QUILL SADDLE LEATHER",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 3
+    }, {
+      "merchant" : "BLUE RIDGE ALLERGY ASSOC",
+      "direction" : "OUT",
+      "expected" : "Health",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 2
+    }, {
+      "merchant" : "HEARTHSIDE KITCHENWARE",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 2
+    }, {
+      "merchant" : "NORTH FORK POKE",
+      "direction" : "OUT",
+      "expected" : "Dining",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 2
+    }, {
+      "merchant" : "COBBLESTONE SHOE CO",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 1
+    }, {
+      "merchant" : "GLOBALTEK DIGITAL SVCS",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 1
+    }, {
+      "merchant" : "TWO RIVERS MOVING STORAGE",
+      "direction" : "OUT",
+      "expected" : "Housing",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 1
+    }, {
+      "merchant" : "WIRE TRANSFER OUT CEDAR RIDGE TITLE CO",
+      "direction" : "OUT",
+      "expected" : "Mortgage",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 1
+    }, {
+      "merchant" : "WIRE TRANSFER OUT HEARTHSTONE REMODELING",
+      "direction" : "OUT",
+      "expected" : "Housing",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 1
+    }, {
+      "merchant" : "WIRE TRANSFER OUT STORMGUARD ROOFING",
+      "direction" : "OUT",
+      "expected" : "Housing",
+      "predicted" : null,
+      "source" : null,
+      "transactions" : 1
+    } ]
+  },
+  "withCorgi" : {
+    "transactions" : {
+      "total" : 10012,
+      "byRules" : 7627,
+      "byAi" : 1882,
+      "review" : 503,
+      "wrong" : 169,
+      "correct" : 9340
+    },
+    "merchants" : {
+      "total" : 203,
+      "byRules" : 118,
+      "byAi" : 74,
+      "review" : 11,
+      "wrong" : 5,
+      "correct" : 187
+    },
+    "wrong" : [ {
+      "merchant" : "GRANITE MUTUAL AUTO INSURANCE",
+      "direction" : "OUT",
+      "expected" : "Transportation",
+      "predicted" : "Shopping",
+      "source" : "AI",
+      "transactions" : 114
+    }, {
+      "merchant" : "SPARKLE BAY CAR WASH",
+      "direction" : "OUT",
+      "expected" : "Transportation",
+      "predicted" : "Shopping",
+      "source" : "AI",
+      "transactions" : 28
+    }, {
+      "merchant" : "TREADWELL TIRE BRAKE",
+      "direction" : "OUT",
+      "expected" : "Transportation",
+      "predicted" : "Shopping",
+      "source" : "AI",
+      "transactions" : 25
+    }, {
+      "merchant" : "GLOBALTEK DIGITAL SVCS",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : "Subscriptions",
+      "source" : "AI",
+      "transactions" : 1
+    }, {
+      "merchant" : "TWO RIVERS MOVING STORAGE",
+      "direction" : "OUT",
+      "expected" : "Housing",
+      "predicted" : "Shopping",
+      "source" : "AI",
+      "transactions" : 1
+    } ],
+    "review" : [ {
+      "merchant" : "PETROLINE",
+      "direction" : "OUT",
+      "expected" : "Transportation",
+      "predicted" : null,
+      "source" : "LOW_CONFIDENCE",
+      "transactions" : 256
+    }, {
+      "merchant" : "LAKESHORE AUTO FINANCE LOAN PMT",
+      "direction" : "OUT",
+      "expected" : "Transportation",
+      "predicted" : null,
+      "source" : "LOW_CONFIDENCE",
+      "transactions" : 60
+    }, {
+      "merchant" : "SALTMARSH SEAFOOD CO",
+      "direction" : "OUT",
+      "expected" : "Groceries",
+      "predicted" : null,
+      "source" : "LOW_CONFIDENCE",
+      "transactions" : 56
+    }, {
+      "merchant" : "TRAILHEAD MAPS PRO",
+      "direction" : "OUT",
+      "expected" : "Subscriptions",
+      "predicted" : null,
+      "source" : "LOW_CONFIDENCE",
+      "transactions" : 33
+    }, {
+      "merchant" : "MELODIA HIFI",
+      "direction" : "OUT",
+      "expected" : "Subscriptions",
+      "predicted" : null,
+      "source" : "LOW_CONFIDENCE",
+      "transactions" : 24
+    }, {
+      "merchant" : "CLOUDNEST STORAGE",
+      "direction" : "OUT",
+      "expected" : "Subscriptions",
+      "predicted" : null,
+      "source" : "LOW_CONFIDENCE",
+      "transactions" : 22
+    }, {
+      "merchant" : "KESTREL SPORTING CO",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : "LOW_CONFIDENCE",
+      "transactions" : 21
+    }, {
+      "merchant" : "TALLOW WICK CANDLE CO",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : "LOW_CONFIDENCE",
+      "transactions" : 20
+    }, {
+      "merchant" : "LITTLE ACORN KIDS",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : "LOW_CONFIDENCE",
+      "transactions" : 9
+    }, {
+      "merchant" : "COBBLESTONE SHOE CO",
+      "direction" : "OUT",
+      "expected" : "Shopping",
+      "predicted" : null,
+      "source" : "LOW_CONFIDENCE",
+      "transactions" : 1
+    }, {
+      "merchant" : "WIRE TRANSFER OUT CEDAR RIDGE TITLE CO",
+      "direction" : "OUT",
+      "expected" : "Mortgage",
+      "predicted" : null,
+      "source" : "LOW_CONFIDENCE",
+      "transactions" : 1
+    } ]
+  },
+  "estimatedCostUsd" : 0.012640,
+  "timingsMillis" : {
+    "Import of 688 statements (with the rules)" : 39781,
+    "Corgi's run (embeddings and model calls)" : 43570
+  },
+  "run" : {
+    "Last pass's status" : "DONE",
+    "Passes" : 1,
+    "Merchants sent to the model" : 85,
+    "of them with examples" : 0,
+    "Answers below the threshold" : 11,
+    "Invalid answers" : 0,
+    "Payments to a person, never sent" : 0,
+    "Held back by redaction" : 0,
+    "Merchants still waiting" : 0,
+    "Model calls" : 4,
+    "Retries" : 0,
+    "Input tokens" : 4208,
+    "Output tokens" : 1451,
+    "Embedding calls" : 201,
+    "Merchants embedded" : 201,
+    "Embedding input tokens" : 1553,
+    "Cost is a lower bound (a call reported no usage)" : false
+  }
+}

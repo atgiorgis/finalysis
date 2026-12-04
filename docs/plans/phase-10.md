@@ -654,6 +654,19 @@ If 10-6's quota isn't approved by close-out, Phase 10 closes without it, and 10-
     cut the first run 4's index, twice in one afternoon on this account.
   - All three count as failed turns in the report (3 of 80), and none is retried: a turn that fails on the
     provider's side is over. Whether a timed-out round deserves one retry inside the turn is a question for 10-12.
+- **A year from the context block is not grounded (A3, Sonnet, edition 2, `5fcdd65`; for 10-12).** Since 10-10
+  the context block holds `firstMonth`, and the model uses it: "your data goes back further to 2016" (d-s05), "so
+  far in 2026" (d-x08; A1 too). A bare year is a figure, and the grounded set holds the question's numbers and the
+  tool results', not the context block's, so each cost a retry: `2016` and `2026` are among the figures of 2 of A3's
+  8 retries and 1 of A1's 6. d-s05's retry only dropped the year; d-x08's ended in the fallback. The fix belongs with
+  date grounding (§17, part 1): today, `firstMonth`, `latestMonth` and `latestCompleteMonth` ground their years and
+  months, as the question's numbers do.
+- **Search answers grew a paragraph about the window (A3; to watch, not a defect).** With `earlierDataFrom` in the
+  result and `chat-11`'s line, Sonnet now adds that the search covered November 2024 to October 2026 and that the
+  data goes back to September 2016 (d-s04, d-s05), on questions about a few recent months. Its eight SEARCH answers
+  average 505 characters against 330 in run 3. It is true, and for "how much have I spent on X" over all the data it
+  is the right caveat; for a question about one month it is noise. If it is to be trimmed, the place is the prompt
+  line ("say so when the question is about all the data"), which would be `chat-12`.
 
 ---
 
@@ -1558,6 +1571,9 @@ incomplete".
   Bedrock then refused, one on a 30 s model timeout. Causes in §11. So the "4" is partly the provider's and the
   harness's, not only the model's.
 - Sonnet has one run on a1 (64 of 72), so its own range on edition 2 is not measured.
+- **Added with the after runs:** a third 14B run on this commit, `…170417Z`, was in the folder and not in the
+  brief: 48 on the 60, 9 on MULTI_YEAR (10 rescored), 57 in all. With it the range is 45 to 48 on the 60 and 4 to 9 on
+  MULTI_YEAR, and "thirteen questions changed sides" is the smallest of the three pairwise counts (13, 15, 18).
 
 | Run | Report | Status |
 |---|---|---|
@@ -1865,6 +1881,49 @@ table says DONE for every dataset; a run whose index stays incomplete now refuse
 - **Edition 1, both models:** nothing here is aimed at its questions. Expected: the same scores within each model's
   noise (Sonnet 57, give or take one; the 14B 46, give or take three). A larger drop would be the longer prompt or
   the new fields, and is the thing to look for.
+
+### 15.8 The after runs (2026-12-04, `5fcdd65`), against the predictions
+
+| Run | Report | Result | Search index |
+|---|---|---|---|
+| A1, Sonnet, edition 1 | `chat-dev-5fcdd650a813-20261204T194252Z` | 59 of 60, $0.90 | DONE, all three datasets |
+| A2, 14B, edition 1 | `chat-dev-5fcdd650a813-20261204T223058Z` | 46 of 60, $0.30 | DONE |
+| A3, Sonnet, edition 2 | `chat-dev-5fcdd650a813-20261204T195638Z` | 71 of 75, $1.21 | DONE: SAMPLE_V2 220 of 220, 0 left over |
+| A4, 14B, edition 2 | `chat-dev-5fcdd650a813-20261204T224854Z` | 59 of 75, $0.38 | DONE: SAMPLE_V2 220 of 220, 0 left over |
+
+$2.79 in all, against the $2.80 estimated. The comparison, the findings and what did not recover are in
+`docs/eval/tiers.md`, "Edition 2". Here, only where §15.7's predictions held and where they did not.
+
+**A report the brief did not name.** `chat-dev-9b90948bcf24-20261204T170417Z` is in `docs/eval`: a third 14B run on
+edition 2 at `9b90948`, between the two of §14, complete (index DONE, no failed turn): 57 of 72 as scored then, 58
+rescored, with 10 of the 12 MULTI_YEAR questions. I had not been told of it and found it when listing the folder to
+commit. Nothing marks it as discarded, so it is committed and labelled, and used for run-to-run movement only. It
+changes what the 14B's numbers support: its three runs on one commit are 51, 58 and 53 of 72, and its after run is
+56 of the same 72. §14's "the two together are the 14B's run-to-run range" was written without it and is too narrow.
+
+**Held:**
+- Sonnet on edition 2: 69 to 72 of 75 predicted, 71. d-y04, d-y05, d-y06 and d-y08 right, each by the route
+  predicted (`firstSeen`, `lastSeen`, the yearly tool); d-y11 right under the new scorer; the three new questions
+  right; d-x03, d-x08 and d-x06 wrong.
+- The 14B on edition 1: 46, the same. The cost.
+
+**Wrong:**
+- **d-y07, predicted right with high confidence on Sonnet, is wrong on both models.** The row with both figures came
+  back, as predicted. I did not see that the model would need three calls to get it (the tool refuses "Netflix"; the
+  stored name is NETFLIX.COM), that three calls leave no room under the per-turn token limit, or that the fallback
+  line for a series would not print the `firstAmount` I had just added. The last is mine: the fallback text was left
+  as it was.
+- **Sonnet on edition 1: "57, give or take one" predicted, 59.** Two questions it had missed came right (d-s03,
+  d-x04). Its noise is wider than I allowed.
+- **The 14B on MULTI_YEAR: "medium" on each, and it got 11 of the original 12 and all three new ones.** That reads
+  as an underrating, but with the third before run (10 of 12 rescored, on the old tools) it is one question above
+  its best and can't be credited to the step. d-y09, which I said would still end on an invented tool, was answered:
+  that failure is not steady.
+- **d-i06 on the 14B, "medium": wrong in both editions.** The prompt line did nothing for it.
+- **What the longer prompt cost was underrated.** I raised the per-call limit and wrote that it restored the room
+  there was. It did, for one call. The per-turn limit of 40,000 was left where it was, and a turn of three tool
+  rounds now ends before its answer: the 14B's token-limit turns went from 2 to 8 on edition 1 (on edition 2 its 10
+  is what one of its three before runs had), and Sonnet lost d-y07 the same way. The scripted walk could not show this: its turns make one tool round.
 
 ---
 

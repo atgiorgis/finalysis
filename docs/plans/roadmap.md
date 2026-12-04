@@ -1,6 +1,6 @@
 # Finalysis Ledger Roadmap
 
-**Version:** 8 · **Date:** 2026-12-04 · **Requirements:** `docs/requirements.md` v1.88
+**Version:** 8 · **Date:** 2026-12-04 · **Requirements:** `docs/requirements.md` v1.89
 
 This file supersedes "Finalysis Roadmap V4", which was kept outside the repo. Requirement ids and phase numbers are
 unchanged; the requirements file stays the source of truth for each requirement's wording, phase and status.
@@ -79,15 +79,15 @@ the requirements by their own steps:
 
 1. **Step 10-7: rename the product to "Finalysis Ledger"** (UI-09). **Done 2026-12-02.** Display name only: the repo,
    packages, config and infra names are unchanged, and Corgi stays.
-2. **Step 10-8: benchmark edition 2** (QA-01, QA-04). **Built 2026-12-02; the runs are the owner's.** Trimmed to one
+2. **Step 10-8: benchmark edition 2** (QA-01, QA-04). **Done 2026-12-04**, with its runs and the comparison in `docs/eval/tiers.md`. Trimmed to one
    step (`docs/plans/phase-10.md` §14): ten years of synthetic data (2016-10 to 2026-09, one household, six accounts,
    10,012 transactions), reproducible from a seeded generator script committed in place of the rows, its last six
    months edition 1 byte for byte; the loader extended for it, with import times; a chat dev set version 7 with twelve
    multi-year questions; a categorization run scored against the generator's key. Then the same models on six months
    and on ten years (Sonnet 4.6 and Ministral 3 14B on Bedrock), and an edition-2 section in `docs/eval/tiers.md`.
    **Added 2026-12-04 (roadmap version 8), after 10-8 and before 10-9: step 10-10, seeing past 24 months**
-   (CHT-01, CHT-04, CHT-05, ANA-01, ANA-07; `docs/plans/phase-10.md` §15). **Built 2026-12-04; the four after
-   runs are the owner's.** An account's closed date in the UI became step 10-11 (§16), and grounding of dates with
+   (CHT-01, CHT-04, CHT-05, ANA-01, ANA-07; `docs/plans/phase-10.md` §15). **Built and measured 2026-12-04** (`docs/eval/tiers.md`, "Edition 2": Sonnet
+   4.6 71 of 75 on ten years, Ministral 3 14B 59). An account's closed date in the UI became step 10-11 (§16), and grounding of dates with
    three other turn fixes step 10-12 (§17), both planned. The first
    edition 2 run showed a model taking a tool's 24-month default range for the start of the data. The limit stays;
    the context block and the results say what lies before it, a yearly-totals tool covers any range in one row a
