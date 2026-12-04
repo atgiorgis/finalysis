@@ -1,6 +1,7 @@
 package com.finalysis.chat.tool;
 
 import com.finalysis.analytics.CategoryRef;
+import com.finalysis.analytics.MerchantSeen;
 import com.finalysis.analytics.MonthRange;
 import com.finalysis.analytics.MoneyFlow;
 import java.math.BigDecimal;
@@ -15,9 +16,10 @@ import java.util.List;
  * @param parts    each stored merchant and its drill-down total
  * @param category the category of most of the group's spending rows, ties to the newest row's (the rule of
  *                 {@code get_top_merchants}); null when that is no category, or there are no rows
+ * @param seen     its first and last txn in all the data, whatever {@code range} is (step 10-10); null without txns
  */
 public record MerchantSpend(String text, MonthRange range, List<Part> parts, BigDecimal spent, int count,
-                            CategoryRef category) {
+                            CategoryRef category, MerchantSeen seen) {
 
     public MerchantSpend {
         parts = List.copyOf(parts);

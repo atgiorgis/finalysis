@@ -26,7 +26,8 @@ class ToolRegistryTest {
         return List.of(new MonthTotalsTool(null), new CategoryTotalsTool(null), new AccountTotalsTool(null),
                 new TopMerchantsTool(null, null), new TrendsTool(null), new ComparePeriodsTool(null),
                 new ListTransactionsTool(null, null), new RecurringChargesTool(null), new AlertsTool(null, null),
-                new DataCoverageTool(null), new SearchTransactionsTool(null, null, null, null), new MerchantTotalsTool(null, null));
+                new DataCoverageTool(null), new SearchTransactionsTool(null, null, null, null), new MerchantTotalsTool(null, null),
+                new YearlyTotalsTool(null));
     }
 
     /** §3.2's parameters per tool, with step 8b's {@code month} on every range tool; required ones marked "!". */
@@ -41,17 +42,19 @@ class ToolRegistryTest {
         PLAN.put("compare_periods", List.of("measure!", "category", "account", "a!", "b!"));
         PLAN.put("list_transactions", List.of("month", "from", "to", "bucket", "measure", "account", "category",
                 "merchant", "limit!"));
-        PLAN.put("get_recurring_charges", List.of("account", "status!", "limit!"));
+        PLAN.put("get_recurring_charges", List.of("account", "status!", "merchant", "limit!"));
         PLAN.put("get_alerts", List.of("month", "from", "to", "type", "account", "includeDismissed", "limit!"));
         PLAN.put("get_data_coverage", List.of());
         PLAN.put("search_transactions", List.of("query!", "month", "from", "to", "limit!"));
         PLAN.put("get_merchant_totals", List.of("merchants!", "month", "from", "to", "account"));
+        // step 10-10 (docs/plans/phase-10.md §15.2 c): the thirteenth, years instead of months
+        PLAN.put("get_yearly_totals", List.of("fromYear", "toYear", "account", "category", "merchant"));
     }
 
     private final ToolRegistry registry = new ToolRegistry(tools(), JSON);
 
     @Test
-    void oneToolPerNameExactlyThePlansTwelve() {
+    void oneToolPerNameExactlyThePlansTwelveAndTheYearlyTotals() {
         assertThat(registry.names()).containsExactlyElementsOf(Arrays.stream(ToolName.values()).map(ToolName::wire)
                 .toList());
         assertThat(registry.names()).containsExactlyElementsOf(PLAN.keySet());
@@ -155,7 +158,7 @@ class ToolRegistryTest {
             assertThat(listed).as(turn.get(i).name()).isEqualTo(plain);
         }
         assertThat(withCategory).as("get_category_totals, get_top_merchants, get_trends, compare_periods, "
-                + "list_transactions").isEqualTo(5);
+                + "list_transactions, get_yearly_totals").isEqualTo(6);
         assertThat(registry.definitions(List.of())).isSameAs(registry.definitions());
     }
 
@@ -178,7 +181,7 @@ class ToolRegistryTest {
     void theApplicationsRegistryNeedsEveryToolOnce() {
         List<ChatTool> missing = new ArrayList<>(tools());
         missing.removeLast();
-        assertThatThrownBy(() -> new ToolRegistry(missing, JSON)).hasMessageContaining("get_merchant_totals");
+        assertThatThrownBy(() -> new ToolRegistry(missing, JSON)).hasMessageContaining("get_yearly_totals");
         List<ChatTool> twice = new ArrayList<>(tools());
         twice.add(new TrendsTool(null));
         assertThatThrownBy(() -> new ToolRegistry(twice, JSON)).hasMessageContaining("two chat tools named get_trends");

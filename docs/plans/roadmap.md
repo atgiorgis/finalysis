@@ -1,6 +1,6 @@
 # Finalysis Ledger Roadmap
 
-**Version:** 8 · **Date:** 2026-12-04 · **Requirements:** `docs/requirements.md` v1.87
+**Version:** 8 · **Date:** 2026-12-04 · **Requirements:** `docs/requirements.md` v1.88
 
 This file supersedes "Finalysis Roadmap V4", which was kept outside the repo. Requirement ids and phase numbers are
 unchanged; the requirements file stays the source of truth for each requirement's wording, phase and status.
@@ -86,7 +86,9 @@ the requirements by their own steps:
    multi-year questions; a categorization run scored against the generator's key. Then the same models on six months
    and on ten years (Sonnet 4.6 and Ministral 3 14B on Bedrock), and an edition-2 section in `docs/eval/tiers.md`.
    **Added 2026-12-04 (roadmap version 8), after 10-8 and before 10-9: step 10-10, seeing past 24 months**
-   (CHT-01, CHT-04, CHT-05, ANA-07, DAT-01, UI-02; `docs/plans/phase-10.md` §15, planned, not built). The first
+   (CHT-01, CHT-04, CHT-05, ANA-01, ANA-07; `docs/plans/phase-10.md` §15). **Built 2026-12-04; the four after
+   runs are the owner's.** An account's closed date in the UI became step 10-11 (§16), and grounding of dates with
+   three other turn fixes step 10-12 (§17), both planned. The first
    edition 2 run showed a model taking a tool's 24-month default range for the start of the data. The limit stays;
    the context block and the results say what lies before it, a yearly-totals tool covers any range in one row a
    year, merchants carry first and last seen dates, and an account's closed date can be set in the UI. Built after

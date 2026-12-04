@@ -136,7 +136,7 @@ finalysis:
       probe-timeout: 3s               # /api/version and /api/tags, at unlock, on a switch and before each AI run
       # options.num_ctx on every chat and categorization request (AI-05). Ollama's default (4096 on recent versions)
       # would cut Corgi's 11-15K-token prompts. Must be at least finalysis.chat.max-input-tokens-per-call +
-      # max-output-tokens (12000 + 1500); startup refuses less (ChatStartupCheck).
+      # max-output-tokens (13000 + 1500); startup refuses less (ChatStartupCheck).
       num-ctx: 16384
     # The Self-hosted server (docs/plans/phase-9.md §4.2, §5.5). Its running time comes from EC2 (the aws profile's
     # credentials); its estimate is minutes × the hourly rate / 60, to the cent. Storage while stopped, data transfer
@@ -191,12 +191,15 @@ finalysis:
   chat:
     max-rounds: 5                     # model calls per turn: tool rounds, the answer and the grounding retry
     max-tool-calls: 8                 # further calls are not run (SKIPPED_LIMIT) and the model is told to answer
-    max-input-tokens-per-call: 12000  # estimated before each call; the turn's oldest tool results are cut first
+    # Estimated before each call; the turn's oldest tool results are cut first. 13,000 since Phase 10 step 10-10: the
+    # prompt grew by a thirteenth tool and three lines, and at 12,000 one whole tool result (8 KB) no longer fit beside
+    # it, so it was removed entire. ChatEvalEdition2WalkTest fails when a full result stops fitting.
+    max-input-tokens-per-call: 13000
     max-input-tokens-per-turn: 40000  # reported, summed over the turn
     max-output-tokens: 1500           # per call; an answer cut here is treated as ungrounded
     max-turn-time: 45s                # no round starts after it (each call keeps Bedrock's own 30s timeout)
     max-turn-cost: 0.15               # dollars, estimated from finalysis.ai.prices; 0 turns it off. For the default
-                                      # chat model, Sonnet 4.6 (its largest round is $0.07425); 0.05 with the budget
+                                      # chat model, Sonnet 4.6 (its largest round is $0.078375); 0.05 with the budget
                                       # option, Haiku 4.5 as finalysis.ai.roles.main (application-aws.yml)
     max-daily-cost: 1.00              # dollars per local day over every turn and summary (the usage ledger); 0 turns it off
     retention-days: 90                # a conversation idle this long is deleted, at startup and nightly (1-3650)

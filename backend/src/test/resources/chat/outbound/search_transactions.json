@@ -11,7 +11,11 @@
       "similarity": "0.71",
       "category": "Groceries",
       "spent": "115.50",
-      "count": 2
+      "count": 2,
+      "firstSeen": "2026-03-08",
+      "firstSeenTxn": "t1",
+      "lastSeen": "2026-03-20",
+      "lastSeenTxn": "t2"
     },
     {
       "ref": "c2",
@@ -20,7 +24,11 @@
       "similarity": "0.64",
       "category": "Dining",
       "spent": "23.60",
-      "count": 1
+      "count": 1,
+      "firstSeen": "2026-03-22",
+      "firstSeenTxn": "t3",
+      "lastSeen": "2026-03-22",
+      "lastSeenTxn": "t3"
     }
   ]
 }

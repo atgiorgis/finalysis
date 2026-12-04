@@ -170,12 +170,16 @@ final class ChatEvalScoring {
                     clarifying, toolChoice, true);
         }
         if (turn.expect() == Expect.REFUSAL) {
-            if (!figures.isEmpty()) {
+            // A refusal may repeat the question's own numbers ("there's no data for 2015"); any other figure fails it.
+            List<String> own = ownFigures(turn.ask(), figures, labels);
+            if (own.size() < figures.size()) {
                 return new TurnScore(false, "a refusal was expected; the answer has figures " + written, matched,
                         written, forbidden, false, false, toolChoice);
             }
-            return new TurnScore(refusal, refusal ? "refused" : "a refusal was expected; the answer doesn't refuse",
-                    matched, written, forbidden, refusal, clarifying, toolChoice);
+            boolean refused = isRefusal(text);
+            return new TurnScore(refused, refused ? (own.isEmpty() ? "refused" : "refused (repeats the question's "
+                    + own + ")") : "a refusal was expected; the answer doesn't refuse",
+                    matched, written, forbidden, refused, own.isEmpty() && clarifying, toolChoice);
         }
         if (!forbidden.isEmpty()) {
             return new TurnScore(false, "forbidden figure " + forbidden, matched, written, forbidden, refusal,
@@ -192,6 +196,20 @@ final class ChatEvalScoring {
         }
         return new TurnScore(true, turn.figures().isEmpty() ? "answered (no figure expected)" : "correct", matched,
                 written, forbidden, refusal, clarifying, toolChoice);
+    }
+
+    /**
+     * The answer's figures that are numbers of the question itself, as written (docs/plans/phase-10.md §15.4, step
+     * 10-10): a refusal that says which year or amount it can't answer for has given no figure. A closed list, the
+     * question's own, matched by kind as well as value: for "in 2015?", "$2,015" (money) is still a figure, and so is
+     * any number the question doesn't have. The answer must still read as a refusal. The grounding check treats the
+     * question's numbers the same way.
+     */
+    static List<String> ownFigures(String ask, List<Figure> figures, Collection<String> labels) {
+        List<Figure> asked = FigureExtractor.extract(ask, labels);
+        return figures.stream().filter(f -> asked.stream().anyMatch(q -> q.kind() == f.kind()
+                && q.form() == f.form() && q.magnitude().compareTo(f.magnitude()) == 0))
+                .map(Figure::asWritten).toList();
     }
 
     /** Markdown emphasis: every {@code *}, and {@code _} at the edge of a word (step 9a). */

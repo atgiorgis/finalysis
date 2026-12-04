@@ -48,16 +48,28 @@ class DataMonths {
         Optional<YearMonth> from = arguments.from();
         Optional<YearMonth> to = arguments.to();
         if (from.isPresent()) {
-            return new Range(from, to, from.flatMap(f -> to.map(t -> new MonthRange(f, t))));
+            return new Range(from, to, from.flatMap(f -> to.map(t -> new MonthRange(f, t))), Optional.empty());
         }
         Optional<MonthRange> all = everyMonthUpTo(to);
-        return all.map(r -> new Range(Optional.of(r.from()), Optional.of(r.to()), all))
-                .orElseGet(() -> new Range(from, to, Optional.empty()));
+        // the default was cut to the longest range when the data starts before it: the result then says so
+        Optional<YearMonth> earlier = all.flatMap(r -> coverage.dataMonths().map(MonthRange::from)
+                .filter(first -> first.isBefore(r.from())));
+        return all.map(r -> new Range(Optional.of(r.from()), Optional.of(r.to()), all, earlier))
+                .orElseGet(() -> new Range(from, to, Optional.empty(), Optional.empty()));
     }
 
     /**
      * @param covered the whole range when both ends are known, so a result with no rows still says what it covered
+     * @param earlierDataFrom the data's first month, when the default range was cut to {@value ToolParam#MAX_MONTHS}
+     *                        months and so starts after it (step 10-10): a result must not read as "the data starts
+     *                        here". Empty when the model gave the range, or nothing was cut
      */
-    record Range(Optional<YearMonth> from, Optional<YearMonth> to, Optional<MonthRange> covered) {
+    record Range(Optional<YearMonth> from, Optional<YearMonth> to, Optional<MonthRange> covered,
+                 Optional<YearMonth> earlierDataFrom) {
+
+        /** {@link #earlierDataFrom}, or null. */
+        YearMonth earlier() {
+            return earlierDataFrom.orElse(null);
+        }
     }
 }

@@ -76,14 +76,15 @@ class SearchTransactionsTool implements ChatTool {
 
     @Override
     public String description() {
-        return "Finds merchants for what the user describes, by name and meaning. Returns matched categories and "
+        return "Finds merchants by name and meaning. Returns matched categories and "
                 + "candidates: merchant, match (NAME: all query words in the name; WORD: some; MEANING; CATEGORY: of a "
                 + "matched category; keep WORD and CATEGORY ones only if they fit), similarity (not a figure), "
-                + "category, spent (positive = out, after refunds) and count. Then: get_merchant_totals with the "
-                + "ones that fit (their sum), list_transactions with one, or get_category_totals for a whole "
-                + "category. Without month or from: every month with data; from and to say which. searchIndex (only "
-                + "when some merchants can't be found by meaning; counts the index, not this search) or byMeaning "
-                + "false: it may have missed some.";
+                + "category, spent (positive = out, after refunds), count, and firstSeen and lastSeen: its first and "
+                + "last transaction dates in all the data, with refs. Then get_merchant_totals, list_transactions "
+                + "or get_category_totals. Without month or from: at most "
+                + ToolParam.MAX_MONTHS + " months; from and to say which, earlierDataFrom that the data starts "
+                + "earlier. searchIndex (counts the index, not this search) or byMeaning false: it may have missed "
+                + "some.";
     }
 
     @Override
@@ -149,7 +150,8 @@ class SearchTransactionsTool implements ChatTool {
             range = range == null ? spent.range() : range;
             candidates.add(new ToolRead.Search.Candidate(f.match(), f.similarity(), spent));
         }
-        return new ToolRead.Search(range, categories, candidates, search.coverage(query.model()), query.byMeaning());
+        return new ToolRead.Search(range, categories, candidates, search.coverage(query.model()), query.byMeaning(),
+                months.earlier());
     }
 
     /**

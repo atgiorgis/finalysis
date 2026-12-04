@@ -58,6 +58,6 @@ class TopMerchantsTool implements ChatTool {
     public ToolRead read(ToolArguments arguments) {
         DataMonths.Range months = dataMonths.resolve(arguments);
         return new ToolRead.TopMerchants(merchants.merchants(months.from(), months.to(),
-                arguments.id("account"), arguments.id("category"), arguments.number("limit")));
+                arguments.id("account"), arguments.id("category"), arguments.number("limit")), months.earlier());
     }
 }

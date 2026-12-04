@@ -10,7 +10,8 @@ public record RecurringView(@Outbound(ALIAS) String account, @Outbound(ENUM) Str
 
     public record Series(@Outbound(REF) String ref, @Outbound(MERCHANT) String merchant, @Outbound(ALIAS) String account,
                          @Outbound(CATEGORY) String category, @Outbound(ENUM) String cadence,
-                         @Outbound(MONEY) String typicalAmount, @Outbound(MONEY) String lastAmount,
+                         @Outbound(MONEY) String typicalAmount, @Outbound(MONEY) String firstAmount,
+                         @Outbound(MONEY) String lastAmount,
                          @Outbound(FLAG) Boolean fixedPrice, @Outbound(COUNT) Integer occurrences,
                          @Outbound(DATE) String firstDate, @Outbound(DATE) String lastDate,
                          @Outbound(DATE) String nextExpectedDate, @Outbound(ENUM) String status) {

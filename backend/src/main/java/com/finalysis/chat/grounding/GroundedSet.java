@@ -163,7 +163,7 @@ public final class GroundedSet {
                 case MONEY -> add(Kind.MONEY, value, ref, path);
                 case RATIO -> add(Kind.RATIO, value, ref, path);
                 case PERCENT -> add(Kind.PERCENT, value, ref, path);
-                case COUNT -> add(Kind.COUNT, value, ref, path);
+                case COUNT, YEAR -> add(Kind.COUNT, value, ref, path);
                 case NUMBER -> {
                     // an alert quantity: its unit is the sibling field
                     switch (parent.path("unit").asString("")) {

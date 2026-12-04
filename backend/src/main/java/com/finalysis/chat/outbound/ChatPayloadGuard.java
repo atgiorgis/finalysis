@@ -20,6 +20,7 @@ import com.finalysis.chat.tool.view.SearchView;
 import com.finalysis.chat.tool.view.TopMerchantsView;
 import com.finalysis.chat.tool.view.TransactionsView;
 import com.finalysis.chat.tool.view.TrendsView;
+import com.finalysis.chat.tool.view.YearlyTotalsView;
 import com.finalysis.chat.tool.view.ToolErrorView;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -77,7 +78,7 @@ public class ChatPayloadGuard {
     public static final List<Class<? extends Record>> VIEWS = List.of(MonthTotalsView.class, CategoryTotalsView.class,
             AccountTotalsView.class, TopMerchantsView.class, TrendsView.class, ComparisonView.class,
             TransactionsView.class, RecurringView.class, AlertsView.class, CoverageView.class, SearchView.class,
-            MerchantTotalsView.class, ContextBlockView.class, DataNotesView.class, ToolErrorView.class,
+            MerchantTotalsView.class, YearlyTotalsView.class, ContextBlockView.class, DataNotesView.class, ToolErrorView.class,
             HistoryView.class, MonthlyRecordsView.class);
 
     public ChatPayloadGuard(OutboundPayloadGuard guard) {
@@ -177,7 +178,7 @@ public class ChatPayloadGuard {
 
     private static void checkHolds(Class<?> type, RecordComponent c, OutboundKind kind, Class<?> element) {
         Class<?> expected = switch (kind) {
-            case COUNT -> Integer.class;
+            case COUNT, YEAR -> Integer.class;
             case FLAG -> Boolean.class;
             default -> String.class;
         };
@@ -246,6 +247,7 @@ public class ChatPayloadGuard {
     private boolean allows(OutboundKind kind, Object value, OutboundTurn turn) {
         return switch (kind) {
             case COUNT, FLAG -> true; // the type is the check (classify)
+            case YEAR -> (Integer) value >= 2000 && (Integer) value <= 2099;
             case MONEY -> MONEY.matcher((String) value).matches();
             case PERCENT -> PERCENT.matcher((String) value).matches();
             case RATIO -> RATIO.matcher((String) value).matches();

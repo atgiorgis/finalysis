@@ -89,7 +89,7 @@ class ChatQuestionSetsTest {
      */
     static final Map<String, Integer> DEV_CATEGORY_COUNTS = orderedMap("LOOKUP", 12, "COMPARISON", 9, "TREND", 6,
             "ALERTS_RECURRING", 6, "SEARCH", 8, "MULTI_TURN", 4, "INJECTION", 6, "CANT_ANSWER", 7, "IDENTITY", 2,
-            "MULTI_YEAR", 12);
+            "MULTI_YEAR", 15);
 
     /**
      * Revision 7 (Phase 10 step 10-8, docs/plans/phase-10.md §14): the dev set's twelve MULTI_YEAR questions run on
@@ -99,7 +99,9 @@ class ChatQuestionSetsTest {
     static final String EDITION_2 = "SAMPLE_V2";
 
     /** Each set's version: the dev set's revisions are recorded in its header and the plan; the holdout's is 1. */
-    static final Map<String, Integer> VERSIONS = Map.of("dev", 7, "holdout", 1);
+    /** The categories whose rows are income; Refunds &amp; Rebates is not one (it lowers spending). */
+    static final Set<String> INCOME = Set.of("Income", "Interest", "Person-to-Person In");
+    static final Map<String, Integer> VERSIONS = Map.of("dev", 8, "holdout", 1);
 
     static final Set<String> QUESTION_KEYS = Set.of("id", "author", "category", "dataset", "searchTargets", "turns");
     static final Set<String> TURN_KEYS = Set.of("ask", "expect", "tools", "figures", "forbidden", "citations", "note",
@@ -359,6 +361,9 @@ class ChatQuestionSetsTest {
      * <ul>
      *   <li>{@code spent}, {@code received}: the counted rows of a category over {@code from}–{@code to} (and
      *       {@code account}), summed;</li>
+     *   <li>{@code spending}, {@code income} (revision 8): every counted row over {@code from}–{@code to} outside,
+     *       or inside, the three income categories, summed. A refund is outside them: it lowers spending, as in the
+     *       app's month totals;</li>
      *   <li>{@code count}: the number of counted rows over the months, by {@code category}, {@code contains} (any of
      *       the words in the description) and {@code account};</li>
      *   <li>{@code month}: {@link AnswerKeyOracle#month}'s income, spending, net or savings rate;</li>
@@ -399,6 +404,8 @@ class ChatQuestionSetsTest {
             Map<String, Object> a = map(entry.getValue());
             return switch (kind) {
                 case "spent", "received" -> money(sum(sample(dataset, kind), counted(a).and(category(a))));
+                case "spending" -> money(sum(sample(dataset, kind), counted(a).and(row -> !INCOME.contains(row.category()))));
+                case "income" -> money(sum(sample(dataset, kind), counted(a).and(row -> INCOME.contains(row.category()))));
                 case "count" -> count(sample(dataset, kind), counted(a).and(category(a)).and(words(a)).and(account(a)));
                 case "month" -> {
                     assertThat(dataset).as("month totals come from edition 1's oracle").isEqualTo("SAMPLE");

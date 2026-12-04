@@ -42,6 +42,27 @@ class MerchantTotalsQuery {
     }
 
     /** @param merchants only these stored merchants; empty = every merchant */
+    /** One txn of a merchant: its id and date. */
+    record Dated(long txnId, LocalDate date) {
+    }
+
+    /**
+     * The earliest ({@code first}) or latest txn of these merchants in all the data, whatever its direction or
+     * bucket; ties by id. Empty when they have no txn.
+     */
+    Optional<Dated> seen(List<String> merchants, Optional<Long> accountId, boolean first) {
+        String order = first ? "ASC" : "DESC";
+        String sql = "SELECT t.id, t.txn_date FROM txn t WHERE t.merchant IN (:merchants)"
+                + (accountId.isPresent() ? " AND t.account_id = :accountId" : "")
+                + " ORDER BY t.txn_date " + order + ", t.id " + order + " LIMIT 1";
+        JdbcClient.StatementSpec spec = jdbc.sql(sql).param("merchants", merchants);
+        if (accountId.isPresent()) {
+            spec = spec.param("accountId", accountId.get());
+        }
+        return spec.query((rs, row) -> new Dated(rs.getLong("id"), rs.getObject("txn_date", LocalDate.class)))
+                .optional();
+    }
+
     List<Cell> find(MonthRange range, Optional<Long> accountId, Optional<Long> categoryId, List<String> merchants) {
         String sql = "SELECT b.merchant, b.category_id, sum(b.amount) AS net, count(*) AS n, "
                 + "min(b.txn_date) AS first_date, max(b.txn_date) AS last_date\nFROM (" + INNER_SQL

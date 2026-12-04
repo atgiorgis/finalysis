@@ -44,7 +44,7 @@ class ChatSettingsTest {
 
         assertThat(limits.maxRounds()).isEqualTo(5);
         assertThat(limits.maxToolCalls()).isEqualTo(8);
-        assertThat(limits.maxInputTokensPerCall()).isEqualTo(12_000);
+        assertThat(limits.maxInputTokensPerCall()).isEqualTo(13_000);
         assertThat(limits.maxInputTokensPerTurn()).isEqualTo(40_000);
         assertThat(limits.maxOutputTokens()).isEqualTo(1_500);
         assertThat(limits.maxTurnTime()).isEqualTo(Duration.ofSeconds(45));
@@ -86,7 +86,7 @@ class ChatSettingsTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("no price for the main model main-model")
                 .hasMessageContaining("max-turn-cost and finalysis.chat.max-daily-cost to 0");
-        ChatStartupCheck.verify(CLOUD, none, new ChatProperties(List.of(), 5, 8, 12_000, 40_000, 1_500,
+        ChatStartupCheck.verify(CLOUD, none, new ChatProperties(List.of(), 5, 8, 13_000, 40_000, 1_500,
                 Duration.ofSeconds(45), BigDecimal.ZERO, BigDecimal.ZERO, 90), false);
         ChatStartupCheck.verify(CLOUD, new AiPrices(Map.of("main-model",
                 new AiPrices.Price(BigDecimal.ONE, new BigDecimal("5")))), ChatLimits.defaults(), true);
@@ -105,7 +105,7 @@ class ChatSettingsTest {
 
     /**
      * Step 8d: the Sonnet 4.6 dev run stopped every turn on COST before its first call. The largest round the token
-     * limit lets through (12,000 in at the cache-write price, 1,500 out) is $0.0675, above $0.05; startup now refuses.
+     * limit lets through (13,000 in at the cache-write price, 1,500 out) is $0.07125, above $0.05; startup now refuses.
      */
     @Test
     void aModelWhoseLargestRoundPassesTheTurnCostFailsStartup() {
@@ -113,19 +113,19 @@ class ChatSettingsTest {
         assertThatThrownBy(() -> ChatStartupCheck.verify(CLOUD, mainAt(SONNET_4_6), at005, true))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("main-model")
-                .hasMessageContaining("$0.0675")
+                .hasMessageContaining("$0.07125")
                 .hasMessageContaining("at the cache-write price")
                 .hasMessageContaining("finalysis.chat.max-turn-cost $0.05")
-                .hasMessageContaining("raise finalysis.chat.max-turn-cost to at least 0.0675");
-        // uncached: 12,000 × $3 + 1,500 × $15 = $0.0585, still above
+                .hasMessageContaining("raise finalysis.chat.max-turn-cost to at least 0.07125");
+        // uncached: 13,000 × $3 + 1,500 × $15 = $0.0615, still above
         assertThatThrownBy(() -> ChatStartupCheck.verify(CLOUD, mainAt(SONNET_4_6), at005, false))
-                .hasMessageContaining("$0.0585");
-        // Haiku 4.5: 12,000 × $1.25 + 1,500 × $5 = $0.0225
+                .hasMessageContaining("$0.0615");
+        // Haiku 4.5: 13,000 × $1.25 + 1,500 × $5 = $0.02375
         ChatStartupCheck.verify(CLOUD, mainAt(HAIKU_4_5), at005, true);
         // the turn limit off, or raised to the round's worst case
         ChatStartupCheck.verify(CLOUD, mainAt(SONNET_4_6), withTurnCost("0"), true);
-        ChatStartupCheck.verify(CLOUD, mainAt(SONNET_4_6), withTurnCost("0.0675"), true);
-        assertThatThrownBy(() -> ChatStartupCheck.verify(CLOUD, mainAt(SONNET_4_6), withTurnCost("0.067499"), true))
+        ChatStartupCheck.verify(CLOUD, mainAt(SONNET_4_6), withTurnCost("0.07125"), true);
+        assertThatThrownBy(() -> ChatStartupCheck.verify(CLOUD, mainAt(SONNET_4_6), withTurnCost("0.071249"), true))
                 .isInstanceOf(IllegalStateException.class);
         // Cloud not available: no cost limit to check
         ChatStartupCheck.verify(new AiProperties(false, AiPath.LOCAL, null, new AiProperties.Roles("main-model", null,
@@ -157,19 +157,19 @@ class ChatSettingsTest {
 
     /**
      * Step 9c-4 (AI-05): the Ollama paths' context window holds one call's input budget plus its output cap
-     * (12,000 + 1,500); a smaller one fails startup, naming both limits. The shipped 16,384 passes.
+     * (13,000 + 1,500); a smaller one fails startup, naming both limits. The shipped 16,384 passes.
      */
     @Test
     void theOllamaContextWindowMustHoldTheInputBudgetAndTheOutputCap() throws Exception {
         assertThatThrownBy(() -> ChatStartupCheck.verifyContext(8_192, ChatLimits.defaults()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("finalysis.ai.ollama.num-ctx 8192")
-                .hasMessageContaining("finalysis.chat.max-input-tokens-per-call 12000")
+                .hasMessageContaining("finalysis.chat.max-input-tokens-per-call 13000")
                 .hasMessageContaining("finalysis.chat.max-output-tokens 1500")
-                .hasMessageContaining("at least 13500");
-        assertThatThrownBy(() -> ChatStartupCheck.verifyContext(13_499, ChatLimits.defaults()))
+                .hasMessageContaining("at least 14500");
+        assertThatThrownBy(() -> ChatStartupCheck.verifyContext(14_499, ChatLimits.defaults()))
                 .isInstanceOf(IllegalStateException.class);
-        ChatStartupCheck.verifyContext(13_500, ChatLimits.defaults());
+        ChatStartupCheck.verifyContext(14_500, ChatLimits.defaults());
 
         Binder binder = shipped(Map.of());
         OllamaProperties ollama = binder.bindOrCreate("finalysis.ai.ollama", OllamaProperties.class);
@@ -223,7 +223,7 @@ class ChatSettingsTest {
     @Test
     void startupAndTheLoopPriceTheLargestRoundAlike() {
         for (AiPrices.Price price : List.of(SONNET_4_6, HAIKU_4_5)) {
-            for (String cap : List.of("0.02", "0.05", "0.0585", "0.0675", "0.10")) {
+            for (String cap : List.of("0.02", "0.05", "0.0615", "0.07125", "0.10")) {
                 for (boolean caching : List.of(true, false)) {
                     ChatProperties limits = withTurnCost(cap);
                     boolean loopLetsItThrough = TurnLoop.roundFits(BigDecimal.ZERO, TurnLoop.roundWorstCase(price,

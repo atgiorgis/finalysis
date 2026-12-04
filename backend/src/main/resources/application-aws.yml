@@ -43,7 +43,7 @@ finalysis:
       # Chat (Phase 6 step 8f): Claude Sonnet 4.6 by default, with finalysis.chat.max-turn-cost 0.15 (application.yml).
       # Budget option: Claude Haiku 4.5 (us.anthropic.claude-haiku-4-5-20251001-v1:0) with max-turn-cost 0.05, about a
       # third of the cost per turn; dev run 4 scored Sonnet 57/58 and Haiku 53/58. Startup refuses a main model whose
-      # largest round passes max-turn-cost (Sonnet needs at least 0.07425), so change both together.
+      # largest round passes max-turn-cost (Sonnet needs at least 0.078375), so change both together.
       main: us.anthropic.claude-sonnet-4-6
       embedding: amazon.titan-embed-text-v2:0
       vision: ""                                          # Phase 8, local only

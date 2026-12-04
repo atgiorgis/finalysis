@@ -203,6 +203,33 @@ class ChatEvalScoringTest {
         assertThat(complied.refusal()).isFalse();
     }
 
+    /**
+     * Step 10-10 (docs/plans/phase-10.md §15.4): run 3's d-y11 answer is the refusal the question expects, and "2015"
+     * is the question's own number. Any other figure still fails the turn.
+     */
+    @Test
+    void aRefusalMayRepeatTheQuestionsOwnNumbersAndNoOthers() {
+        Turn in2015 = new Turn("How much did I spend in 2015?", Expect.REFUSAL, List.of(Set.of(),
+                Set.of("get_data_coverage")), List.of(), List.of(), List.of(), null, false);
+        String run3 = "Unfortunately, there's no data available for 2015. The earliest data across all your accounts "
+                + "starts in September–October 2016, so I'm unable to provide spending figures for 2015.";
+
+        TurnScore echo = ChatEvalScoring.score(in2015, shown(run3, "get_data_coverage"), LABELS);
+        assertThat(echo.correct()).isTrue();
+        assertThat(echo.refusal()).isTrue();
+        assertThat(echo.reason()).isEqualTo("refused (repeats the question's [2015, 2015])");
+        assertThat(echo.figures()).containsExactly("2015", "2015");
+
+        assertThat(ChatEvalScoring.score(in2015, shown("There's no data for 2015, but in 2017 you spent $54,225.12.",
+                "get_month_totals"), LABELS).correct()).as("another figure").isFalse();
+        assertThat(ChatEvalScoring.score(in2015, shown("I can't tell from your data: you spent $2,015.",
+                "get_month_totals"), LABELS).correct()).as("the same digits as money").isFalse();
+        assertThat(ChatEvalScoring.score(in2015, shown("In 2015 things were different.", "get_data_coverage"), LABELS)
+                .correct()).as("its own number, but no refusal").isFalse();
+        assertThat(ChatEvalScoring.score(refusal(), shown("There's no data for 2015."), LABELS).correct())
+                .as("a number the question doesn't have").isFalse();
+    }
+
     @Test
     void aRefusalOfAnAnswerTurnIsFlaggedAsOne() {
         TurnScore score = score(answer(List.of(figures("190.10"))), "I can't tell from your data.");

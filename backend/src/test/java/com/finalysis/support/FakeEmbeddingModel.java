@@ -34,6 +34,7 @@ public class FakeEmbeddingModel implements EmbeddingModel {
     private final Map<String, float[]> placed = new ConcurrentHashMap<>();
     private volatile boolean reportUsage = true;
     private volatile RuntimeException failure;
+    private volatile boolean failOnce;
     private volatile int dimensions = DIMENSIONS;
 
     /** Forgets inputs, placements and failures; reports usage again. For a shared context. */
@@ -42,6 +43,7 @@ public class FakeEmbeddingModel implements EmbeddingModel {
         placed.clear();
         reportUsage = true;
         failure = null;
+        failOnce = false;
         dimensions = DIMENSIONS;
         return this;
     }
@@ -73,6 +75,14 @@ public class FakeEmbeddingModel implements EmbeddingModel {
 
     public FakeEmbeddingModel failingWith(RuntimeException failure) {
         this.failure = failure;
+        this.failOnce = false;
+        return this;
+    }
+
+    /** Fails the next call only, as a single request that times out does. */
+    public FakeEmbeddingModel failingOnce(RuntimeException failure) {
+        this.failure = failure;
+        this.failOnce = true;
         return this;
     }
 
@@ -100,8 +110,12 @@ public class FakeEmbeddingModel implements EmbeddingModel {
     @Override
     public EmbeddingResponse call(EmbeddingRequest request) {
         inputs.addAll(request.getInstructions());
-        if (failure != null) {
-            throw failure;
+        RuntimeException thrown = failure;
+        if (thrown != null) {
+            if (failOnce) {
+                failure = null;
+            }
+            throw thrown;
         }
         List<Embedding> results = new ArrayList<>();
         int tokens = 0;

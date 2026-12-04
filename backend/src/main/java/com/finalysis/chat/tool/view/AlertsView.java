@@ -8,9 +8,19 @@ import java.util.List;
 /**
  * {@code get_alerts} (§3.2): each alert by its ref (never its key), its basis with units, its details (merchants
  * outbound, accounts as aliases), up to 5 txns and its data flags.
+ *
+ * @param earlierDataFrom only when the tool chose the range itself and the data starts before {@code from}: the
+ *                        data's first month (step 10-10). {@code from} is then where this result starts, not where
+ *                        the data does. Left out otherwise, so a result on a short history is unchanged
  */
 public record AlertsView(@Outbound(MONTH) String from, @Outbound(MONTH) String to, List<Item> items,
-                         List<Count> counts, @Outbound(FLAG) Boolean truncated) {
+                         List<Count> counts, @Outbound(FLAG) Boolean truncated,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Outbound(MONTH) String earlierDataFrom) {
+
+    /** Without {@code earlierDataFrom}: the range was given, or nothing was cut. */
+    public AlertsView(String from, String to, List<Item> items, List<Count> counts, Boolean truncated) {
+        this(from, to, items, counts, truncated, null);
+    }
 
     public record Item(@Outbound(REF) String ref, @Outbound(ENUM) String type, @Outbound(MONTH) String month,
                        Basis basis, Details details, List<TxnView> txns, List<FlagView> dataFlags,

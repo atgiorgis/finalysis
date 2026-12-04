@@ -120,6 +120,20 @@ public class MerchantTotalsService {
     }
 
     /**
+     * The first and last txn of these stored merchants (one merchant text can stand for several) in all the data,
+     * or in one account's; empty when they have none.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Optional<MerchantSeen> seen(List<String> merchants, Optional<Long> accountId) {
+        if (merchants.isEmpty()) {
+            return Optional.empty();
+        }
+        return this.merchants.seen(merchants, accountId, true).flatMap(first ->
+                this.merchants.seen(merchants, accountId, false).map(last ->
+                        new MerchantSeen(first.txnId(), first.date(), last.txnId(), last.date())));
+    }
+
+    /**
      * Most rows; ties to the category of the latest row, then the lower id (no category before any). Cells of several
      * merchants are merged per category first.
      */

@@ -26,6 +26,7 @@ public class ContextBlockFactory {
     public ContextBlockView build(OutboundTurn turn, LocalDate today) {
         CoverageResponse data = coverage.coverage();
         return new ContextBlockView(today.toString(),
+                coverage.dataMonths().map(months -> months.from().toString()).orElse(null),
                 data.latestMonth() == null ? null : data.latestMonth().toString(),
                 data.latestCompleteMonth() == null ? null : data.latestCompleteMonth().toString(),
                 turn.aliases().entries().stream()

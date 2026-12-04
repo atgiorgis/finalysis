@@ -69,6 +69,7 @@ class ChatReadOnlyTest {
             "com.finalysis.analytics.TrendsService",
             "com.finalysis.analytics.DrillDownService",
             "com.finalysis.analytics.RecurringChargesService",
+            "com.finalysis.analytics.YearlyTotalsService",
             "com.finalysis.analytics.CoverageService",
             "com.finalysis.analytics.ComparisonService",
             "com.finalysis.alert.AlertQueryService");

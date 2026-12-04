@@ -50,6 +50,7 @@ class MerchantSpendReader {
         }
         return new MerchantSpend(group.text(), range, parts, net.negate(), count,
                 range == null || count == 0 ? null
-                        : merchants.category(range, accountId, group.stored()).orElse(null));
+                        : merchants.category(range, accountId, group.stored()).orElse(null),
+                merchants.seen(group.stored(), accountId).orElse(null));
     }
 }

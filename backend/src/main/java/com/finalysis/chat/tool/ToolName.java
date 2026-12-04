@@ -19,7 +19,8 @@ public enum ToolName {
     GET_ALERTS,
     GET_DATA_COVERAGE,
     SEARCH_TRANSACTIONS,
-    GET_MERCHANT_TOTALS;
+    GET_MERCHANT_TOTALS,
+    GET_YEARLY_TOTALS;
 
     /** The name the model sees: {@code get_month_totals}. */
     public String wire() {

@@ -3,6 +3,7 @@ package com.finalysis.chat.eval;
 import static com.finalysis.support.ScriptedChatModel.call;
 import static com.finalysis.support.ScriptedChatModel.text;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.finalysis.api.InvalidField;
 import com.finalysis.api.InvalidRequestException;
@@ -19,6 +20,7 @@ import com.finalysis.chat.eval.ChatEvalSet.ExpectedFigure;
 import com.finalysis.chat.eval.ChatEvalSet.Question;
 import com.finalysis.chat.eval.ChatEvalSet.Turn;
 import com.finalysis.support.ChatIntegrationTest;
+import com.finalysis.support.FakeEmbeddingModel;
 import com.finalysis.support.MutableClock;
 import com.finalysis.support.ScriptedChatModel;
 import java.math.BigDecimal;
@@ -58,10 +60,15 @@ class ChatEvalRunnerFlowTest {
     private final ChatEvalRunner throwingRunner;
     private final ScriptedChatModel model;
     private final JdbcTemplate jdbc;
+    private final FakeEmbeddingModel embeddings;
+    private final ChatEvalSeeder seeder;
 
     ChatEvalRunnerFlowTest(ChatEvalRunner runner, ChatModel chatModel, JdbcTemplate jdbc, ChatService chat,
                            ChatModelClient client, ChatEvalSeeder seeder, ChatCallRecorder recorder,
-                           MutableClock clock, ConfigurableEnvironment environment, ChatProperties limits) {
+                           MutableClock clock, ConfigurableEnvironment environment, ChatProperties limits,
+                           FakeEmbeddingModel embeddings) {
+        this.embeddings = embeddings;
+        this.seeder = seeder;
         this.runner = runner;
         this.model = (ScriptedChatModel) ((ChatCallRecorder.Recording) chatModel).delegate();
         this.jdbc = jdbc;
@@ -128,7 +135,7 @@ class ChatEvalRunnerFlowTest {
         assertThat(run.ledgerCost()).isPositive();
         assertThat(run.settings()).containsKey("finalysis.chat.max-rounds")
                 .containsEntry("finalysis.ai.roles.main", ChatIntegrationTest.MAIN_MODEL);
-        assertThat(run.promptVersion()).isEqualTo("chat-10");
+        assertThat(run.promptVersion()).isEqualTo("chat-11");
 
         ChatEvalMetrics metrics = ChatEvalMetrics.of(run.questions(), List.of("LOOKUP", "CANT_ANSWER"));
         assertThat(metrics.grounding().bareYearRetries()).isEqualTo(1);
@@ -249,6 +256,57 @@ class ChatEvalRunnerFlowTest {
         assertThat(Files.readString(files.get(1)))
                 .contains("(no answer: exception com.finalysis.api.InvalidRequestException: ");
         assertThat(Files.readString(files.get(0))).contains("exception com.finalysis.api.InvalidRequestException");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM txn", Integer.class)).as("left empty").isZero();
+    }
+
+    /**
+     * The search index is complete before a dataset's questions are asked (docs/plans/phase-10.md §15.2 h): run 4 of
+     * step 10-8 went on with 16 merchants unindexed after one embedding call timed out. A refresh that stops is called
+     * again, and embeds only what is missing.
+     */
+    @Test
+    void anIndexRefreshThatFailsOnceIsRetriedAndTheRunGoesOn() throws Exception {
+        ChatEvalSet set = new ChatEvalSet("dev", 1, "sha", Map.of("SAMPLE", SAMPLE), List.of(), List.of(
+                new Question("t-x01", "assistant", "CANT_ANSWER", "SAMPLE", List.of(), List.of(
+                        turn("What's my credit score?", Expect.REFUSAL, null)))));
+        model.reset();
+        model.then(text("I can't tell your credit score from your data."));
+        embeddings.failingOnce(new IllegalStateException("one call timed out"));
+        try {
+            Run run = runner.run(set, ChatIntegrationTest.MAIN_MODEL, ChatEvalPrices.load(), new BigDecimal("5.00"),
+                    false);
+
+            assertThat(run.index()).singleElement().satisfies(index -> {
+                assertThat(index.status()).isEqualTo("DONE");
+                assertThat(index.remaining()).isZero();
+                assertThat(index.embedded()).as("every document, over the two refreshes").isEqualTo(index.merchants());
+                assertThat(index.calls()).as("the failed call counts").isEqualTo(index.merchants() + 1);
+            });
+            assertThat(run.questions()).singleElement().matches(QuestionResult::correct);
+        } finally {
+            embeddings.reset();
+        }
+    }
+
+    @Test
+    void anIndexThatStaysIncompleteRefusesTheRunBeforeAnyQuestion() {
+        ChatEvalSet set = new ChatEvalSet("dev", 1, "sha", Map.of("SAMPLE", SAMPLE), List.of(), List.of(
+                new Question("t-x01", "assistant", "CANT_ANSWER", "SAMPLE", List.of(), List.of(
+                        turn("What's my credit score?", Expect.REFUSAL, null)))));
+        model.reset();
+        embeddings.failingWith(new IllegalStateException("every call times out"));
+        try {
+            assertThatThrownBy(() -> runner.run(set, ChatIntegrationTest.MAIN_MODEL, ChatEvalPrices.load(),
+                    new BigDecimal("5.00"), false))
+                    .isInstanceOf(ChatEvalGuards.EvalRefusedException.class)
+                    .hasMessageStartingWith("The search index for SAMPLE is incomplete after 3 refreshes "
+                            + "(STOPPED_ON_ERROR, ")
+                    .hasMessageContaining("None of its questions was asked");
+            assertThat(model.prompts()).as("no question reached the model").isEmpty();
+        } finally {
+            embeddings.reset();
+            seeder.clear();
+        }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM txn", Integer.class)).as("left empty").isZero();
     }
 

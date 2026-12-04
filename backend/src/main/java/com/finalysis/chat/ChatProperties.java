@@ -27,7 +27,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record ChatProperties(@DefaultValue List<String> redactTerms,
                              @DefaultValue("5") int maxRounds,
                              @DefaultValue("8") int maxToolCalls,
-                             @DefaultValue("12000") int maxInputTokensPerCall,
+                             @DefaultValue("13000") int maxInputTokensPerCall,
                              @DefaultValue("40000") int maxInputTokensPerTurn,
                              @DefaultValue("1500") int maxOutputTokens,
                              @DefaultValue("45s") Duration maxTurnTime,

@@ -32,6 +32,8 @@ public enum ToolProblem {
     NOT_A_PERIOD("must be an object with either month, or from and to"),
     REVERSED_RANGE("must not be after to"),
     RANGE_TOO_LONG("the range is at most 24 months, both ends included"),
+    TOO_MANY_YEARS("the range is at most 30 years, both ends included"),
+    REVERSED_YEARS("must not be after toYear"),
     CONFLICT("can't be combined with the parameter named in conflictsWith"),
     NEEDS("needs the parameter named in conflictsWith"),
     NOT_A_MERCHANT("not a merchant name in the data; copy one exactly from a result, or find it with "

@@ -48,10 +48,10 @@ class ChatEvalTurnCostTest {
     @Test
     void aRoundIsTheLargestInputAndTheWholeOutputCap() {
         assertThat(ChatEvalTurnCost.worstRound(SONNET)).as("input at the cache-write price")
-                .isEqualByComparingTo("0.0675");
+                .isEqualByComparingTo("0.07125");
         assertThat(ChatEvalTurnCost.worstRound(uncached("3.00", "15.00"))).as("no cache prices: the input price")
-                .isEqualByComparingTo("0.0585");
-        assertThat(ChatEvalTurnCost.worstRound(uncached("0.10", "0.40"))).isEqualByComparingTo("0.0018");
+                .isEqualByComparingTo("0.0615");
+        assertThat(ChatEvalTurnCost.worstRound(uncached("0.10", "0.40"))).isEqualByComparingTo("0.0019");
     }
 
     @Test
@@ -61,7 +61,7 @@ class ChatEvalTurnCostTest {
 
         assertThat(ChatEvalTurnCost.sized(prices, "sonnet-uncached")).isEqualByComparingTo("0.13");
         assertThat(ChatEvalTurnCost.sized(prices, "cheap")).as("0.004 rounded up").isEqualByComparingTo("0.01");
-        // 0.0027 x 0.15 / 0.0675 = 0.006: up, never down, so a model never gets fewer rounds than Sonnet
+        // 0.00285 x 0.15 / 0.07125 = 0.006: up, never down, so a model never gets fewer rounds than Sonnet
         assertThat(ChatEvalTurnCost.sized(prices, "odd")).isEqualByComparingTo("0.01");
         assertThat(ChatEvalTurnCost.sized(prices, "odd").scale()).isEqualTo(2);
     }

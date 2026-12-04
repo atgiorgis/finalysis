@@ -5,6 +5,7 @@ import static com.finalysis.chat.tool.Params.MONTH;
 import static com.finalysis.chat.tool.Params.TO;
 
 import com.finalysis.alert.AlertQueryService;
+import com.finalysis.alert.AlertListResponse;
 import com.finalysis.alert.AlertType;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -62,8 +63,12 @@ class AlertsTool implements ChatTool {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ToolRead read(ToolArguments arguments) {
         DataMonths.Range range = dataMonths.resolve(arguments);
-        return new ToolRead.Alerts(alerts.alerts(range.from(), range.to(),
+        return new ToolRead.Alerts(readAlerts(arguments, range), range.earlier());
+    }
+
+    private AlertListResponse readAlerts(ToolArguments arguments, DataMonths.Range range) {
+        return alerts.alerts(range.from(), range.to(),
                 arguments.choice("type", AlertType.class), arguments.id("account"),
-                arguments.flag("includeDismissed", false), arguments.number("limit")));
+                arguments.flag("includeDismissed", false), arguments.number("limit"));
     }
 }

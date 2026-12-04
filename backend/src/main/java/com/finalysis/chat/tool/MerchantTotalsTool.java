@@ -43,7 +43,7 @@ class MerchantTotalsTool implements ChatTool {
         return "What these merchants spent over the range: per merchant its category, spent (a positive amount = "
                 + "money out after refunds) and count, then combined (their sum, computed for you). Use combined for \"how much on all "
                 + "of them\"; never add the merchants' figures yourself. Without month or from, it covers every month with data "
-                + "(at most " + ToolParam.MAX_MONTHS + "); from and to in the result say which months it covered.";
+                + "(at most " + ToolParam.MAX_MONTHS + "); from and to in the result say which months it covered. firstSeen and lastSeen: its first and last transaction dates in all the data, with refs.";
     }
 
     @Override
@@ -71,6 +71,7 @@ class MerchantTotalsTool implements ChatTool {
             count += spent.count();
             range = range == null ? spent.range() : range;
         }
-        return new ToolRead.MerchantTotals(range, arguments.id("account").orElse(null), merchants, combined, count);
+        return new ToolRead.MerchantTotals(range, arguments.id("account").orElse(null), merchants, combined, count,
+                months.earlier());
     }
 }

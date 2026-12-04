@@ -68,7 +68,7 @@ class ChatEvalCommandsTest {
     }
 
     @Test
-    void edition2IsTheSeventyTwoQuestionsOnEitherModel() {
+    void edition2IsTheSeventyFiveQuestionsOnEitherModel() {
         for (String line : new String[] {MavenCommand.RUN_3, MavenCommand.RUN_4}) {
             Guarded run = guarded(line);
 
@@ -76,9 +76,9 @@ class ChatEvalCommandsTest {
             assertThat(run.target().ollama()).isFalse();
             ChatEvalSet set = ChatEvalEdition.select(ChatEvalSet.load(ChatLiveEvalIT.REPOSITORY.resolve(
                     "sample-data/chat/dev.yml")), run.edition());
-            assertThat(set.questions()).hasSize(72);
+            assertThat(set.questions()).hasSize(75);
             assertThat(set.questions()).noneMatch(q -> q.dataset().equals("SAMPLE"));
-            assertThat(set.questions()).filteredOn(q -> q.dataset().equals(ChatEvalEdition.EDITION_2)).hasSize(62);
+            assertThat(set.questions()).filteredOn(q -> q.dataset().equals(ChatEvalEdition.EDITION_2)).hasSize(65);
         }
         assertThat(guarded(MavenCommand.RUN_3).model()).isEqualTo(MavenCommand.SONNET);
         assertThat(guarded(MavenCommand.RUN_3).maxTurnCost()).isNull();

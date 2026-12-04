@@ -27,8 +27,8 @@ class ChatEvalSetTest {
         ChatEvalSet dev = ChatEvalSet.load(CHAT.resolve("dev.yml"));
 
         assertThat(dev.name()).isEqualTo("dev");
-        assertThat(dev.questions()).hasSize(72);
-        assertThat(dev.questions().stream().mapToInt(q -> q.turns().size()).sum()).isEqualTo(80);
+        assertThat(dev.questions()).hasSize(75);
+        assertThat(dev.questions().stream().mapToInt(q -> q.turns().size()).sum()).isEqualTo(83);
         // Without -Deval.edition=2 a run is the 60 questions and 68 turns of revision 6 (ChatEvalEditionTest).
         assertThat(ChatEvalEdition.select(dev, 1).questions().stream().mapToInt(q -> q.turns().size()).sum())
                 .isEqualTo(68);

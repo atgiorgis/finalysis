@@ -58,6 +58,10 @@ import com.finalysis.chat.tool.view.TransactionsView;
 import com.finalysis.chat.tool.view.TrendsView;
 import com.finalysis.chat.tool.view.ToolErrorView;
 import com.finalysis.chat.tool.view.TxnView;
+import com.finalysis.analytics.YearlyTotalsResponse;
+import com.finalysis.analytics.YearlyTotalsService;
+import com.finalysis.chat.tool.view.YearlyTotalsView;
+import java.util.Optional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -91,12 +95,13 @@ public class OutboundProjector {
             case ToolRead.MonthTotals r -> monthTotals(r.response(), turn);
             case ToolRead.CategoryTotals r -> categoryTotals(r.response(), turn);
             case ToolRead.AccountTotals r -> accountTotals(r.response(), turn);
-            case ToolRead.TopMerchants r -> topMerchants(r.response(), turn);
+            case ToolRead.TopMerchants r -> topMerchants(r.response(), r.earlierDataFrom(), turn);
             case ToolRead.Trends r -> trends(r.response(), turn);
             case ToolRead.Comparison r -> comparison(r.response(), turn);
-            case ToolRead.Transactions r -> transactions(r.response(), r.filter(), r.limit(), turn);
+            case ToolRead.Transactions r -> transactions(r.response(), r.filter(), r.limit(), r.earlierDataFrom(), turn);
             case ToolRead.Recurring r -> recurring(r.response(), turn);
-            case ToolRead.Alerts r -> alerts(r.response(), turn);
+            case ToolRead.YearlyTotals r -> yearlyTotals(r.response(), turn);
+            case ToolRead.Alerts r -> alerts(r.response(), r.earlierDataFrom(), turn);
             case ToolRead.Coverage r -> coverage(r.response(), turn);
             case ToolRead.Search r -> search(r, turn);
             case ToolRead.MerchantTotals r -> merchantTotals(r, turn);
@@ -243,6 +248,10 @@ public class OutboundProjector {
     // ------------------------------------------------------------------ get_top_merchants
 
     public TopMerchantsView topMerchants(MerchantTotalsResponse r, OutboundTurn turn) {
+        return topMerchants(r, null, turn);
+    }
+
+    public TopMerchantsView topMerchants(MerchantTotalsResponse r, YearMonth earlierDataFrom, OutboundTurn turn) {
         return new TopMerchantsView(month(r.range().from()), month(r.range().to()),
                 turn.aliases().aliasOrNull(r.accountId()), categoryName(r.categoryId(), turn),
                 r.items().stream().map(m -> {
@@ -259,7 +268,8 @@ public class OutboundProjector {
                     return new TopMerchantsView.Merchant(ref, turn.merchant(m.merchant()), money(m.spent()),
                             m.count(), date(m.firstDate()), date(m.lastDate()), category(m.category()));
                 }).toList(),
-                money(r.othersSpent()), r.othersCount(), money(r.totalSpent()), r.totalCount());
+                money(r.othersSpent()), r.othersCount(), money(r.totalSpent()), r.totalCount(),
+                month(earlierDataFrom));
     }
 
     // ------------------------------------------------------------------ get_trends
@@ -394,6 +404,11 @@ public class OutboundProjector {
     // ------------------------------------------------------------------ list_transactions
 
     public TransactionsView transactions(DrillDownResponse r, DrillDownFilter filter, int limit, OutboundTurn turn) {
+        return transactions(r, filter, limit, null, turn);
+    }
+
+    public TransactionsView transactions(DrillDownResponse r, DrillDownFilter filter, int limit,
+                                         YearMonth earlierDataFrom, OutboundTurn turn) {
         String ref = null;
         if (r.range() != null) {
             Map<String, String> drill = with(params("bucket", filter.bucket().map(Enum::name).orElse(null),
@@ -415,7 +430,7 @@ public class OutboundProjector {
                 .toList();
         return new TransactionsView(ref, month(r.range() == null ? null : r.range().from()),
                 month(r.range() == null ? null : r.range().to()), flow(r.total()), items,
-                r.total().count() > items.size());
+                r.total().count() > items.size(), month(earlierDataFrom));
     }
 
     // ------------------------------------------------------------------ search_transactions
@@ -433,9 +448,11 @@ public class OutboundProjector {
                 r.candidates().stream().map(c -> new SearchView.Candidate(spendRef(c.spend(), null, turn),
                         turn.merchant(c.spend().parts().getFirst().merchant()), c.match().name(),
                         ratio(c.similarity()), category(c.spend().category()), money(c.spend().spent()),
-                        c.spend().count())).toList(),
+                        c.spend().count(), firstSeen(c.spend()), firstSeenTxn(c.spend(), turn), lastSeen(c.spend()),
+                        lastSeenTxn(c.spend(), turn))).toList(),
                 r.coverage().indexed() < r.coverage().merchants()
-                        ? new SearchView.SearchIndex(r.coverage().merchants(), r.coverage().indexed()) : null);
+                        ? new SearchView.SearchIndex(r.coverage().merchants(), r.coverage().indexed()) : null,
+                month(r.earlierDataFrom()));
     }
 
     // ------------------------------------------------------------------ get_merchant_totals
@@ -445,7 +462,7 @@ public class OutboundProjector {
         List<MerchantTotalsView.Merchant> merchants = r.merchants().stream()
                 .map(m -> new MerchantTotalsView.Merchant(spendRef(m, r.accountId(), turn),
                         turn.merchant(m.parts().getFirst().merchant()), category(m.category()), money(m.spent()),
-                        m.count()))
+                        m.count(), firstSeen(m), firstSeenTxn(m, turn), lastSeen(m), lastSeenTxn(m, turn)))
                 .toList();
         List<Map<String, String>> drills = r.merchants().stream()
                 .flatMap(m -> spendDrills(m, r.range(), r.accountId()).stream()).toList();
@@ -454,7 +471,25 @@ public class OutboundProjector {
                 spendFigures(drills)));
         return new MerchantTotalsView(month(r.range() == null ? null : r.range().from()),
                 month(r.range() == null ? null : r.range().to()), turn.aliases().aliasOrNull(r.accountId()), merchants,
-                new MerchantTotalsView.Combined(combined, money(r.combinedSpent()), r.combinedCount()));
+                new MerchantTotalsView.Combined(combined, money(r.combinedSpent()), r.combinedCount()),
+                month(r.earlierDataFrom()));
+    }
+
+    private static String firstSeen(MerchantSpend spend) {
+        return spend.seen() == null ? null : date(spend.seen().firstDate());
+    }
+
+    private static String lastSeen(MerchantSpend spend) {
+        return spend.seen() == null ? null : date(spend.seen().lastDate());
+    }
+
+    /** The ref of the merchant's earliest txn, so the answer can cite the statement line itself. */
+    private static String firstSeenTxn(MerchantSpend spend, OutboundTurn turn) {
+        return spend.seen() == null ? null : turn.refs().ref(new RefRegistry.Txn(spend.seen().firstTxnId()));
+    }
+
+    private static String lastSeenTxn(MerchantSpend spend, OutboundTurn turn) {
+        return spend.seen() == null ? null : turn.refs().ref(new RefRegistry.Txn(spend.seen().lastTxnId()));
     }
 
     /** The cell of one merchant group's spending: one drill-down per stored merchant. */
@@ -477,6 +512,61 @@ public class OutboundProjector {
                 "count", FigureBasis.sum(COUNT, drills.stream().map(d -> new FigureBasis.Term(1, d)).toList()));
     }
 
+    // ------------------------------------------------------------------ get_yearly_totals
+
+    /**
+     * Each year a cell over that year's twelve months, and the total a cell over the whole range (the drill-down takes
+     * a range of any length): the rows {@code YearlyTotalsService} summed, by the same filters, so every figure is a
+     * sum over its drill-downs.
+     */
+    public YearlyTotalsView yearlyTotals(YearlyTotalsResponse r, OutboundTurn turn) {
+        String what = (r.category() != null ? r.category().name() : r.merchant() != null
+                ? turn.merchant(r.merchant()) : "All spending and income") + scope(r.accountId(), turn);
+        YearlyTotalsService.Parts parts = YearlyTotalsService.parts(Optional.ofNullable(r.accountId()),
+                Optional.ofNullable(r.category()).map(CategoryRef::id), Optional.ofNullable(r.merchant()));
+        List<YearlyTotalsView.Row> years = r.years().stream().map(y -> {
+            String ref = turn.refs().ref(yearCell(what + " · " + y.year(), parts,
+                    YearMonth.of(y.year(), 1), YearMonth.of(y.year(), 12)));
+            return new YearlyTotalsView.Row(ref, y.year(), money(y.spent()), money(y.received()), money(y.net()),
+                    y.count(), y.monthsWithData());
+        }).toList();
+        YearlyTotalsView.Total total = null;
+        if (r.total() != null) {
+            String ref = turn.refs().ref(yearCell(what + " · " + r.fromYear() + "–" + r.toYear(), parts,
+                    YearMonth.of(r.fromYear(), 1), YearMonth.of(r.toYear(), 12)));
+            total = new YearlyTotalsView.Total(ref, money(r.total().spent()), money(r.total().received()),
+                    money(r.total().net()), r.total().count());
+        }
+        return new YearlyTotalsView(r.fromYear(), r.toYear(), turn.aliases().aliasOrNull(r.accountId()),
+                category(r.category()), r.merchant() == null ? null : turn.merchant(r.merchant()), years, total,
+                r.highestSpentYear(), r.highestReceivedYear(), r.partialYears());
+    }
+
+    /** A cell over {@code from} to {@code to}: spent is its spending rows' net negated, received its income rows'. */
+    private static RefRegistry.Cell yearCell(String label, YearlyTotalsService.Parts parts, YearMonth from,
+                                             YearMonth to) {
+        List<FigureBasis.Term> spent = parts.spent().stream()
+                .map(f -> new FigureBasis.Term(-1, yearDrill(f, from, to))).toList();
+        List<FigureBasis.Term> received = parts.received().stream()
+                .map(f -> new FigureBasis.Term(1, yearDrill(f, from, to))).toList();
+        List<FigureBasis.Term> all = new ArrayList<>(received);
+        spent.forEach(term -> all.add(term.negated()));
+        List<Map<String, String>> drills = all.stream().map(FigureBasis.Term::drillDown).toList();
+        return new RefRegistry.Cell(label, drills, Map.of(
+                "spent", FigureBasis.sum(NET, spent),
+                "received", FigureBasis.sum(NET, received),
+                "net", FigureBasis.sum(NET, all),
+                "count", FigureBasis.sum(COUNT, all)));
+    }
+
+    private static Map<String, String> yearDrill(DrillDownFilter f, YearMonth from, YearMonth to) {
+        return params("from", from.toString(), "to", to.toString(),
+                "bucket", f.bucket().map(Enum::name).orElse(null),
+                "measure", f.measure().map(Enum::name).orElse(null),
+                "accountId", id(f.accountId().orElse(null)), "categoryId", id(f.categoryId().orElse(null)),
+                "merchant", f.merchant().orElse(null));
+    }
+
     // ------------------------------------------------------------------ get_recurring_charges
 
     public RecurringView recurring(RecurringChargesResponse r, OutboundTurn turn) {
@@ -488,7 +578,8 @@ public class OutboundProjector {
         String ref = turn.refs().ref(new RefRegistry.Series(s.accountId(), s.merchant(),
                 YearMonth.from(s.firstDate()), YearMonth.from(s.lastDate())));
         return new RecurringView.Series(ref, turn.merchant(s.merchant()), turn.aliases().alias(s.accountId()),
-                category(s.category()), s.cadence().name(), money(s.typicalAmount()), money(s.lastAmount()),
+                category(s.category()), s.cadence().name(), money(s.typicalAmount()), money(s.firstAmount()),
+                money(s.lastAmount()),
                 s.fixedPrice(), s.occurrences(), date(s.firstDate()), date(s.lastDate()), date(s.nextExpectedDate()),
                 s.status().name());
     }
@@ -496,11 +587,15 @@ public class OutboundProjector {
     // ------------------------------------------------------------------ get_alerts
 
     public AlertsView alerts(AlertListResponse r, OutboundTurn turn) {
+        return alerts(r, null, turn);
+    }
+
+    public AlertsView alerts(AlertListResponse r, YearMonth earlierDataFrom, OutboundTurn turn) {
         return new AlertsView(month(r.range().from()), month(r.range().to()),
                 r.items().stream().map(a -> alert(a, turn)).toList(),
                 r.counts().entrySet().stream().sorted(Map.Entry.comparingByKey())
                         .map(e -> new AlertsView.Count(e.getKey().name(), e.getValue())).toList(),
-                r.truncated());
+                r.truncated(), month(earlierDataFrom));
     }
 
     private AlertsView.Item alert(Alert a, OutboundTurn turn) {

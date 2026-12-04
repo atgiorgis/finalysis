@@ -12,7 +12,9 @@ import com.finalysis.analytics.MonthRange;
 import com.finalysis.analytics.MonthlyTotalsResponse;
 import com.finalysis.analytics.RecurringChargesResponse;
 import com.finalysis.analytics.TrendsResponse;
+import com.finalysis.analytics.YearlyTotalsResponse;
 import java.math.BigDecimal;
+import java.time.YearMonth;
 import java.util.List;
 
 /**
@@ -32,7 +34,11 @@ public sealed interface ToolRead {
     record AccountTotals(AccountTotalsResponse response) implements ToolRead {
     }
 
-    record TopMerchants(MerchantTotalsResponse response) implements ToolRead {
+    /**
+     * @param earlierDataFrom the data's first month when the tool's default range was cut and starts after it
+     *                        ({@link DataMonths}); null otherwise
+     */
+    record TopMerchants(MerchantTotalsResponse response, YearMonth earlierDataFrom) implements ToolRead {
     }
 
     record Trends(TrendsResponse response) implements ToolRead {
@@ -44,7 +50,8 @@ public sealed interface ToolRead {
     /** @param limit  how many rows the model asked for; the page holds as many at most
      * @param filter the drill-down it ran, for the total's citation
      */
-    record Transactions(DrillDownResponse response, int limit, DrillDownFilter filter) implements ToolRead {
+    record Transactions(DrillDownResponse response, int limit, DrillDownFilter filter, YearMonth earlierDataFrom)
+            implements ToolRead {
 
         /** The account it was filtered to, or null. */
         public Long accountId() {
@@ -55,7 +62,19 @@ public sealed interface ToolRead {
     record Recurring(RecurringChargesResponse response) implements ToolRead {
     }
 
-    record Alerts(AlertListResponse response) implements ToolRead {
+    /** {@code get_yearly_totals} (docs/plans/phase-10.md §15.2 c): one row a year, and the range's total. */
+    record YearlyTotals(YearlyTotalsResponse response) implements ToolRead {
+    }
+
+    /**
+     * @param earlierDataFrom the data's first month when the tool's default range was cut and starts after it
+     *                        ({@link DataMonths}); null otherwise
+     */
+    record Alerts(AlertListResponse response, YearMonth earlierDataFrom) implements ToolRead {
+
+        public Alerts(AlertListResponse response) {
+            this(response, null);
+        }
     }
 
     record Coverage(CoverageResponse response) implements ToolRead {
@@ -69,7 +88,8 @@ public sealed interface ToolRead {
      * @param byMeaning    whether the search used a vector (false: by name only)
      */
     record Search(MonthRange range, List<CategoryMatch> categories, List<Candidate> candidates,
-                  MerchantSearchQuery.Coverage coverage, boolean byMeaning) implements ToolRead {
+                  MerchantSearchQuery.Coverage coverage, boolean byMeaning, YearMonth earlierDataFrom)
+            implements ToolRead {
 
         public Search {
             categories = List.copyOf(categories);
@@ -78,7 +98,7 @@ public sealed interface ToolRead {
 
         public Search(MonthRange range, List<Candidate> candidates, MerchantSearchQuery.Coverage coverage,
                       boolean byMeaning) {
-            this(range, List.of(), candidates, coverage, byMeaning);
+            this(range, List.of(), candidates, coverage, byMeaning, null);
         }
 
         /**
@@ -106,7 +126,7 @@ public sealed interface ToolRead {
      * @param range the months covered; null when there is no data
      */
     record MerchantTotals(MonthRange range, Long accountId, List<MerchantSpend> merchants, BigDecimal combinedSpent,
-                          int combinedCount) implements ToolRead {
+                          int combinedCount, YearMonth earlierDataFrom) implements ToolRead {
 
         public MerchantTotals {
             merchants = List.copyOf(merchants);

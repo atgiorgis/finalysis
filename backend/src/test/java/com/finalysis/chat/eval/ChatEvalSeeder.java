@@ -3,6 +3,7 @@ package com.finalysis.chat.eval;
 import com.finalysis.account.AccountRepository;
 import com.finalysis.analytics.AnalyticsFixture;
 import com.finalysis.analytics.SampleDataImport;
+import com.finalysis.categorize.AiCategorizer;
 import com.finalysis.categorize.MerchantEmbeddingStage.EmbeddingRunResult;
 import com.finalysis.categorize.MerchantIndexRefresh;
 import com.finalysis.chat.ChatInjectionFixture;
@@ -46,6 +47,9 @@ class ChatEvalSeeder {
             "summit-card", List.of("Summit Card", "Summit Financial"),
             "harborline-joint", List.of("Harborline Joint", "Harborline Bank"),
             "crestline-card", List.of("Crestline Card", "Crestline Bank"));
+
+    /** How many times a dataset's index refresh is tried before the run is refused. */
+    static final int INDEX_ATTEMPTS = 3;
 
     private final ImportTestSupport support;
     private final JdbcTemplate jdbc;
@@ -101,14 +105,44 @@ class ChatEvalSeeder {
             case "INJECTION" -> Map.of("injection-checking", new ChatInjectionFixture(support, jdbc, json).load());
             default -> throw new IllegalArgumentException("Unknown dataset " + dataset);
         };
-        EmbeddingRunResult built = refresh.refresh();
-        IndexBuild index = new IndexBuild(dataset, built.status().name(), built.merchants(), built.embedded(),
-                built.cached(), built.calls(), built.remaining());
+        IndexBuild index = buildIndex(dataset);
         List<String> labels = new ArrayList<>(jdbc.queryForList("SELECT name FROM category ORDER BY name",
                 String.class));
         labels.addAll(jdbc.queryForList("SELECT DISTINCT merchant FROM txn WHERE merchant IS NOT NULL ORDER BY 1",
                 String.class));
         return new Seeded(Map.copyOf(accounts), List.copyOf(labels), index);
+    }
+
+    /**
+     * The dataset's search index, complete or the run does not go on (docs/plans/phase-10.md §15.2 h). A refresh
+     * stops at its first failed embedding call and embeds only what is missing, so it is simply called again, up to
+     * {@value #INDEX_ATTEMPTS} times. Run 4 of step 10-8 asked 62 questions on an index one timed-out call had left
+     * 16 merchants short: every search then carried a warning the other model's run never saw.
+     *
+     * @throws ChatEvalGuards.EvalRefusedException the index is still incomplete; none of this dataset's questions
+     *                                             was asked
+     */
+    private IndexBuild buildIndex(String dataset) {
+        int embedded = 0;
+        int calls = 0;
+        Integer cached = null;
+        EmbeddingRunResult built = null;
+        for (int attempt = 1; attempt <= INDEX_ATTEMPTS; attempt++) {
+            built = refresh.refresh();
+            embedded += built.embedded();
+            calls += built.calls();
+            cached = cached == null ? built.cached() : cached;
+            if (built.status() == AiCategorizer.Status.DONE) {
+                return new IndexBuild(dataset, built.status().name(), built.merchants(), embedded, cached, calls,
+                        built.remaining());
+            }
+            System.err.println("Search index for " + dataset + " not complete after refresh " + attempt + ": "
+                    + built.status() + ", " + built.remaining() + " left over");
+        }
+        throw new ChatEvalGuards.EvalRefusedException("The search index for " + dataset + " is incomplete after "
+                + INDEX_ATTEMPTS + " refreshes (" + built.status() + ", " + built.remaining() + " of "
+                + built.merchants() + " left over). None of its questions was asked and no report is written: an "
+                + "incomplete index is not the model's. Run again.");
     }
 
     /** Everything a dataset and its conversations leave: conversations, the ledger, the index and the accounts. */

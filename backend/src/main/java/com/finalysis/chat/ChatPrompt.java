@@ -40,7 +40,7 @@ public class ChatPrompt {
      * Corgi paragraph before the rules (docs/plans/phase-8.md §3: the name, the tone, the answer to "who are you"), every
      * chat-9 line kept word for word.
      */
-    public static final String VERSION = "chat-10";
+    public static final String VERSION = "chat-11";
 
     static final String RESOURCE = "chat/system-prompt.txt";
     /** Where the history starts in {@link #start}'s messages: after the system prompt and the context block. */

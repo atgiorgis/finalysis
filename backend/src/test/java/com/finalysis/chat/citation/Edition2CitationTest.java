@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.finalysis.account.AccountRepository;
 import com.finalysis.analytics.MonthRange;
+import com.finalysis.analytics.DrillDownService;
 import com.finalysis.analytics.SampleDataImport;
 import com.finalysis.chat.ToolCall;
 import com.finalysis.chat.ToolExecutor;
@@ -15,6 +16,7 @@ import com.finalysis.chat.ToolStatus;
 import com.finalysis.chat.citation.CitationResolver.CitedAnswer;
 import com.finalysis.chat.outbound.OutboundTurn;
 import com.finalysis.chat.outbound.OutboundTurnFactory;
+import com.finalysis.chat.tool.FigureBasis;
 import com.finalysis.chat.tool.RefRegistry;
 import com.finalysis.chat.tool.ToolParam;
 import com.finalysis.support.ImportTestSupport;
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.TestInstance;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -60,9 +63,12 @@ class Edition2CitationTest {
     private final ToolExecutor executor;
     private final OutboundTurnFactory turns;
     private final CitationResolver citations;
+    private final DrillDownService drillDowns;
 
     Edition2CitationTest(MockMvc mockMvc, AccountRepository accounts, JdbcTemplate jdbc, JsonMapper json,
-                         ToolExecutor executor, OutboundTurnFactory turns, CitationResolver citations) {
+                         ToolExecutor executor, OutboundTurnFactory turns, CitationResolver citations,
+                         DrillDownService drillDowns) {
+        this.drillDowns = drillDowns;
         this.mockMvc = mockMvc;
         this.support = new ImportTestSupport(mockMvc, accounts, jdbc);
         this.sample = SampleEdition2.importer(support, json);
@@ -101,7 +107,9 @@ class Edition2CitationTest {
                 new ToolCall("get_alerts", "{\"limit\": 20}"),
                 new ToolCall("get_data_coverage", "{}"),
                 new ToolCall("search_transactions", "{\"query\": \"mortgage\", \"limit\": 10}"),
-                new ToolCall("get_merchant_totals", "{\"merchants\": [" + named + "]}"));
+                new ToolCall("get_merchant_totals", "{\"merchants\": [" + named + "]}"),
+                new ToolCall("get_yearly_totals", "{}"),
+                new ToolCall("get_yearly_totals", "{\"fromYear\": 2020, \"toYear\": 2025, \"category\": \"Dining\"}"));
     }
 
     /** The months a ref's drill-downs span, by ref, for the refs that name a range. */
@@ -137,8 +145,9 @@ class Edition2CitationTest {
                 longSeries.add(ref);
             }
         });
-        assertThat(toolsWithLongRanges).as("only a recurring series names its own months; every other ref's range "
-                + "passed the tools' bound of " + ToolParam.MAX_MONTHS).containsExactly("get_recurring_charges");
+        assertThat(toolsWithLongRanges).as("a recurring series names its own months, and the yearly totals' total row "
+                + "the whole range (step 10-10); every other ref's range passed the tools' bound of "
+                + ToolParam.MAX_MONTHS).containsExactly("get_recurring_charges", "get_yearly_totals");
 
         String everyMarker = toolOfRef.keySet().stream().map(ref -> "[" + ref + "]").collect(Collectors.joining(" "));
         CitedAnswer cited = citations.citeFallback("Everything: " + everyMarker, turn.refs());
@@ -147,7 +156,7 @@ class Edition2CitationTest {
         assertThat(cited.citations()).hasSize(toolOfRef.size());
         List<Citation.Series> series = cited.citations().stream()
                 .filter(Citation.Series.class::isInstance).map(Citation.Series.class::cast).toList();
-        assertThat(series).hasSizeGreaterThanOrEqualTo(longSeries.size()).allSatisfy(s -> {
+        assertThat(series).isNotEmpty().allSatisfy(s -> {
             assertThat(s.drillDown().count()).as(s.merchant() + ": its charges are listed").isGreaterThanOrEqualTo(3);
             assertThat(s.drillDown().sampleTxns()).isNotEmpty();
         });
@@ -158,6 +167,45 @@ class Edition2CitationTest {
         assertThat(series.stream().map(s -> new MonthRange(YearMonth.parse(s.drillDown().params().get("from")),
                 YearMonth.parse(s.drillDown().params().get("to"))).length()).max(Integer::compare).orElseThrow())
                 .as("the longest cited series, in months").isGreaterThan(100);
+    }
+
+    /**
+     * Step 10-10 (docs/plans/phase-10.md §15.2 c): every figure of every yearly row, and of the total over the whole
+     * range, is the sum its citation claims: sign × the net (or the count) of each drill-down's total, over a year's
+     * twelve months or the ten years.
+     */
+    @Test
+    void everyYearlyFigureIsTheSumOfItsDrillDowns() {
+        JsonMapper json = JsonMapper.builder().build();
+        for (String arguments : List.of("{}", "{\"fromYear\": 2020, \"toYear\": 2025, \"category\": \"Dining\"}",
+                "{\"merchant\": \"NETFLIX.COM\"}", "{\"account\": \"CARD-1\", \"fromYear\": 2019, \"toYear\": 2021}")) {
+            OutboundTurn turn = turns.start();
+            ToolOutcome outcome = executor.execute(new ToolCall("get_yearly_totals", arguments), turn);
+            assertThat(outcome.status()).as(arguments).isEqualTo(ToolStatus.OK);
+            JsonNode result = json.readTree(outcome.json()).get("result");
+            List<JsonNode> rows = new ArrayList<>();
+            result.get("years").forEach(rows::add);
+            rows.add(result.get("total"));
+            int checked = 0;
+            for (JsonNode row : rows) {
+                RefRegistry.Cell cell = (RefRegistry.Cell) turn.refs().target(row.get("ref").asString()).orElseThrow();
+                for (String field : List.of("spent", "received", "net", "count")) {
+                    FigureBasis basis = cell.figures().get(field);
+                    assertThat(basis.relation()).isEqualTo(FigureBasis.Relation.SUM);
+                    java.math.BigDecimal sum = java.math.BigDecimal.ZERO;
+                    for (FigureBasis.Term term : basis.terms()) {
+                        var total = drillDowns.transactionsOverAnyRange(CitationResolver.filter(term.drillDown())).total();
+                        java.math.BigDecimal part = basis.component() == FigureBasis.Component.COUNT
+                                ? java.math.BigDecimal.valueOf(total.count()) : total.net();
+                        sum = sum.add(part.multiply(java.math.BigDecimal.valueOf(term.sign())));
+                    }
+                    assertThat(sum).as("%s %s of %s", arguments, field, cell.label())
+                            .isEqualByComparingTo(new java.math.BigDecimal(row.get(field).asString()));
+                    checked++;
+                }
+            }
+            assertThat(checked).as(arguments).isGreaterThanOrEqualTo(16);
+        }
     }
 
     /** What the citation's link and the Recurring tab's "its charges" open: the same parameters, over the API. */

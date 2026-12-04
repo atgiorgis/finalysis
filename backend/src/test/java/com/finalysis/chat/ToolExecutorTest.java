@@ -108,7 +108,8 @@ class ToolExecutorTest {
                 "get_alerts|{\"type\": \"LARGE_TRANSACTION\", \"includeDismissed\": true, \"limit\": 1}",
                 "get_data_coverage|",
                 "search_transactions|{\"query\": \"diner\", \"from\": \"2026-01\", \"limit\": 5}",
-                "get_merchant_totals|{\"merchants\": [\"FIXTURE DINER\", \"STREAMCO\"], \"account\": \"CARD-1\"}");
+                "get_merchant_totals|{\"merchants\": [\"FIXTURE DINER\", \"STREAMCO\"], \"account\": \"CARD-1\"}",
+                "get_yearly_totals|{\"fromYear\": 2025, \"toYear\": 2026, \"category\": \"Dining\"}");
         assertThat(calls).hasSize(ToolName.values().length);
         for (String call : calls) {
             String[] parts = call.split("\\|", 2);

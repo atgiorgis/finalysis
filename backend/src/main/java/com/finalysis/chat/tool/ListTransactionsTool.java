@@ -52,7 +52,7 @@ class ListTransactionsTool implements ChatTool {
         return "The transactions behind a total, newest first: total over every match (moneyOut negative, moneyIn "
                 + "positive, net, count), then the first rows (ref, date, signed amount, merchant, category, bucket, "
                 + "account alias); truncated is true when more matched than were listed. Filters combine with AND. Without month or "
-                + "from: every month with data.";
+                + "from: every month with data, at most " + ToolParam.MAX_MONTHS + ".";
     }
 
     @Override
@@ -80,6 +80,7 @@ class ListTransactionsTool implements ChatTool {
                 month.isPresent() ? Optional.empty() : months.to(), arguments.choice("bucket", TxnBucket.class),
                 arguments.choice("measure", TrendMeasure.class), arguments.id("account"), arguments.id("category"),
                 arguments.text("merchant"), false, 0, limit);
-        return new ToolRead.Transactions(drillDown.transactions(filter), limit, filter);
+        return new ToolRead.Transactions(drillDown.transactions(filter), limit, filter,
+                months == null ? null : months.earlier());
     }
 }

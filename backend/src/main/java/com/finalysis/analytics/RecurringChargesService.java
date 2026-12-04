@@ -55,6 +55,17 @@ public class RecurringChargesService {
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public RecurringChargesResponse recurring(Optional<Long> accountId, RecurringStatusFilter status, int limit) {
+        return recurring(accountId, status, limit, List.of());
+    }
+
+    /**
+     * As {@link #recurring(Optional, RecurringStatusFilter, int)}, for these stored merchants only when any is given
+     * (step 10-10): their series whatever {@code status} says, so one that ended years ago is reachable past the
+     * list's bound, which keeps the newest.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public RecurringChargesResponse recurring(Optional<Long> accountId, RecurringStatusFilter status, int limit,
+                                              List<String> merchants) {
         int maxLimit = settings.maxLimit();
         if (limit < 1 || limit > maxLimit) {
             throw new InvalidRequestException(List.of(new InvalidField("limit", "must be 1 to " + maxLimit)));
@@ -69,8 +80,11 @@ public class RecurringChargesService {
                     || accountId.isPresent() && run.accountId() != accountId.get()) {
                 continue;
             }
+            if (!merchants.isEmpty() && !merchants.contains(run.merchant())) {
+                continue;
+            }
             RecurringCharge charge = charge(run, map, categories);
-            if (status.includes(charge.status())) {
+            if (!merchants.isEmpty() || status.includes(charge.status())) {
                 matching.add(charge);
             }
         }
@@ -83,11 +97,12 @@ public class RecurringChargesService {
         Charge last = run.last();
         Long categoryId = mainCategory(run);
         LocalDate lastCovered = map.lastCoveredDay(run.accountId(), LocalDate.MAX);
-        boolean active = lastCovered != null
+        boolean active = lastCovered != null && map.closedOn(run.accountId()) == null
                 && ChronoUnit.DAYS.between(last.date(), lastCovered) <= settings.activeDays();
         return new RecurringCharge(run.accountId(), run.merchant(),
                 categoryId == null ? null : categories.get(categoryId), Cadence.MONTHLY,
-                Run.median(run.charges()), last.amount(), fixedPrice(run), run.size(), run.first().date(),
+                Run.median(run.charges()), run.first().amount(), last.amount(), fixedPrice(run), run.size(),
+                run.first().date(),
                 last.date(), last.date().plusMonths(1), active ? RecurringStatus.ACTIVE : RecurringStatus.ENDED);
     }
 

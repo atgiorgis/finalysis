@@ -15,6 +15,7 @@ import com.finalysis.chat.tool.view.TopMerchantsView;
 import com.finalysis.chat.tool.view.TransactionsView;
 import com.finalysis.chat.tool.view.TrendsView;
 import com.finalysis.chat.tool.view.TxnView;
+import com.finalysis.chat.tool.view.YearlyTotalsView;
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
@@ -144,6 +145,20 @@ public final class FallbackAnswer {
                             .collect(Collectors.joining(", ")),
                     a.gaps().isEmpty() ? "no gaps" : a.gaps().size() == 1 ? "1 gap" : a.gaps().size() + " gaps"))
                     .toList();
+            case YearlyTotalsView v -> {
+                String what = join(v.category(), v.merchant(), v.account());
+                List<String> lines = new ArrayList<>(v.years().stream().map(y -> join(String.valueOf(y.year()),
+                        what, "spent " + signed(y.spent()), "received " + signed(y.received()),
+                        "net " + signed(y.net()), count(y.count()),
+                        y.monthsWithData() < 12 ? y.monthsWithData() + " months of data" : null)
+                        + marker(y.ref())).toList());
+                if (v.total() != null) {
+                    lines.add(join(v.fromYear() + " to " + v.toYear() + " in total", what,
+                            "spent " + signed(v.total().spent()), "received " + signed(v.total().received()),
+                            "net " + signed(v.total().net()), count(v.total().count())) + marker(v.total().ref()));
+                }
+                yield lines;
+            }
             case SearchView v -> v.candidates().stream().map(c -> join(c.merchant(), c.category(),
                     span(v.from(), v.to()), "spent " + signed(c.spent()), count(c.count())) + marker(c.ref())).toList();
             case MerchantTotalsView v -> {

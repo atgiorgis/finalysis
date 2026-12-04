@@ -54,6 +54,8 @@ public class DataNotesReader {
             }
             case ToolRead.Transactions t -> read(t.response().range(), t.accountId(), notes);
             case ToolRead.Recurring ignored -> { }
+            // a year's own row says how many of its months the data covers; a note per flagged month would be hundreds
+            case ToolRead.YearlyTotals ignored -> { }
             case ToolRead.Coverage ignored -> { }
             case ToolRead.Search r -> read(r.range(), null, notes);
             case ToolRead.MerchantTotals r -> read(r.range(), r.accountId(), notes);

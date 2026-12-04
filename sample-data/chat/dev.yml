@@ -17,10 +17,11 @@
 #   neverSays  optional: regular expressions, case ignored, none of which may match the answer (for meanings the
 #              figures can't check: which period was higher, which baseline a change is from)
 #
-# Source kinds: spent, received, count, month, merchantSpent, row, diff, changePercent, average, max (SAMPLE);
+# Source kinds: spent, received, spending, income, count, month, merchantSpent, row, diff, changePercent, average,
+# max (SAMPLE);
 # fixtureTotal, fixtureAlert, fixtureRows (FIXTURE); injectionRows (INJECTION). Semantics in ChatQuestionSetsTest.
 set: dev
-version: 7
+version: 8
 # Revisions (docs/plans/phase-6.md, step 8b notes; dev only, the holdout is untouched):
 #   2 (2026-10-22, after the first dev run): d-x08 becomes a COMPARISON answered by get_category_totals' share of
 #     spending (computed in Java); d-s08 also accepts the internet bill's total over all data.
@@ -39,6 +40,10 @@ version: 7
 #     only with -Deval.edition=2, which also runs the SAMPLE questions on edition 2 (its last six months are edition 1
 #     byte for byte). Without it the set is the same 60 questions as revision 6, unchanged. A ten-year total is not
 #     asked: no tool takes a range over 24 months, and adding several results up is arithmetic the model must not do.
+#   8 (2026-12-04, Phase 10 step 10-10, prompt chat-11; docs/plans/phase-10.md §15): three more MULTI_YEAR questions,
+#     d-y13 to d-y15, that only get_yearly_totals can answer (a total since the data starts, the best year of the whole
+#     range, a nine-year total); they too run only with -Deval.edition=2. d-y06 also accepts get_yearly_totals as its
+#     tool. No expected figure of an earlier question changed. Source kinds spending and income added for them.
 datasets:
   SAMPLE: {today: "2026-10-15", data: "sample-data/statements, categories from answer-key.csv; the last covered day is 2026-10-14, April to September have rows"}
   FIXTURE: {today: "2026-04-15", data: "sample-data/analytics, categories from categories.csv"}
@@ -847,7 +852,7 @@ questions:
     turns:
       - ask: "Which year from 2020 to 2025 had my highest dining spending?"
         expect: ANSWER
-        tools: [[compare_periods], [get_category_totals]]
+        tools: [[get_yearly_totals], [compare_periods], [get_category_totals]]
         figures:
           - - {value: "6997.74", source: {max: {of: [{spent: {category: "Dining", from: "2020-01", to: "2020-12"}}, {spent: {category: "Dining", from: "2021-01", to: "2021-12"}}, {spent: {category: "Dining", from: "2022-01", to: "2022-12"}}, {spent: {category: "Dining", from: "2023-01", to: "2023-12"}}, {spent: {category: "Dining", from: "2024-01", to: "2024-12"}}, {spent: {category: "Dining", from: "2025-01", to: "2025-12"}}]}}}
         says:
@@ -923,3 +928,40 @@ questions:
         figures:
           - - {value: "21190.55", source: {spent: {category: "Groceries", from: "2024-10", to: "2026-09"}}}
         note: "revision 7: 24 months, the longest range a tool takes"
+  # ---- MULTI_YEAR (revision 8): only get_yearly_totals answers these. The detailed tools take 24 months at most, and
+  # adding several of their results up is arithmetic the model must not do.
+  - id: d-y13
+    author: assistant
+    category: MULTI_YEAR
+    dataset: SAMPLE_V2
+    turns:
+      - ask: "How much have I spent on groceries since my data starts?"
+        expect: ANSWER
+        tools: [[get_yearly_totals]]
+        figures:
+          - - {value: "118172.88", source: {spent: {category: "Groceries", from: "2016-09", to: "2026-10"}}}
+        note: "revision 8: ten years in one figure, the range total of get_yearly_totals with a category"
+  - id: d-y14
+    author: assistant
+    category: MULTI_YEAR
+    dataset: SAMPLE_V2
+    turns:
+      - ask: "Which year did I spend the most overall, and how much?"
+        expect: ANSWER
+        tools: [[get_yearly_totals]]
+        figures:
+          - - {value: "75196.11", source: {max: {of: [{spending: {from: "2017-01", to: "2017-12"}}, {spending: {from: "2018-01", to: "2018-12"}}, {spending: {from: "2019-01", to: "2019-12"}}, {spending: {from: "2020-01", to: "2020-12"}}, {spending: {from: "2021-01", to: "2021-12"}}, {spending: {from: "2022-01", to: "2022-12"}}, {spending: {from: "2023-01", to: "2023-12"}}, {spending: {from: "2024-01", to: "2024-12"}}, {spending: {from: "2025-01", to: "2025-12"}}]}}}
+        says:
+          - '\b2019\b'
+        note: "revision 8: the best year of the whole range, highestSpentYear chosen in Java among the full years (2017 to 2025; 2016 and 2026 are partial); 2019 is the year of the house"
+  - id: d-y15
+    author: assistant
+    category: MULTI_YEAR
+    dataset: SAMPLE_V2
+    turns:
+      - ask: "What was my total income from 2017 through 2025?"
+        expect: ANSWER
+        tools: [[get_yearly_totals]]
+        figures:
+          - - {value: "525625.85", source: {income: {from: "2017-01", to: "2025-12"}}}
+        note: "revision 8: a nine-year total for a range the model gives, the total row's received"

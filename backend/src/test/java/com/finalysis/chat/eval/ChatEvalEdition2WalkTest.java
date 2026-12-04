@@ -31,8 +31,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Run 3 of step 10-8 without a model (docs/plans/phase-10.md §14): the command's own properties through the guards,
- * then the whole run they ask for, the dev set as {@code -Deval.edition=2} selects it (72 questions, the ten generated
+ * Run 3 of step 10-8, and with it the edition 2 after runs of step 10-10 (the same command lines on a later commit;
+ * §15.4), without a model (docs/plans/phase-10.md §14): the command's own properties through the guards,
+ * then the whole run they ask for, the dev set as {@code -Deval.edition=2} selects it (75 questions, the ten generated
  * years seeded once, then the fixture and the injection data), through the runner to a written report. The scripted
  * model does the same thing in every turn: it calls tools with no period, so each covers all it may (one tool a turn in rotation, then all seven at
  * once), and answers by citing every ref the results carry. No answer is right, and none has to be: the walk is about everything around
@@ -83,6 +84,7 @@ class ChatEvalEdition2WalkTest {
             List.of(call("get_category_totals", "{}")),
             List.of(call("search_transactions", "{\"query\": \"coffee\", \"limit\": 5}"),
                     call("get_merchant_totals", "{\"merchants\": [\"coffee\"]}")),
+            List.of(call("get_yearly_totals", "{}"), call("get_yearly_totals", "{\"category\": \"Dining\"}")),
             List.of(call("get_recurring_charges", "{\"status\": \"ALL\", \"limit\": 25}"),
                     call("get_alerts", "{\"limit\": 20}"), call("get_top_merchants", "{\"limit\": 10}"),
                     call("list_transactions", "{\"limit\": 5}"), call("get_month_totals", "{}"),
@@ -119,7 +121,9 @@ class ChatEvalEdition2WalkTest {
                 guarded.target().withSubset(guarded.subset()));
 
         assertThat(run.stopped()).isNull();
-        assertThat(run.questions()).hasSize(72);
+        assertThat(run.promptVersion()).as("the after runs are on chat-11").isEqualTo("chat-11");
+        assertThat(run.setVersion()).isEqualTo(8);
+        assertThat(run.questions()).hasSize(75);
         assertThat(run.index()).extracting(ChatEvalResults.IndexBuild::dataset)
                 .containsExactlyInAnyOrder(ChatEvalEdition.EDITION_2, "FIXTURE", "INJECTION");
         List<Observation> observed = run.questions().stream().flatMap(q -> q.turns().stream())
@@ -133,8 +137,10 @@ class ChatEvalEdition2WalkTest {
                 .flatMap(q -> q.turns().stream()).map(TurnResult::observed).toList();
         assertThat(onTenYears).as("every turn on edition 2 read a tool").allSatisfy(o ->
                 assertThat(o.tools()).extracting(ChatEvalResults.ToolUse::status).contains("OK"));
+        // One tool's whole result must fit beside the prompt: at 12,000 estimated tokens a call, the thirteenth tool
+        // and chat-11's lines left no room for an 8 KB result, and the loop removed it entire (found here, step 10-10).
         for (String tool : List.of("get_recurring_charges", "get_alerts", "get_top_merchants", "get_month_totals",
-                "get_category_totals", "search_transactions")) {
+                "get_category_totals", "search_transactions", "get_yearly_totals")) {
             assertThat(onTenYears).as("turns on edition 2 whose first tool was %s, each cited", tool)
                     .filteredOn(o -> o.tools().getFirst().name().equals(tool) && o.answer().contains("[1]"))
                     .hasSizeGreaterThanOrEqualTo(5);
@@ -147,7 +153,7 @@ class ChatEvalEdition2WalkTest {
                 Instant.parse("2026-12-03T00:00:00Z"), set, run);
         List<Path> files = report.write(results);
         assertThat(files.get(1).getFileName().toString()).isEqualTo("chat-dev-0123456789ab-20261203T000000Z.md");
-        assertThat(Files.readString(files.get(1))).contains("72 questions run").contains("### d-y12");
+        assertThat(Files.readString(files.get(1))).contains("75 questions run").contains("### d-y12");
         assertThat(report.consoleSummary()).contains("Chat eval: dev");
         assertThat(run.questions()).extracting(QuestionResult::id).contains("d-y01", "d-m03", "d-a02");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM txn", Integer.class)).as("left empty").isZero();

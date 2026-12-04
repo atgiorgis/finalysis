@@ -35,14 +35,14 @@ class ChatEvalEditionTest {
     void edition2RunsTheSampleQuestionsAndTheMultiYearOnesOnOneDataset() {
         ChatEvalSet set = ChatEvalEdition.select(DEV, 2);
 
-        assertThat(set.questions()).hasSize(72);
+        assertThat(set.questions()).hasSize(75);
         assertThat(set.datasets()).containsOnlyKeys("FIXTURE", "INJECTION", "SAMPLE_V2");
         assertThat(set.datasets().get("SAMPLE_V2").today()).isEqualTo(LocalDate.of(2026, 10, 15))
                 .isEqualTo(DEV.datasets().get("SAMPLE").today());
-        assertThat(set.questions().stream().filter(q -> q.dataset().equals("SAMPLE_V2"))).hasSize(62);
+        assertThat(set.questions().stream().filter(q -> q.dataset().equals("SAMPLE_V2"))).hasSize(65);
         assertThat(set.questions().stream().filter(q -> q.category().equals("MULTI_YEAR")).map(Question::id))
                 .containsExactly("d-y01", "d-y02", "d-y03", "d-y04", "d-y05", "d-y06", "d-y07", "d-y08", "d-y09",
-                        "d-y10", "d-y11", "d-y12");
+                        "d-y10", "d-y11", "d-y12", "d-y13", "d-y14", "d-y15");
         // The questions themselves are untouched: the same asks and expectations, in the same order.
         Question before = DEV.question("d-l01");
         Question after = set.question("d-l01");

@@ -17,6 +17,11 @@ public enum OutboundKind {
     SIMILARITY,
     /** A whole number. */
     COUNT,
+    /**
+     * A calendar year, 2000 to 2099, as a whole number (step 10-10): a yearly row's year. Grounding takes it as a
+     * count, so "2023 was your highest year" rests on the row for 2023; a year no result returned stays ungrounded.
+     */
+    YEAR,
     /** An ISO date. */
     DATE,
     /** A month, {@code yyyy-MM}. */

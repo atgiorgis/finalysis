@@ -1,6 +1,7 @@
 package com.finalysis.analytics;
 
 import java.time.YearMonth;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,11 +24,12 @@ public class AnalyticsController {
     private final TrendsService trends;
     private final DrillDownService drillDown;
     private final RecurringChargesService recurring;
+    private final YearlyTotalsService years;
 
     public AnalyticsController(MonthlyTotalsService months, CategoryTotalsService categories,
                                AccountTotalsService accounts, CoverageService coverage,
                                MerchantTotalsService merchants, TrendsService trends, DrillDownService drillDown,
-                               RecurringChargesService recurring) {
+                               RecurringChargesService recurring, YearlyTotalsService years) {
         this.months = months;
         this.categories = categories;
         this.accounts = accounts;
@@ -36,6 +38,7 @@ public class AnalyticsController {
         this.trends = trends;
         this.drillDown = drillDown;
         this.recurring = recurring;
+        this.years = years;
     }
 
     @GetMapping("/months")
@@ -43,6 +46,20 @@ public class AnalyticsController {
                                         @RequestParam(required = false) YearMonth to,
                                         @RequestParam(required = false) Long accountId) {
         return months.months(Optional.ofNullable(from), Optional.ofNullable(to), Optional.ofNullable(accountId));
+    }
+
+    /**
+     * Totals by calendar year over any range of years, and the range's total (docs/plans/phase-10.md §15.2 c): not
+     * under the {@code max-months} bound, since the result is one row a year.
+     */
+    @GetMapping("/years")
+    public YearlyTotalsResponse years(@RequestParam(required = false) Integer fromYear,
+                                      @RequestParam(required = false) Integer toYear,
+                                      @RequestParam(required = false) Long accountId,
+                                      @RequestParam(required = false) Long categoryId,
+                                      @RequestParam(required = false) String merchant) {
+        return years.years(Optional.ofNullable(fromYear), Optional.ofNullable(toYear), Optional.ofNullable(accountId),
+                Optional.ofNullable(categoryId), Optional.ofNullable(merchant));
     }
 
     @GetMapping("/categories")
@@ -111,7 +128,9 @@ public class AnalyticsController {
     public RecurringChargesResponse recurring(@RequestParam(required = false) Long accountId,
                                               @RequestParam(defaultValue = "ACTIVE") RecurringStatusFilter status,
                                               @RequestParam(defaultValue = "" + RecurringChargesService.DEFAULT_LIMIT)
-                                              int limit) {
-        return recurring.recurring(Optional.ofNullable(accountId), status, limit);
+                                              int limit,
+                                              @RequestParam(required = false) String merchant) {
+        return recurring.recurring(Optional.ofNullable(accountId), status, limit,
+                merchant == null ? List.of() : List.of(merchant));
     }
 }
