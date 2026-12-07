@@ -1,5 +1,7 @@
 package com.finalysis.categorize.eval;
 
+import com.finalysis.support.BuildLevels;
+import org.junit.jupiter.api.Tag;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.finalysis.account.AccountRepository;
@@ -46,6 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
 @AiIntegrationTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = "finalysis.ai.categorization.run-after-import=false")
+@Tag(BuildLevels.SLOW)
 class Edition2EvalRunTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();

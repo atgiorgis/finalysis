@@ -559,6 +559,7 @@ Recorded so they aren't lost; none is in Phase 10.
 | **10-11** | The UI for ten years (§16, rescoped 2026-12-07): every month with data reachable through a year-then-month picker, years on dates in lists that span them, the review list grouped by merchant with one action per merchant, a notice on the Overview while transactions wait for Corgi, an account's closed date on the Import tab, the README's `aws` profile commands | `analytics` (coverage months), `transaction`, `categorize`, frontend, README | none | $0 | UI-01, UI-02, CAT-02, CAT-04, DAT-01 notes |
 | **10-12** | Grounding and turn hardening (§17, planned): dates grounded, the prompt-leak guard, marker ranges and the degrading retry, an invented tool call as a correctable error; added 2026-12-07: several merchants in one yearly total, the raw-figures card's all-zero rows, guessed reasons in a "nothing found" answer | `chat.grounding`, `chat` | the four chat runs again | about $2.90 | CHT-04, CHT-06, SEC-03 notes |
 | **10-13a** | Tax-deductible mark (§18): a mark, type and note on a transaction, set by the user alone or by a merchant rule the user made; a filter and a whole-year view in Transactions; a CSV export per year with totals per type; `taxDeductible` and `taxType` on `list_transactions` and `get_yearly_totals`; `chat-13` (definitions only), dev set version 10 | `tax` (new), `transaction`, `analytics`, `chat`, frontend, eval | the chat runs, with 10-12's | $0 more than 10-12's runs | ACC-02 (part, from Phase 15), CHT-01, SEC-01, UI-04 notes; v1.93 |
+| **10-14** | Build levels (§19): the slow test classes tagged, `./mvnw verify -Pfast` beside the full build, a GitHub Actions workflow for pushes to `v1` and `main`, the rule in CLAUDE.md for which build runs when | 13 test classes, `backend/pom.xml`, `.github/workflows/ci.yml`, CLAUDE.md (**done**) | reading the workflow's first run | $0 | none (no product change) |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -743,6 +744,8 @@ into `docs/requirements.md` by its own step, the first at 10-7:
 4. 10-4, recovery-key rotation (§5).
 5. 10-5, a second region (§6).
 6. 10-6, gpt-oss-120b, on quota approval (§7).
+
+**Added 2026-12-07: step 10-14, "Build levels" (§19),** by the owner's brief of that day: no product code.
 
 **Added 2026-12-07: step 10-13a, "Tax-deductible mark" (§18),** by the owner's brief of that day, after 10-12 and
 before 10-9a. Receipts are 10-13b, not yet specified.
@@ -2770,3 +2773,109 @@ question), UI-04 (the filter). v1.93.
   per-row type in Corgi's results; a tax summary on the Overview.
 - Known limitation, as for a category the user set: deleting a statement deletes its rows and their marks. A rule's
   marks come back when the statement is imported again; marks set one by one do not.
+
+---
+
+## 19. 10-14: build levels (2026-12-07)
+
+**Source.** The owner's brief of 2026-12-07. No product code changes: thirteen test classes gain a tag, the pom a
+profile, the repo a workflow, CLAUDE.md a rule.
+
+**Why.** The full backend build took 21 minutes at step 10-13a and is run after every step. Two thirds of that is
+thirteen classes, nearly all of them importing edition 2's ten years again.
+
+### 19.1 The 20 slowest test classes (the full build of step 10-13a, `2dd10f3`, 21:13 in all)
+
+| # | Class | Tests | Seconds | Tagged |
+|---:|---|---:|---:|---|
+| 1 | `categorize.eval.Edition2EvalRunTest` | 2 | 193.0 | slow |
+| 2 | `chat.eval.ChatEvalEdition2WalkTest` | 1 | 128.1 | slow |
+| 3 | `ai.selfhost.SelfHostScriptsTest` | 40 | 78.1 | slow |
+| 4 | `SampleDataLoaderScriptTest` | 13 | 73.4 | slow |
+| 5 | `SampleEdition2ImportTest` | 1 | 64.6 | slow |
+| 6 | `categorize.eval.Edition2RulesBaselineTest` | 1 | 63.6 | slow |
+| 7 | `chat.eval.TaxMarkToolResultsTest` | 2 | 58.3 | slow |
+| 8 | `chat.eval.ChatEvalRunnerFlowTest` | 6 | 53.2 | slow |
+| 9 | `chat.citation.Edition2CitationTest` | 3 | 47.9 | slow |
+| 10 | `chat.Edition2WindowTest` | 19 | 45.4 | slow |
+| 11 | `chat.Edition2ClosedAccountsTest` | 6 | 35.0 | slow |
+| 12 | `chat.grounding.GroundingPropertiesTest` | 7 | 23.9 | slow |
+| 13 | `analytics.AnalyticsPerformanceTest` | 2 | 14.6 | |
+| 14 | `vault.VaultScriptsTest` | 6 | 14.5 | |
+| 15 | `SchemaMigrationTest` | 148 | 11.9 | |
+| 16 | `transfer.TransferDetectionTest` | 11 | 11.9 | |
+| 17 | `ai.selfhost.IdleWatchdogScriptTest` | 9 | 10.5 | |
+| 18 | `vault.VaultLifecycleTest` | 28 | 10.3 | |
+| 19 | `analytics.ReadOnlyQueriesTest` | 5 | 8.7 | |
+| 20 | `ingestion.MultipartDiskTest` | 3 | 8.7 | |
+
+Times move from run to run: `Edition2EvalRunTest` took 193 seconds in that build and 278 in this step's;
+`AnalyticsPerformanceTest` 15 and 24. Classes 13 to 20 share a Spring context whose start is counted on whichever
+runs first, so none is slow by itself.
+
+### 19.2 The tag and the profile
+
+- `@Tag(BuildLevels.SLOW)` (`com.finalysis.support.BuildLevels`, the tag `slow`) on thirteen classes: the twelve
+  over about 20 seconds above, and `SampleDataEdition2Test` (6 tests, 4 seconds), which is an edition 2 test though
+  a quick one. `GroundingPropertiesTest` is a jqwik class and takes jqwik's own `@Tag`; JUnit's is ignored there.
+- Not tagged, though named for edition 2: `Edition2ScoringTest`, `Edition2EvalCommandTest`, `ChatEvalEditionTest`
+  and `ChatQuestionSetsTest`. They import nothing and take under two seconds; the last one keeps the dev set's
+  figures checked in the fast build.
+- The `fast` profile adds `slow` to surefire's excluded groups. Without the profile nothing changed: the default
+  excluded groups are what they were, so `./mvnw clean verify` runs every test.
+- A new class that imports edition 2, or takes over about 20 seconds, gets the tag.
+
+| Build | Exit | Classes | Tests | Time |
+|---|---:|---:|---:|---:|
+| `./mvnw verify -Pfast` | 0 | 316 | 3,887 (1 skipped) | 5:23 |
+| `./mvnw clean verify` | 0 | 329 | 3,994 (1 skipped) | 21:57 |
+| The thirteen tagged classes, in the full build | | 13 | 107 | 913 seconds of test time |
+
+3,887 + 107 = 3,994 and 316 + 13 = 329: nothing was dropped. None of the thirteen appears in the fast build's log.
+A first fast run, before the jqwik tag was right, ran 3,894 tests in 5:45: the seven property tests were still in it.
+
+### 19.3 The workflow
+
+`.github/workflows/ci.yml`, rewritten from the Phase 1 file (which ran `./mvnw verify` and `npm test` on every push
+to any branch, and no layout checks): on a push to `v1` or `main`, the full backend build (`./mvnw -B clean
+verify`, after the existing check that the sample data matches its generator), then `npm test`, Chromium for
+Playwright, and `npm run test:layout`. `permissions: contents: read`; no secret, no AWS configuration, no eval: the
+`live-ai`, `ai-eval`, `chat-eval` and `vault-it` tags stay excluded by the pom.
+
+**Not verified here.** The workflow has never run: `gh run list` showed no run for this repository before this
+push, although the old file was triggered by every push. Its first run is this step's push. Two things may fail
+there and not here, since every local run is on macOS: tests of the macOS vault scripts (`hdiutil`), and anything
+that assumes a tool the runner lacks. They are to be read from the first run, not guessed at.
+
+### 19.4 The rule (CLAUDE.md, Notes)
+
+After each step: the fast build, plus the test classes of the area changed (tagged or not), and the frontend suites
+only if frontend files changed. The full build only before an eval rerun, before a merge to `main`, or when the
+owner asks. The 8080 and process check, `caffeinate`, one at a time and a load under 6 stay, and now cover every
+Maven run, not only `clean verify`.
+
+### 19.5 The slow transfer-matching query: not fixed here; what it would take
+
+§11 has the finding: importing edition 2 once took 636 seconds instead of about one minute, with Postgres in the
+candidate query. The query (`TransferCandidateQuery.RULES_1_TO_6`, and `PossibleMatchQuery` with the same join) is
+run after each statement's import and pairs every money-out row with every money-in row of the opposite amount in
+another account. What stands in its way, from reading it; none of it measured:
+
+1. **Measure first.** `EXPLAIN (ANALYZE, BUFFERS)` of the candidate query on edition 2, once when it is fast and
+   once when it is slow, to see which plan Postgres picks each time. Without that, the rest is a guess.
+2. **No index serves the join.** `txn` has no index on `amount`; the join `i.amount = -o.amount` is a hash or a
+   nested loop over the whole table. A migration with an index on `(amount, account_id)` is the first candidate.
+3. **The two link joins use `OR`** (`ol.out_txn_id = o.id OR ol.in_txn_id = o.id`), which keeps Postgres from
+   using either column's index. Two joins, or one lateral lookup, would.
+4. **The date window is an expression** (`abs(coalesce(post_date, txn_date) - ...) <= :windowDays`), so no index
+   narrows it. A range on the date, or an expression index, would.
+5. **Every import scans every pair again.** Detection after an import could look only at pairs with one side in
+   the new statement. This is the change with the most effect and the most risk: it changes which rows detection
+   reads, so it needs a test that the links on the sample data and on edition 2 are the same before and after.
+6. **Statistics.** If the slow plan comes from row estimates that lag a bulk import, an `ANALYZE txn` after an
+   import (or after N statements) settles it; item 1 says whether that is the cause.
+7. **A bound in a test**, tagged `slow`: edition 2's import under a stated time, so a regression is seen.
+8. **Proof nothing moved:** `TransferDetectionTest` and the other transfer tests, `SampleEdition2ImportTest`, and
+   `Edition1ToolResultsTest`'s hash, unchanged.
+
+A step of its own, with a migration and a requirements note on ING-05.

@@ -220,6 +220,16 @@
     </dependencies>
 
     <profiles>
+        <!-- The fast build (docs/plans/phase-10.md §19): everything except the classes tagged "slow"
+             (com.finalysis.support.BuildLevels: edition 2's ten years and any class over about 20 seconds).
+               cd backend && ./mvnw verify -Pfast
+             Without the profile, ./mvnw clean verify runs every test, the tagged ones included. -->
+        <profile>
+            <id>fast</id>
+            <properties>
+                <surefire.excludedGroups>live-ai,ai-eval,chat-eval,vault-it,slow</surefire.excludedGroups>
+            </properties>
+        </profile>
         <!-- Opt-in live smoke test against the cloud model (LiveAiSmokeTest): one synthetic merchant through
              redaction and the guard, printing the category, token counts and latency only.
                cd backend && ./mvnw test -Pai-smoke

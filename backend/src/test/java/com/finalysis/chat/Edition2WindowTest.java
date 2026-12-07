@@ -1,5 +1,7 @@
 package com.finalysis.chat;
 
+import com.finalysis.support.BuildLevels;
+import org.junit.jupiter.api.Tag;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -48,6 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
 @IntegrationTest
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@Tag(BuildLevels.SLOW)
 class Edition2WindowTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 10, 15);

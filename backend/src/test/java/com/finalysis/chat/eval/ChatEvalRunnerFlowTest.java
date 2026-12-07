@@ -1,5 +1,7 @@
 package com.finalysis.chat.eval;
 
+import com.finalysis.support.BuildLevels;
+import org.junit.jupiter.api.Tag;
 import static com.finalysis.support.ScriptedChatModel.call;
 import static com.finalysis.support.ScriptedChatModel.text;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,6 +52,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @ChatIntegrationTest
 @AutoConfigureMockMvc
 @Import(ChatEvalBeans.class)
+@Tag(BuildLevels.SLOW)
 class ChatEvalRunnerFlowTest {
 
     private static final Dataset SAMPLE = new Dataset("SAMPLE", LocalDate.of(2026, 10, 15));

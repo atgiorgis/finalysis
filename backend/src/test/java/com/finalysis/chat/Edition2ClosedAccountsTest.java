@@ -1,5 +1,7 @@
 package com.finalysis.chat;
 
+import com.finalysis.support.BuildLevels;
+import org.junit.jupiter.api.Tag;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.finalysis.account.AccountRepository;
@@ -36,6 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 @IntegrationTest
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@Tag(BuildLevels.SLOW)
 class Edition2ClosedAccountsTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 10, 15);

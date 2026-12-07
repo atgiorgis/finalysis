@@ -1,5 +1,7 @@
 package com.finalysis.ai.selfhost;
 
+import com.finalysis.support.BuildLevels;
+import org.junit.jupiter.api.Tag;
 import static com.finalysis.ai.selfhost.SelfHostFiles.CREATE;
 import static com.finalysis.ai.selfhost.SelfHostFiles.DESTROY;
 import static com.finalysis.ai.selfhost.SelfHostFiles.REPO;
@@ -36,6 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
  * JSON received", as the owner's first real run did) and parses it with a real JSON parser (Python's), failing the same
  * way on anything that isn't JSON.
  */
+@Tag(BuildLevels.SLOW)
 class SelfHostScriptsTest {
 
     private static final String KEY = "tskey-auth-kTe5tN0tRea1CNTRL-9fakeFakeFakeFakeFakeFakeFake";

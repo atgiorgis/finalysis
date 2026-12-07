@@ -1,11 +1,24 @@
 name: CI
 
+# The full build on every push to v1 and main (docs/plans/phase-10.md §19, step 10-14): the whole backend suite, the
+# tests tagged "slow" included, then the frontend's unit tests and its layout checks. No AWS credentials, no secrets
+# and no evaluation: the live-ai, ai-eval, chat-eval and vault-it tags are excluded by the pom, and nothing here
+# configures a cloud account.
 on:
   push:
+    branches: [v1, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: backend
@@ -22,11 +35,14 @@ jobs:
           java tools/SampleDataGenerator.java
           git status --porcelain -- sample-data
           test -z "$(git status --porcelain -- sample-data)"
-      # Docker is available on ubuntu-latest, so Testcontainers tests run here.
-      - run: ./mvnw -B verify
+      # Docker is available on ubuntu-latest, so the Testcontainers tests run here; python3 is too, which the
+      # edition 2 tests need to generate their data.
+      - name: Full backend build
+        run: ./mvnw -B clean verify
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: frontend
@@ -38,5 +54,9 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm run build
-      - run: npm test
+      - name: Unit tests (tsc, then vitest)
+        run: npm test
+      - name: Chromium for the layout checks
+        run: npx playwright install --with-deps chromium
+      - name: Layout checks
+        run: npm run test:layout

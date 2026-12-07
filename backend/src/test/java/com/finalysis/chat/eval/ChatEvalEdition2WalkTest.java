@@ -1,5 +1,7 @@
 package com.finalysis.chat.eval;
 
+import com.finalysis.support.BuildLevels;
+import org.junit.jupiter.api.Tag;
 import static com.finalysis.support.ScriptedChatModel.call;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -43,6 +45,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @ChatIntegrationTest
 @AutoConfigureMockMvc
 @Import(ChatEvalBeans.class)
+@Tag(BuildLevels.SLOW)
 class ChatEvalEdition2WalkTest {
 
     private static final Pattern REF = Pattern.compile("\"ref\"\\s*:\\s*\"([a-z]\\d+)\"");

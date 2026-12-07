@@ -1,5 +1,7 @@
 package com.finalysis;
 
+import com.finalysis.support.BuildLevels;
+import org.junit.jupiter.api.Tag;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -34,6 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
  * vault that has accounts, the suggested mapping saved once per account, the per-file report and the opt-in
  * categorization. macOS only (plutil), like the app.
  */
+@Tag(BuildLevels.SLOW)
 class SampleDataLoaderScriptTest {
 
     private static final Path REPO = ImportTestSupport.SAMPLE_DATA.toAbsolutePath().normalize().getParent();

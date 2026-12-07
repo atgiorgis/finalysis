@@ -1,5 +1,7 @@
 package com.finalysis;
 
+import com.finalysis.support.BuildLevels;
+import org.junit.jupiter.api.Tag;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.finalysis.account.AccountRepository;
@@ -31,6 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @IntegrationTest
 @AutoConfigureMockMvc
+@Tag(BuildLevels.SLOW)
 class SampleEdition2ImportTest {
 
     private final ImportTestSupport support;

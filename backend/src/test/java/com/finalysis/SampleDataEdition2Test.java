@@ -1,5 +1,7 @@
 package com.finalysis;
 
+import com.finalysis.support.BuildLevels;
+import org.junit.jupiter.api.Tag;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.finalysis.support.ImportTestSupport;
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.io.TempDir;
  * it: the counts, every balance from one month to the next, the last six months identical to edition 1, and the
  * events the multi-year questions are about. No database: {@code SampleEdition2ImportTest} imports it.
  */
+@Tag(BuildLevels.SLOW)
 class SampleDataEdition2Test {
 
     private static final Path EDITION_1 = ImportTestSupport.SAMPLE_DATA;

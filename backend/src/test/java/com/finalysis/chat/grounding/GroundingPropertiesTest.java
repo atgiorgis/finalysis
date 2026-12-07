@@ -1,5 +1,7 @@
 package com.finalysis.chat.grounding;
 
+import com.finalysis.support.BuildLevels;
+import net.jqwik.api.Tag;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.finalysis.chat.tool.ToolName;
@@ -25,6 +27,7 @@ import net.jqwik.api.constraints.LongRange;
  * allowed form is grounded, and any number not derivable from the set is not. Values are generated as cents and
  * tenths of a percent, signed, and sent as one trend row (its amount, change and percent).
  */
+@Tag(BuildLevels.SLOW)
 class GroundingPropertiesTest {
 
     private static final DecimalFormatSymbols US = DecimalFormatSymbols.getInstance(Locale.US);
