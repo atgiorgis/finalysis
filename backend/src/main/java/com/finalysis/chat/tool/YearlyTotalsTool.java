@@ -43,7 +43,8 @@ class YearlyTotalsTool implements ChatTool {
     @Override
     public String description() {
         return "Totals per calendar year over any number of years, with the total over the range already added "
-                + "up: spent and received (positive), net (signed) and count, for everything, one category, account "
+                + "up: spent and received (positive), each with its own count, net (signed) and count of both, for "
+                + "everything, one category, account "
                 + "or merchants together (merchants then gives each one's own total); transfers between the user's own "
                 + "accounts never count. For anything longer than "
                 + ToolParam.MAX_MONTHS + " months or by year. highestSpentYear and highestReceivedYear name the largest "

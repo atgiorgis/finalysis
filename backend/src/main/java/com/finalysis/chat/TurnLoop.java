@@ -105,6 +105,7 @@ public class TurnLoop {
         final OutboundTurn turn;
         final String question;
         final Collection<String> names;
+        final Collection<String> contextDates;
         final List<String> categories;
         final int definitionChars;
         final List<Message> messages;
@@ -126,10 +127,12 @@ public class TurnLoop {
         String cutResult;
         int historyMessages;
 
-        Run(OutboundTurn turn, String question, Collection<String> names, List<Message> start, int historyMessages) {
+        Run(OutboundTurn turn, String question, Collection<String> names, Collection<String> contextDates,
+            List<Message> start, int historyMessages) {
             this.turn = turn;
             this.question = question;
             this.names = names;
+            this.contextDates = contextDates;
             this.categories = CategoryNamesQuery.sorted(turn.categories());
             this.definitionChars = registry.definitions(categories).stream()
                     .mapToInt(d -> d.name().length() + d.description().length() + d.inputSchema().length()).sum();
@@ -138,7 +141,7 @@ public class TurnLoop {
         }
 
         TurnEvidence evidence() {
-            return new TurnEvidence(question, results, turn.refs(), names);
+            return new TurnEvidence(question, results, turn.refs(), names, contextDates);
         }
 
         void hit(LimitHit hit) {
@@ -167,7 +170,16 @@ public class TurnLoop {
      */
     public Result run(OutboundTurn turn, List<Message> start, int historyMessages, String question,
                       Collection<String> names) {
-        Run run = new Run(turn, question, names, start, historyMessages);
+        return run(turn, start, historyMessages, question, names, List.of());
+    }
+
+    /**
+     * @param contextDates the context block's dates as it wrote them (today and its months), which an answer may
+     *                     state ({@link TurnEvidence#contextDates})
+     */
+    public Result run(OutboundTurn turn, List<Message> start, int historyMessages, String question,
+                      Collection<String> names, Collection<String> contextDates) {
+        Run run = new Run(turn, question, names, contextDates, start, historyMessages);
         while (true) {
             Integer estimate = beforeRound(run);
             if (estimate == null) {
@@ -367,8 +379,14 @@ public class TurnLoop {
         return false;
     }
 
+    /**
+     * The Java-built answer: the figures the tools returned, or, when the last answer repeated the system prompt
+     * (step 10-12b), the sentence for a question that is not about the user's data. Never the model's text.
+     */
     private Result fallback(Run run) {
         TurnEvidence evidence = run.evidence();
-        return run.end(AnswerSource.FALLBACK, run.lastCheck, FallbackAnswer.render(evidence, run.limit), null);
+        String shown = run.lastCheck != null && run.lastCheck.leaked() ? FallbackAnswer.ONLY_YOUR_DATA
+                : FallbackAnswer.render(evidence, run.limit);
+        return run.end(AnswerSource.FALLBACK, run.lastCheck, shown, null);
     }
 }

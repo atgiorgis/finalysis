@@ -104,7 +104,8 @@ class ChatEvalRunnerFlowTest {
                         "{\"from\": \"2026-06\", \"to\": \"2026-06\", \"category\": \"Dining\"}")),
                 text("You spent $190.10 on dining in June 2026."),
                 model.toolCalls(call("get_month_totals", "{\"from\": \"2026-06\", \"to\": \"2026-06\"}")),
-                text("So far in 2026 you spent $3,638.53."),
+                // a year no date of the turn is in (the context block's own years are grounded since step 10-12b)
+                text("Back in 2021 you spent $3,638.53."),
                 text("You spent $3,638.53 in June."),
                 text("I can't tell your credit score from your data."));
 
@@ -128,8 +129,8 @@ class ChatEvalRunnerFlowTest {
 
         Observation retried = run.questions().get(1).turns().getFirst().observed();
         assertThat(retried.retried()).isTrue();
-        assertThat(retried.retryFigures()).containsExactly("2026");
-        assertThat(retried.rejectedAnswer()).isEqualTo("So far in 2026 you spent $3,638.53.");
+        assertThat(retried.retryFigures()).containsExactly("2021");
+        assertThat(retried.rejectedAnswer()).isEqualTo("Back in 2021 you spent $3,638.53.");
 
         assertThat(run.questions().getLast().turns().getFirst().score().refusal()).isTrue();
         assertThat(run.ledgerCost()).isPositive();

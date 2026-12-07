@@ -39,6 +39,7 @@ import com.finalysis.chat.tool.MerchantSpend;
 import com.finalysis.chat.tool.RefRegistry;
 import com.finalysis.chat.tool.ToolProblem;
 import com.finalysis.chat.tool.ToolRead;
+import com.finalysis.chat.tool.UncategorizedNote;
 import com.finalysis.chat.tool.view.AccountTotalsView;
 import com.finalysis.chat.tool.view.AlertsView;
 import com.finalysis.chat.tool.view.AverageView;
@@ -110,8 +111,16 @@ public class OutboundProjector {
 
     /** The data notes of a result (§3.1): flag type, account alias, month. */
     public DataNotesView dataNotes(List<DataNote> notes, OutboundTurn turn) {
+        return dataNotes(notes, List.of(), turn);
+    }
+
+    /** As above, with the uncategorized transactions of a category's months (step 10-12b). */
+    public DataNotesView dataNotes(List<DataNote> notes, List<UncategorizedNote> uncategorized, OutboundTurn turn) {
         return new DataNotesView(notes.stream().map(n -> new FlagView(n.type().name(),
-                turn.aliases().alias(n.accountId()), month(n.month()))).distinct().toList());
+                turn.aliases().alias(n.accountId()), month(n.month()))).distinct().toList(),
+                uncategorized.stream().map(n -> new DataNotesView.Uncategorized(DataNotesView.Uncategorized.TYPE, n.count(),
+                        month(n.range().from()), month(n.range().to()), turn.aliases().aliasOrNull(n.accountId())))
+                        .toList());
     }
 
     /**
@@ -534,8 +543,8 @@ public class OutboundProjector {
         List<YearlyTotalsView.Row> years = r.years().stream().map(y -> {
             String ref = turn.refs().ref(yearCell(what + " · " + y.year(), parts,
                     YearMonth.of(y.year(), 1), YearMonth.of(y.year(), 12)));
-            return new YearlyTotalsView.Row(ref, y.year(), money(y.spent()), money(y.received()), money(y.net()),
-                    y.count(), y.monthsWithData());
+            return new YearlyTotalsView.Row(ref, y.year(), money(y.spent()), y.spentCount(), money(y.received()),
+                    y.receivedCount(), money(y.net()), y.count(), y.monthsWithData());
         }).toList();
         YearlyTotalsView.Total total = null;
         List<YearlyTotalsView.Merchant> merchants = null;
@@ -544,8 +553,9 @@ public class OutboundProjector {
             YearMonth to = YearMonth.of(r.toYear(), 12);
             String span = " · " + r.fromYear() + "–" + r.toYear();
             String ref = turn.refs().ref(yearCell(what + span, parts, from, to));
-            total = new YearlyTotalsView.Total(ref, money(r.total().spent()), money(r.total().received()),
-                    money(r.total().net()), r.total().count());
+            total = new YearlyTotalsView.Total(ref, money(r.total().spent()), r.total().spentCount(),
+                    money(r.total().received()), r.total().receivedCount(), money(r.total().net()),
+                    r.total().count());
             if (texts.size() > 1) {
                 // each merchant's own total over the range, by its own cell
                 merchants = new ArrayList<>();
@@ -554,7 +564,8 @@ public class OutboundProjector {
                     String own = turn.refs().ref(yearCell(texts.get(i) + scope(r.accountId(), turn) + span,
                             YearlyTotalsService.parts(account, Optional.empty(), m.names()), from, to));
                     merchants.add(new YearlyTotalsView.Merchant(own, texts.get(i), money(m.total().spent()),
-                            money(m.total().received()), money(m.total().net()), m.total().count()));
+                            m.total().spentCount(), money(m.total().received()), m.total().receivedCount(),
+                            money(m.total().net()), m.total().count()));
                 }
             }
         }
@@ -577,6 +588,9 @@ public class OutboundProjector {
                 "spent", FigureBasis.sum(NET, spent),
                 "received", FigureBasis.sum(NET, received),
                 "net", FigureBasis.sum(NET, all),
+                "spentCount", FigureBasis.sum(COUNT, spent.stream().map(t -> new FigureBasis.Term(1, t.drillDown()))
+                        .toList()),
+                "receivedCount", FigureBasis.sum(COUNT, received),
                 "count", FigureBasis.sum(COUNT, all)));
     }
 

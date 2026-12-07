@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * The markers a model writes ({@code [t3]}, {@code [c1, a2]}) (docs/plans/phase-6.md §6). A marker must be a ref this
+ * The markers a model writes ({@code [t3]}, {@code [c1, a2]}, {@code [c1-c5]}) (docs/plans/phase-6.md §6). A marker must be a ref this
  * turn issued: anything else in marker form ({@code [t99]}, {@code [7]}) is removed from the text and counted, never
  * resolved. Kept markers are later renumbered {@code [1]}, {@code [2]}… in order of first appearance.
  *
@@ -19,10 +19,46 @@ import java.util.stream.Collectors;
  */
 public final class CitationMarkers {
 
-    /** Anything in marker form: brackets around refs or numbers, comma-separated. */
+    /** A range of refs as a model writes it: {@code c1-c5} or {@code c1-5}, with any dash. */
+    private static final String RANGE = "[tcas]\\d+\\s*[-\u2014]\\s*[tcas]?\\d+";
+    private static final String ITEM = "(?:" + RANGE + "|[A-Za-z]?\\d+)";
+
+    /** Anything in marker form: brackets around refs, ranges of refs or numbers, comma-separated. */
     private static final Pattern GROUP = Pattern.compile(
-            "[ \\t]?\\[\\s*([A-Za-z]?\\d+(?:\\s*,\\s*[A-Za-z]?\\d+)*)\\s*]");
-    private static final Pattern TOKEN = Pattern.compile("[A-Za-z]?\\d+");
+            "[ \\t]?\\[\\s*(" + ITEM + "(?:\\s*,\\s*" + ITEM + ")*)\\s*]");
+    private static final Pattern TOKEN = Pattern.compile(
+            "(?<prefix>[tcas])(?<first>\\d+)\\s*[-\u2014]\\s*(?<prefix2>[tcas]?)(?<last>\\d+)|[A-Za-z]?\\d+");
+
+    /** The most refs one range stands for; a longer one is read as its two ends. */
+    static final int MAX_RANGE = 50;
+
+    /**
+     * The refs a marker group names, in order (step 10-12b, docs/plans/phase-10.md §17.5): {@code c1-c5} is c1 to
+     * c5. A range was no marker before, so its last number was read as a figure and the answer retried (d-c07).
+     */
+    private static List<String> refs(String group) {
+        List<String> refs = new ArrayList<>();
+        Matcher token = TOKEN.matcher(group);
+        while (token.find()) {
+            if (token.group("prefix") == null) {
+                refs.add(token.group());
+                continue;
+            }
+            String prefix = token.group("prefix");
+            String prefix2 = token.group("prefix2").isEmpty() ? prefix : token.group("prefix2");
+            long first = Long.parseLong(token.group("first"));
+            long last = Long.parseLong(token.group("last"));
+            if (prefix.equals(prefix2) && first <= last && last - first < MAX_RANGE) {
+                for (long n = first; n <= last; n++) {
+                    refs.add(prefix + n);
+                }
+            } else {
+                refs.add(prefix + token.group("first"));
+                refs.add(prefix2 + token.group("last"));
+            }
+        }
+        return refs;
+    }
 
     /** One kept ref and the span of its marker group in the parsed text. */
     public record Marker(String ref, int start, int end) {
@@ -54,12 +90,11 @@ public final class CitationMarkers {
         int last = 0;
         while (m.find()) {
             List<String> kept = new ArrayList<>();
-            Matcher token = TOKEN.matcher(m.group(1));
-            while (token.find()) {
-                if (issued.test(token.group())) {
-                    kept.add(token.group());
-                } else {
+            for (String ref : refs(m.group(1))) {
+                if (!issued.test(ref)) {
                     dropped++;
+                } else if (!kept.contains(ref)) {
+                    kept.add(ref);
                 }
             }
             out.append(text, last, m.start());
@@ -84,9 +119,8 @@ public final class CitationMarkers {
         int last = 0;
         while (m.find()) {
             List<Integer> kept = new ArrayList<>();
-            Matcher token = TOKEN.matcher(m.group(1));
-            while (token.find()) {
-                Integer number = numbers.get(token.group());
+            for (String ref : refs(m.group(1))) {
+                Integer number = numbers.get(ref);
                 if (number != null && !kept.contains(number)) {
                     kept.add(number);
                 }

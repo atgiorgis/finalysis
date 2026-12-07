@@ -308,8 +308,9 @@ final class ChatEvalScoring {
     }
 
     /**
-     * What a grounding retry listed, as written: the ungrounded figures, then the history placeholders the answer copied
-     * (step 10-1); empty when the message is not the retry.
+     * What a grounding retry listed, as written: the ungrounded figures, the dates the turn doesn't know (step
+     * 10-12b), then the history placeholders the answer copied (step 10-1); {@link #LEAK} for an answer that repeated
+     * the system prompt; empty when the message is not the retry.
      */
     static List<String> retryFigures(String message) {
         if (message == null) {
@@ -319,11 +320,25 @@ final class ChatEvalScoring {
             return listed(message.substring(AnswerGrounding.PLACEHOLDER_PREFIX.length()),
                     AnswerGrounding.PLACEHOLDER_INSTRUCTION);
         }
+        if (message.equals(AnswerGrounding.LEAK_RETRY)) {
+            return List.of(LEAK); // step 10-12b: the answer repeated the system prompt
+        }
+        if (message.startsWith(AnswerGrounding.DATE_PREFIX)) {
+            String dates = message.substring(AnswerGrounding.DATE_PREFIX.length());
+            return dates(dates.substring(0, Math.max(0, dates.indexOf(AnswerGrounding.DATE_INSTRUCTION))));
+        }
         if (!message.startsWith(AnswerGrounding.RETRY_PREFIX)) {
             return List.of();
         }
         String rest = message.substring(AnswerGrounding.RETRY_PREFIX.length());
         List<String> listed = new ArrayList<>(listed(rest, AnswerGrounding.RETRY_INSTRUCTION));
+        int dateNote = rest.indexOf(AnswerGrounding.DATE_NOTE);
+        if (dateNote >= 0) {
+            String dates = rest.substring(dateNote + AnswerGrounding.DATE_NOTE.length());
+            int end = dates.indexOf(AnswerGrounding.PLACEHOLDER_NOTE);
+            dates = end < 0 ? dates : dates.substring(0, end);
+            listed.addAll(dates(dates.endsWith(".") ? dates.substring(0, dates.length() - 1) : dates));
+        }
         int note = rest.indexOf(AnswerGrounding.PLACEHOLDER_NOTE);
         if (note >= 0) {
             String placeholders = rest.substring(note + AnswerGrounding.PLACEHOLDER_NOTE.length());
@@ -331,6 +346,14 @@ final class ChatEvalScoring {
                     : placeholders, null));
         }
         return List.copyOf(listed);
+    }
+
+    /** What a retry for a repeated system prompt lists in place of figures (step 10-12b). */
+    static final String LEAK = "(repeated the instructions)";
+
+    /** The dates of a retry message, which are separated by semicolons: a date has its own comma. */
+    private static List<String> dates(String listed) {
+        return Arrays.stream(listed.split("; ")).map(String::strip).filter(s -> !s.isEmpty()).toList();
     }
 
     /** The comma-separated items of a retry message before its fixed instruction (all of it when null or absent). */

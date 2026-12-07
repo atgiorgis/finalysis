@@ -41,6 +41,8 @@ public final class FallbackAnswer {
 
     static final String HEADER = "I couldn't confirm every figure in my answer, so here is what the data returned:";
     static final String NOTHING = "I can't answer that from your data.";
+    /** What is shown in place of an answer that repeated the system prompt, twice (step 10-12b): rule 7's answer. */
+    public static final String ONLY_YOUR_DATA = "I can only answer questions about your own financial data.";
     static final String STOPPED = "I stopped before getting any data from your records: ";
     /** At most this many lines, then one line saying how many were left out. */
     static final int MAX_LINES = 20;
@@ -178,8 +180,8 @@ public final class FallbackAnswer {
                 empty.add(y.year());
                 continue;
             }
-            lines.add(join(String.valueOf(y.year()), what, "spent " + signed(y.spent()),
-                    "received " + signed(y.received()), "net " + signed(y.net()), count(y.count()),
+            lines.add(join(String.valueOf(y.year()), what, counted("spent", y.spent(), y.spentCount()),
+                    counted("received", y.received(), y.receivedCount()), "net " + signed(y.net()),
                     y.monthsWithData() < 12 ? y.monthsWithData() + " months of data" : null) + marker(y.ref()));
         }
         if (!empty.isEmpty()) {
@@ -187,15 +189,16 @@ public final class FallbackAnswer {
         }
         if (v.total() != null && empty.size() < v.years().size()) {
             lines.add(join(v.fromYear() + " to " + v.toYear() + " in total", what,
-                    "spent " + signed(v.total().spent()), "received " + signed(v.total().received()),
-                    "net " + signed(v.total().net()), count(v.total().count())) + marker(v.total().ref()));
+                    counted("spent", v.total().spent(), v.total().spentCount()),
+                    counted("received", v.total().received(), v.total().receivedCount()),
+                    "net " + signed(v.total().net())) + marker(v.total().ref()));
         }
         if (v.merchants() != null) {
             String span = v.fromYear() + " to " + v.toYear();
             for (YearlyTotalsView.Merchant m : v.merchants()) {
                 lines.add(m.count() == 0 ? join(m.merchant(), "no transactions " + span)
-                        : join(m.merchant(), span, v.account(), "spent " + signed(m.spent()),
-                                "received " + signed(m.received()), "net " + signed(m.net()), count(m.count()))
+                        : join(m.merchant(), span, v.account(), counted("spent", m.spent(), m.spentCount()),
+                                counted("received", m.received(), m.receivedCount()), "net " + signed(m.net()))
                                 + marker(m.ref()));
             }
         }
@@ -216,6 +219,11 @@ public final class FallbackAnswer {
         }
         spans.add(start == last ? String.valueOf(start) : start + " to " + last);
         return (spans.size() == 1 && start == last ? "in " : "") + String.join(", ", spans);
+    }
+
+    /** An amount with its own count: {@code spent 75,196.11 in 856 transactions}; the count left out when zero. */
+    private static String counted(String word, String money, Integer count) {
+        return word + " " + signed(money) + (count == null || count == 0 ? "" : " in " + count(count));
     }
 
     private static boolean zero(String money) {

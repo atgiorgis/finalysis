@@ -75,18 +75,21 @@ class FallbackAnswerTest {
         Evidence e = new Evidence();
         java.util.function.BiFunction<Integer, Integer, com.finalysis.chat.tool.view.YearlyTotalsView.Row> year =
                 (y, count) -> new com.finalysis.chat.tool.view.YearlyTotalsView.Row(e.cell("y" + y), y,
-                        count == 0 ? "0.00" : "120.00", "0.00", count == 0 ? "0.00" : "-120.00", count, 12);
+                        count == 0 ? "0.00" : "120.00", count, "0.00", 0, count == 0 ? "0.00" : "-120.00", count,
+                        12);
         e.result(ToolName.GET_YEARLY_TOTALS, "{}", new com.finalysis.chat.tool.view.YearlyTotalsView(2016, 2022, null,
                 null, "STREAMCO", List.of(year.apply(2016, 0), year.apply(2017, 12), year.apply(2018, 0),
                         year.apply(2019, 0), year.apply(2020, 0), year.apply(2021, 12), year.apply(2022, 0)),
-                new com.finalysis.chat.tool.view.YearlyTotalsView.Total(e.cell("all"), "240.00", "0.00", "-240.00", 24),
+                new com.finalysis.chat.tool.view.YearlyTotalsView.Total(e.cell("all"), "240.00", 24, "0.00", 0, "-240.00",
+                        24),
                 null, null, List.of(), null));
 
         assertThat(FallbackAnswer.render(e.build()).lines().skip(1)).containsExactly(
-                "- 2017 · STREAMCO · spent 120.00 · received 0.00 · net -120.00 · 12 transactions [c2]",
-                "- 2021 · STREAMCO · spent 120.00 · received 0.00 · net -120.00 · 12 transactions [c6]",
+                "- 2017 · STREAMCO · spent 120.00 in 12 transactions · received 0.00 · net -120.00 [c2]",
+                "- 2021 · STREAMCO · spent 120.00 in 12 transactions · received 0.00 · net -120.00 [c6]",
                 "- STREAMCO · no transactions 2016, 2018 to 2020, 2022",
-                "- 2016 to 2022 in total · STREAMCO · spent 240.00 · received 0.00 · net -240.00 · 24 transactions [c8]");
+                "- 2016 to 2022 in total · STREAMCO · spent 240.00 in 24 transactions · received 0.00 · net -240.00 "
+                        + "[c8]");
         assertThat(e.check(FallbackAnswer.render(e.build())).grounded()).isTrue();
     }
 

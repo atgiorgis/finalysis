@@ -58,6 +58,7 @@ class ToolExecutorTest {
     private final ToolExecutor executor;
     private final OutboundTurnFactory turns;
     private final DataNotesReader notes;
+    private final com.finalysis.chat.tool.UncategorizedNotesReader uncategorized;
     private final OutboundProjector projector;
     private final ChatOutbound outbound;
     private final ChatPayloadGuard guard;
@@ -67,7 +68,7 @@ class ToolExecutorTest {
 
     ToolExecutorTest(MockMvc mockMvc, AccountRepository accounts, JdbcTemplate jdbc, JsonMapper json,
                      ToolExecutor executor, OutboundTurnFactory turns, DataNotesReader notes,
-                     OutboundProjector projector, ChatOutbound outbound, ChatPayloadGuard guard,
+                     com.finalysis.chat.tool.UncategorizedNotesReader uncategorized, OutboundProjector projector, ChatOutbound outbound, ChatPayloadGuard guard,
                      ToolResultWriter writer, PlatformTransactionManager transactions) {
         this.support = new ImportTestSupport(mockMvc, accounts, jdbc);
         this.fixture = new AnalyticsFixture(support, jdbc, json);
@@ -76,6 +77,7 @@ class ToolExecutorTest {
         this.executor = executor;
         this.turns = turns;
         this.notes = notes;
+        this.uncategorized = uncategorized;
         this.projector = projector;
         this.outbound = outbound;
         this.guard = guard;
@@ -254,7 +256,7 @@ class ToolExecutorTest {
     @Test
     void postgresRefusesAToolThatWrites(CapturedOutput output) {
         ToolExecutor rogue = new ToolExecutor(ToolRegistry.of(List.of(new WritingTool(jdbc)), json), notes,
-                projector, outbound, guard, writer, json, transactions);
+                uncategorized, projector, outbound, guard, writer, json, transactions);
         String before = jdbc.queryForObject("SELECT string_agg(name, ',' ORDER BY id) FROM category", String.class);
 
         ToolOutcome outcome = rogue.execute(new ToolCall("get_data_coverage", "{}"), turns.start());

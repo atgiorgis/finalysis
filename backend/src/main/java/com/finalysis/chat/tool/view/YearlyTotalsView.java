@@ -30,18 +30,27 @@ public record YearlyTotalsView(@Outbound(YEAR) Integer fromYear, @Outbound(YEAR)
 
     /** One of several merchants: its own total over the whole range. */
     public record Merchant(@Outbound(REF) String ref, @Outbound(MERCHANT) String merchant,
-                           @Outbound(MONEY) String spent, @Outbound(MONEY) String received,
+                           @Outbound(MONEY) String spent, @Outbound(COUNT) Integer spentCount,
+                           @Outbound(MONEY) String received, @Outbound(COUNT) Integer receivedCount,
                            @Outbound(MONEY) String net, @Outbound(COUNT) Integer count) {
     }
 
-    /** @param monthsWithData months of the year the data covers, 0 to 12; under 12 the year is partial */
+    /**
+     * @param spentCount     the transactions behind {@code spent}, right after it (step 10-12b, §17.4: with one count
+     *                       for both measures, "spent 75,196.11 across 921 transactions" was the only reading)
+     * @param receivedCount  the transactions behind {@code received}
+     * @param count          both together
+     * @param monthsWithData months of the year the data covers, 0 to 12; under 12 the year is partial
+     */
     public record Row(@Outbound(REF) String ref, @Outbound(YEAR) Integer year, @Outbound(MONEY) String spent,
-                      @Outbound(MONEY) String received, @Outbound(MONEY) String net, @Outbound(COUNT) Integer count,
-                      @Outbound(COUNT) Integer monthsWithData) {
+                      @Outbound(COUNT) Integer spentCount, @Outbound(MONEY) String received,
+                      @Outbound(COUNT) Integer receivedCount, @Outbound(MONEY) String net,
+                      @Outbound(COUNT) Integer count, @Outbound(COUNT) Integer monthsWithData) {
     }
 
     /** The whole range, summed by the app. */
-    public record Total(@Outbound(REF) String ref, @Outbound(MONEY) String spent, @Outbound(MONEY) String received,
+    public record Total(@Outbound(REF) String ref, @Outbound(MONEY) String spent, @Outbound(COUNT) Integer spentCount,
+                        @Outbound(MONEY) String received, @Outbound(COUNT) Integer receivedCount,
                         @Outbound(MONEY) String net, @Outbound(COUNT) Integer count) {
     }
 }

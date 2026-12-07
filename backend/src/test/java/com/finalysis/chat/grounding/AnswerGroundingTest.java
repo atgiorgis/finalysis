@@ -172,7 +172,10 @@ class AnswerGroundingTest {
                 "On 4 March you spent $45.00 at your 1st stop.|true",
                 "In March 2026 there were 2 transactions on CHECKING-1.|true",
                 "In 2026-03 there were 3 transactions.|false",
-                "So far in 2026 you spent $45.00.|false"}) // a bare year is a count (§5.2); the retry fixes it
+                // a bare year is a count (§5.2). Since step 10-12b the year of a date this turn knows grounds it (the
+                // transaction is of 2026-03-04); a year in no date of the turn is still retried
+                "So far in 2026 you spent $45.00.|true",
+                "Back in 2021 you spent $45.00.|false"})
         void datesAndAliasesAreNotFiguresButCountsAre(String answer, boolean grounded) {
             Evidence e = new Signs().refund();
             assertThat(e.check(answer).grounded()).as(answer).isEqualTo(grounded);

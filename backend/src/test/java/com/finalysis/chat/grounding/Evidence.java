@@ -31,6 +31,7 @@ final class Evidence {
     private final List<TurnEvidence.Result> results = new ArrayList<>();
     private String question = "";
     private final List<String> names = new ArrayList<>();
+    private final List<String> contextDates = new ArrayList<>();
 
     Evidence question(String question) {
         this.question = question;
@@ -77,8 +78,14 @@ final class Evidence {
         return this;
     }
 
+    /** The context block's dates as it writes them: today, then the first, latest and latest complete months. */
+    Evidence context(String... dates) {
+        this.contextDates.addAll(List.of(dates));
+        return this;
+    }
+
     TurnEvidence build() {
-        return new TurnEvidence(question, results, refs, names);
+        return new TurnEvidence(question, results, refs, names, contextDates);
     }
 
     AnswerCheck check(String answer) {

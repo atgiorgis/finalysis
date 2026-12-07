@@ -144,7 +144,8 @@ public class YearlyTotalsService {
                     months++;
                 }
             }
-            years.add(new Year(year, total.spent(), total.received(), total.net(), total.count(), months));
+            years.add(new Year(year, total.spent(), total.spentCount(), total.received(), total.receivedCount(),
+                    total.net(), total.count(), months));
             if (months < 12) {
                 partial.add(year);
             }
@@ -167,8 +168,8 @@ public class YearlyTotalsService {
         for (DrillDownFilter part : parts.received()) {
             received = received.plus(query.total(range, part, merchants));
         }
-        return new Total(spent.net().negate(), received.net(), received.net().add(spent.net()),
-                spent.count() + received.count());
+        return new Total(spent.net().negate(), spent.count(), received.net(), received.count(),
+                received.net().add(spent.net()), spent.count() + received.count());
     }
 
     /** The full year with the largest positive amount, the earliest of equals; null when there is none. */

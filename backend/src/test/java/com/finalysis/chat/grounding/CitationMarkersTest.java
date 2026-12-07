@@ -94,4 +94,42 @@ class CitationMarkersTest {
         assertThat(CitationMarkers.renumber("Rent\u3010c1\u3011 and \uff3bt2\uff0c t1\uff3d, and [\u200bs1].",
                 Map.of("c1", 1, "t2", 2, "t1", 3))).isEqualTo("Rent[1] and [2, 3], and.");
     }
+
+    /**
+     * Step 10-12b (docs/plans/phase-10.md §17.5, part E3; §11, d-c07): "[c1–c5]" was no marker, its 5 was read as a
+     * figure with nothing behind it, and the retry replaced a right answer with a wrong one.
+     */
+    @Test
+    void aRangeOfRefsIsItsRefs() {
+        java.util.Set<String> issued = java.util.Set.of("c1", "c2", "c3", "c4", "c5", "t1");
+
+        for (String written : java.util.List.of("[c1-c5]", "[c1\u2013c5]", "[c1 \u2013 c5]", "[c1-5]", "[c1\u2014c5]",
+                "\u3010c1\u2011c5\u3011")) {
+            CitationMarkers.Parsed parsed = CitationMarkers.parse("August was highest " + written + ".", issued::contains);
+            assertThat(parsed.text()).as(written).isEqualTo("August was highest [c1, c2, c3, c4, c5].");
+            assertThat(parsed.refs()).containsExactly("c1", "c2", "c3", "c4", "c5");
+            assertThat(parsed.dropped()).isZero();
+            assertThat(FigureExtractor.extract(parsed.text())).as("no number of the marker is a figure").isEmpty();
+            assertThat(FigureExtractor.extract("August was highest " + written + ".")).isEmpty();
+        }
+        CitationMarkers.Parsed mixed = CitationMarkers.parse("See [t1, c2-c7].", issued::contains);
+        assertThat(mixed.text()).isEqualTo("See [t1, c2, c3, c4, c5].");
+        assertThat(mixed.dropped()).as("c6 and c7 were never issued").isEqualTo(2);
+        assertThat(CitationMarkers.renumber("See [c1-c3].", java.util.Map.of("c1", 1, "c2", 2, "c3", 3)))
+                .isEqualTo("See [1, 2, 3].");
+    }
+
+    @Test
+    void whatOnlyLooksLikeARangeIsNotOne() {
+        java.util.Set<String> issued = java.util.Set.of("c1", "c2", "c3", "t5");
+
+        assertThat(CitationMarkers.parse("Spending [2020-2025] rose.", issued::contains).text())
+                .as("years in brackets are not refs").isEqualTo("Spending [2020-2025] rose.");
+        assertThat(CitationMarkers.parse("See [c3-c1].", issued::contains).refs()).as("reversed: its two ends")
+                .containsExactly("c3", "c1");
+        assertThat(CitationMarkers.parse("See [c1-t5].", issued::contains).refs()).as("two kinds: its two ends")
+                .containsExactly("c1", "t5");
+        assertThat(CitationMarkers.parse("See [c1-c900].", issued::contains).refs()).as("too long: its two ends")
+                .containsExactly("c1");
+    }
 }

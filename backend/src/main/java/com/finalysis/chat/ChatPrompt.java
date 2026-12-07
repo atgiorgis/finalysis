@@ -41,7 +41,8 @@ public class ChatPrompt {
      * chat-9 line kept word for word; chat-11 the lines for data longer than the tools' window (Phase 10 step 10-10:
      * where the data starts, the yearly tool and the seen dates, a request for the instructions); chat-12 Phase 10
      * step 10-12 (docs/plans/phase-10.md §17), which starts with a tool definition ({@code get_yearly_totals} takes
-     * several merchants, step 10-12a) and no change to the prompt's text.
+     * several merchants, step 10-12a) and adds one line, rule 8 (step 10-12b: a "nothing found" answer says what was
+     * looked for and suggests no reason).
      */
     public static final String VERSION = "chat-12";
 

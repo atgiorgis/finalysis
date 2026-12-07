@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * Finds every figure in an answer (docs/plans/phase-6.md §5.2), pure Java. It fails closed: every run of digits is a
  * figure unless it is masked first as one of the known non-figures:
  * <ul>
- *   <li>citation markers ({@code [t3]}, {@code [c1, a2]});</li>
+ *   <li>citation markers ({@code [t3]}, {@code [c1, a2]}, and a range of them, {@code [c1-c5]});</li>
  *   <li>ISO dates and months ({@code 2026-08-22}, {@code 2026-08}), and dates with slashes ({@code 8/22/2026});</li>
  *   <li>a day or a year 2000–2099 next to a month name ({@code Aug 22}, {@code 22 August}, {@code August 2026},
  *       {@code Aug 22, 2026});</li>
@@ -40,7 +40,8 @@ public final class FigureExtractor {
     static final String MONTH_NAME = "(?:January|February|March|April|May|June|July|August|September|October|"
             + "November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\\.?";
 
-    private static final Pattern MARKER = Pattern.compile("\\[\\s*[tcas]\\d+(?:\\s*,\\s*[tcas]\\d+)*\\s*]");
+    private static final String REF = "[tcas]\\d+(?:\\s*[-\u2014]\\s*[tcas]?\\d+)?";
+    private static final Pattern MARKER = Pattern.compile("\\[\\s*" + REF + "(?:\\s*,\\s*" + REF + ")*\\s*]");
     private static final Pattern ISO_DATE = Pattern.compile("(?<!\\d)\\d{4}-\\d{2}(?:-\\d{2})?(?!\\d)");
     private static final Pattern SLASH_DATE = Pattern.compile("(?<!\\d)\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?(?!\\d)");
     private static final Pattern MONTH_DAY = Pattern.compile("(?i)\\b" + MONTH_NAME

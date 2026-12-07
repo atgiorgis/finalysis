@@ -2,15 +2,18 @@ package com.finalysis.chat.grounding;
 
 import com.finalysis.chat.ToolStatus;
 import com.finalysis.chat.outbound.ChatPayloadGuard;
+import com.finalysis.chat.tool.view.DataNotesView;
 import com.finalysis.chat.tool.view.OutboundKind;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -65,6 +68,16 @@ public final class GroundedSet {
 
     static final String QUESTION = "(question)";
     static final String ARGUMENTS = "(arguments)";
+    static final String DATES = "(dates)";
+
+    /**
+     * The month fields that say what a result covers, not what a row is about: the months a row is compared with
+     * ({@link KnownDates#resultMonth}) don't come with them.
+     */
+    private static final Set<String> RANGE_BOUNDS = Set.of("from", "to", "earlierDataFrom", "latestMonth",
+            "latestCompleteMonth");
+
+    private static final Pattern MONTH_IN_PERIOD = Pattern.compile("20\\d{2}-(?:0[1-9]|1[0-2])");
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Pattern WHOLE = Pattern.compile("\\d+");
@@ -72,16 +85,19 @@ public final class GroundedSet {
     private final List<Value> values;
     private final Set<String> labels;
     private final List<SeenDate> seenDates;
+    private final KnownDates dates;
 
-    private GroundedSet(List<Value> values, Set<String> labels, List<SeenDate> seenDates) {
+    private GroundedSet(List<Value> values, Set<String> labels, List<SeenDate> seenDates, KnownDates dates) {
         this.values = List.copyOf(values);
         this.labels = Set.copyOf(labels);
         this.seenDates = List.copyOf(seenDates);
+        this.dates = dates;
     }
 
     public static GroundedSet of(TurnEvidence evidence, ChatPayloadGuard guard) {
         List<Value> values = new ArrayList<>();
         List<SeenDate> seenDates = new ArrayList<>();
+        KnownDates dates = new KnownDates();
         Set<String> labels = new LinkedHashSet<>(evidence.names());
         List<TurnEvidence.Result> results = evidence.results();
         for (int i = 0; i < results.size(); i++) {
@@ -89,15 +105,57 @@ public final class GroundedSet {
             if (r.outcome().status() != ToolStatus.OK || r.outcome().view() == null) {
                 continue;
             }
-            JsonNode sent = JSON.readTree(r.outcome().json()).get("result");
-            new Walk(guard, values, labels, seenDates, i).object(sent, r.outcome().view().getClass(), null, "");
+            JsonNode envelope = JSON.readTree(r.outcome().json());
+            Walk walk = new Walk(guard, values, labels, seenDates, dates, i);
+            walk.object(envelope.get("result"), r.outcome().view().getClass(), null, "");
+            // a note's count of uncategorized transactions was sent too, so an answer may give it (step 10-12b)
+            for (JsonNode note : envelope.path("dataNotes").values()) {
+                if (DataNotesView.Uncategorized.TYPE.equals(note.path("type").asString(""))) {
+                    walk.object(note, DataNotesView.Uncategorized.class, null, "dataNotes.");
+                }
+            }
             arguments(r.call().arguments(), values);
         }
         Matcher m = WHOLE.matcher(evidence.question() == null ? "" : evidence.question());
         while (m.find()) {
             values.add(new Value(Kind.COUNT, new BigDecimal(new BigInteger(m.group())), null, null, QUESTION, -1));
         }
-        return new GroundedSet(values, labels, seenDates);
+        // the dates the model was given besides the results: the context block's and the question's own
+        for (String given : evidence.contextDates()) {
+            if (given != null && given.length() == 10) {
+                date(given).ifPresent(dates::today);
+            } else {
+                month(given).ifPresent(dates::month);
+            }
+        }
+        String question = evidence.question() == null ? "" : evidence.question();
+        DateExtractor.dates(question).forEach(found -> dates.day(found.date()));
+        DateExtractor.months(question).forEach(found -> dates.month(found.month()));
+        // a bare year is a figure to the extractor: the year of a known date grounds it (step 10-12b)
+        dates.years().stream().sorted().forEach(year -> values.add(
+                new Value(Kind.COUNT, BigDecimal.valueOf(year), null, null, DATES, -1)));
+        return new GroundedSet(values, labels, seenDates, dates);
+    }
+
+    /** The dates an answer may state. */
+    KnownDates dates() {
+        return dates;
+    }
+
+    private static Optional<LocalDate> date(String text) {
+        try {
+            return Optional.of(LocalDate.parse(text));
+        } catch (DateTimeParseException | NullPointerException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<YearMonth> month(String text) {
+        try {
+            return Optional.of(YearMonth.parse(text));
+        } catch (DateTimeParseException | NullPointerException e) {
+            return Optional.empty();
+        }
     }
 
     /** The rows' first and last seen dates, each with its transaction's ref. */
@@ -140,7 +198,7 @@ public final class GroundedSet {
 
     /** One result's walk: the JSON beside the view type's layout. */
     private record Walk(ChatPayloadGuard guard, List<Value> values, Set<String> labels, List<SeenDate> seenDates,
-                        int result) {
+                        KnownDates dates, int result) {
 
         void object(JsonNode node, Class<?> type, String outerRef, String outerPath) {
             if (node == null || !node.isObject()) {
@@ -152,6 +210,13 @@ public final class GroundedSet {
             boolean own = refField != null && refField.kind() == OutboundKind.REF && node.path("ref").isString();
             String ref = own ? node.get("ref").stringValue() : outerRef;
             String path = own ? "" : outerPath;
+            // an object's own from and to: every month between is one the result covers
+            ChatPayloadGuard.Field from = fields.get("from");
+            ChatPayloadGuard.Field to = fields.get("to");
+            if (from != null && to != null && from.kind() == OutboundKind.MONTH && to.kind() == OutboundKind.MONTH) {
+                month(node.path("from").asString(null)).ifPresent(first ->
+                        month(node.path("to").asString(null)).ifPresent(last -> dates.span(first, last)));
+            }
             for (Map.Entry<String, JsonNode> property : node.properties()) {
                 ChatPayloadGuard.Field field = fields.get(property.getKey());
                 if (field == null) {
@@ -205,7 +270,22 @@ public final class GroundedSet {
                 case MONEY -> add(Kind.MONEY, value, ref, path);
                 case RATIO -> add(Kind.RATIO, value, ref, path);
                 case PERCENT -> add(Kind.PERCENT, value, ref, path);
-                case COUNT, YEAR -> add(Kind.COUNT, value, ref, path);
+                case COUNT -> add(Kind.COUNT, value, ref, path);
+                case YEAR -> {
+                    add(Kind.COUNT, value, ref, path);
+                    if (value.isIntegralNumber()) {
+                        dates.rowYear(value.intValue());
+                    }
+                }
+                case DATE -> date(value.asString()).ifPresent(dates::day);
+                case MONTH -> month(value.asString()).ifPresent(RANGE_BOUNDS.contains(name(path))
+                        ? dates::month : dates::resultMonth);
+                case PERIOD -> {
+                    Matcher m = MONTH_IN_PERIOD.matcher(value.asString());
+                    while (m.find()) {
+                        dates.resultMonth(YearMonth.parse(m.group()));
+                    }
+                }
                 case NUMBER -> {
                     // an alert quantity: its unit is the sibling field
                     switch (parent.path("unit").asString("")) {
@@ -219,6 +299,11 @@ public final class GroundedSet {
                 case MERCHANT, CATEGORY, ALIAS -> labels.add(value.asString());
                 default -> { }
             }
+        }
+
+        /** A path's last field name. */
+        private static String name(String path) {
+            return path.substring(path.lastIndexOf('.') + 1);
         }
 
         private void add(Kind kind, JsonNode value, String ref, String path) {

@@ -215,8 +215,11 @@ public class ChatService {
         turn.aliases().entries().forEach(e -> names.add(e.alias()));
 
         ChatHistory history = memory.window(conversationId);
+        ContextBlockView sent = block.view();
+        List<String> contextDates = java.util.stream.Stream.of(sent.today(), sent.firstMonth(), sent.latestMonth(),
+                sent.latestCompleteMonth()).filter(java.util.Objects::nonNull).toList();
         TurnLoop.Result result = loop.run(turn, prompt.start(block, history, sendable),
-                ChatPrompt.historyMessages(history), outbound.text(), names);
+                ChatPrompt.historyMessages(history), outbound.text(), names, contextDates);
         long millis = Math.max(0, clock.millis() - started);
 
         CitationResolver.CitedAnswer cited = switch (result.source()) {

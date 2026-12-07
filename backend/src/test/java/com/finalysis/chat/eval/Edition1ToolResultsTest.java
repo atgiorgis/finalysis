@@ -36,7 +36,7 @@ import org.springframework.context.annotation.Import;
 class Edition1ToolResultsTest {
 
     /** SHA-256 of the text, as of the step named last in {@link #HISTORY}. */
-    static final String PINNED = "63bbf706b0ef2acd68cd0c8a80325a54f88d1177882f826a561ff8b02e27961c";
+    static final String PINNED = "4bfdd19930b83d7bb3c84fe9190b6c44a529925ddea23f79c72a75bfdd4d658a";
     /** Every value {@link #PINNED} has had, oldest first, and what moved it. */
     static final List<String> HISTORY = List.of(
             "89ae6b5e… 89c3bab to 9b90948: runs 1 and 2; unchanged by the drill-down fix and by a1 (38 calls)",
@@ -47,7 +47,13 @@ class Edition1ToolResultsTest {
             "63bbf706… step 10-12a: one result. get_merchant_totals for SAFEWAY and \"SPOTIFY\" was a NOT_A_MERCHANT error "
                     + "and is now the two merchants' totals, since a name that can only mean one merchant is that "
                     + "merchant (SPOTIFY USA); the two calls after it have the same figures under refs one higher. "
-                    + "The context blocks and the other 38 results are unchanged");
+                    + "The context blocks and the other 38 results are unchanged",
+            "4bfdd199… step 10-12b: three results. get_yearly_totals on the sample data gains spentCount (212) and "
+                    + "receivedCount (19) beside spent and received, on its year and its total; count (231) stays. "
+                    + "get_category_totals on the fixture and on the injection data each gain one data note, "
+                    + "UNCATEGORIZED_IN_NO_CATEGORY_TOTAL, for the 3 and the 2 uncategorized transactions of their "
+                    + "months. No figure that was there moved; the context blocks and the other 38 results are "
+                    + "unchanged");
     static final Path WRITTEN = Path.of("target", "edition-1-tool-results.txt");
 
     private final ChatEvalSeeder seeder;

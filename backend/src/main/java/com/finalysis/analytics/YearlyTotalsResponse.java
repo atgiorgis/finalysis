@@ -43,12 +43,15 @@ public record YearlyTotalsResponse(Integer fromYear, Integer toYear, Long accoun
     }
 
     /**
+     * @param spentCount     the txns behind {@code spent} (docs/plans/phase-10.md §17.4: one count for both measures
+     *                       was read as the spending's)
+     * @param receivedCount  the txns behind {@code received}
      * @param count          the txns behind {@code spent} and {@code received} together
      * @param monthsWithData months of the year with any statement coverage (of the account, when one is asked for),
      *                       0 to 12
      */
-    public record Year(int year, @ApiMoney BigDecimal spent, @ApiMoney BigDecimal received, @ApiMoney BigDecimal net,
-                       int count, int monthsWithData) {
+    public record Year(int year, @ApiMoney BigDecimal spent, int spentCount, @ApiMoney BigDecimal received,
+                       int receivedCount, @ApiMoney BigDecimal net, int count, int monthsWithData) {
     }
 
     /**
@@ -64,7 +67,7 @@ public record YearlyTotalsResponse(Integer fromYear, Integer toYear, Long accoun
         }
     }
 
-    public record Total(@ApiMoney BigDecimal spent, @ApiMoney BigDecimal received, @ApiMoney BigDecimal net,
-                        int count) {
+    public record Total(@ApiMoney BigDecimal spent, int spentCount, @ApiMoney BigDecimal received,
+                        int receivedCount, @ApiMoney BigDecimal net, int count) {
     }
 }

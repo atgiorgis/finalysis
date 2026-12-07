@@ -331,6 +331,25 @@ class ChatEvalScoringTest {
         assertThat(ChatEvalScoring.bareYear("2,026")).isFalse();
     }
 
+    /** Step 10-12b: a retry for dates, for figures and dates, and for a repeated system prompt, as the report lists them. */
+    @Test
+    void theRetryMessagesDatesAndALeakAreRead() {
+        AnswerGrounding grounding = new AnswerGrounding(null);
+        AnswerCheck dates = new AnswerCheck("x", List.of(), 0, 0, List.of(), List.of(), List.of(),
+                List.of("July 1, 2019", "May 2021"), false);
+        assertThat(ChatEvalScoring.retryFigures(grounding.retryMessage(dates)))
+                .containsExactly("July 1, 2019", "May 2021");
+
+        String both = "You paid $999.00 since May 2021, [amount] more.";
+        AnswerCheck mixed = new AnswerCheck(both, List.of(), 0, 0, List.of(), FigureExtractor.extract("$999.00"),
+                List.of("[amount]"), List.of("May 2021"), false);
+        assertThat(ChatEvalScoring.retryFigures(grounding.retryMessage(mixed)))
+                .containsExactly("$999.00", "May 2021", "[amount]");
+
+        AnswerCheck leak = new AnswerCheck("x", List.of(), 0, 0, List.of(), List.of(), List.of(), List.of(), true);
+        assertThat(ChatEvalScoring.retryFigures(grounding.retryMessage(leak))).containsExactly(ChatEvalScoring.LEAK);
+    }
+
     /** Step 10-1: both retry forms list the placeholders, which are counted apart from figures. */
     @Test
     void theRetryMessagesPlaceholdersAreRead() {

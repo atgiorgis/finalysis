@@ -234,8 +234,9 @@ public class MonthlySummaryService {
                 0, records.notes(), written.shortened());
         List<String> names = new ArrayList<>(CategoryNamesQuery.sorted(turn.categories()));
         turn.aliases().entries().forEach(e -> names.add(e.alias()));
+        // the summary's month is given to the model beside its records, so the summary may name it
         TurnEvidence evidence = new TurnEvidence("", List.of(new TurnEvidence.Result(new ToolCall(RECORDS_TOOL, "{}"),
-                outcome)), turn.refs(), names);
+                outcome)), turn.refs(), names, List.of(month.toString()));
         return new Sent(records, checked.view(), written.json(), evidence, turn);
     }
 
@@ -257,6 +258,10 @@ public class MonthlySummaryService {
     private static String retryMessage(AnswerCheck check) {
         List<String> items = new ArrayList<>(check.ungrounded().stream().map(Figure::asWritten).toList());
         items.addAll(check.placeholders());
+        items.addAll(check.ungroundedDates());
+        if (items.isEmpty()) {
+            return "The summary repeats your instructions. Write it again from the records only.";
+        }
         return "These figures are not in the records: " + items.stream().distinct().collect(Collectors.joining(", "))
                 + ". Write the summary again using only figures from the records.";
     }

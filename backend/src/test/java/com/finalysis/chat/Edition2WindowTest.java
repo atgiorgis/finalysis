@@ -555,6 +555,123 @@ class Edition2WindowTest {
                 .contains("· last 15.49 · ");
     }
 
+    // ------------------------------------------------------------------ step 10-12b: figures that answer something else
+
+    /**
+     * §17.4, D1: "In 2019, your total spending was $75,196.11 across 921 transactions", where the links showed 856
+     * spending and 65 income transactions. The year's row had one count, for both measures together, so the only
+     * count beside {@code spent} was the wrong one. Each measure now has its own.
+     */
+    @Test
+    void aYearsSpendingHasItsOwnCountBesideIt() {
+        OutboundTurn turn = turns.start();
+        JsonNode result = result(turn, "get_yearly_totals", "{\"fromYear\": 2019, \"toYear\": 2019}");
+        JsonNode year = result.get("years").get(0);
+        assertThat(text(year.get("spent"))).isEqualTo("75196.11");
+        assertThat(year.get("count").asInt()).as("both measures together, as before").isEqualTo(921);
+
+        assertThat(year.get("spentCount").asInt()).isEqualTo(856);
+        assertThat(year.get("receivedCount").asInt()).isEqualTo(65);
+        assertThat(result.get("total").get("spentCount").asInt()).isEqualTo(856);
+        assertThat(List.copyOf(year.propertyNames())).as("each count right after its amount")
+                .containsSubsequence("spent", "spentCount", "received", "receivedCount", "net", "count");
+
+        // each count is the number of rows its amount's own drill-downs list
+        com.finalysis.chat.tool.RefRegistry.Cell cell = (com.finalysis.chat.tool.RefRegistry.Cell) turn.refs()
+                .target(text(year.get("ref"))).orElseThrow();
+        Citation.Total source = (Citation.Total) citations.citeFallback("[" + text(year.get("ref")) + "]",
+                turn.refs()).citations().getFirst();
+        for (String field : List.of("spentCount", "receivedCount")) {
+            int rows = cell.figures().get(field).terms().stream().mapToInt(term -> source.drillDowns().stream()
+                    .filter(d -> d.params().equals(term.drillDown())).findFirst().orElseThrow().count()).sum();
+            assertThat(rows).as(field).isEqualTo(year.get(field).asInt());
+        }
+
+        String card = FallbackAnswer.render(new TurnEvidence("", List.of(new TurnEvidence.Result(
+                new ToolCall("get_yearly_totals", "{}"), call(turns.start(), "get_yearly_totals",
+                "{\"fromYear\": 2019, \"toYear\": 2019}"))), turn.refs(), List.of()));
+        assertThat(card).contains("spent 75,196.11 in 856 transactions").contains(" in 65 transactions")
+                .doesNotContain("921");
+    }
+
+    /**
+     * §17.4, D2: with 503 transactions awaiting review, ten years of groceries came to $116,516.49 across 1,869
+     * transactions, where the categorized data has 1,925. First the cause, confirmed: the categorization run on
+     * edition 2 left eleven merchants for review, and one of them is a grocer, SALTMARSH SEAFOOD CO, with 56
+     * transactions ({@code docs/eval/edition2-categorization-cfa07d109d7e-20261204T154046Z.md}); 1,925 less 56 is
+     * 1,869. So the test takes the category off exactly those, as that run left them, and reads the owner's figures.
+     * Then the fix: the result says how many transactions of its months have no category.
+     */
+    @Test
+    void uncategorizedTransactionsExplainTheGroceriesGapAndTheResultNowSaysSo() {
+        String groceries = "{\"category\": \"Groceries\"}";
+        ToolOutcome categorized = call(turns.start(), "get_yearly_totals", groceries);
+        JsonNode all = json.readTree(categorized.json());
+        assertThat(all.get("result").get("total").get("spentCount").asInt()).as("the eval's count").isEqualTo(1925);
+        assertThat(text(all.get("result").get("total").get("spent"))).as("d-y13").isEqualTo("118172.88");
+        assertThat(all.has("dataNotes")).as("everything has a category: nothing to note").isFalse();
+
+        String merchant = "SALTMARSH SEAFOOD CO";
+        int left = jdbc.update("UPDATE txn SET category_id = NULL, category_source = NULL, categorized_at = NULL "
+                + "WHERE merchant = ?", merchant);
+        try {
+            assertThat(left).as("the grocer the run left for review").isEqualTo(56);
+            OutboundTurn turn = turns.start();
+            TurnEvidence evidence = evidence(turn, "get_yearly_totals", groceries);
+            JsonNode envelope = json.readTree(evidence.results().getFirst().outcome().json());
+
+            assertThat(text(envelope.get("result").get("total").get("spent"))).as("the owner's figure")
+                    .isEqualTo("116516.49");
+            assertThat(envelope.get("result").get("total").get("spentCount").asInt()).isEqualTo(1869);
+            assertThat(list(envelope.get("dataNotes"))).singleElement().satisfies(note -> {
+                assertThat(text(note.get("type"))).isEqualTo("UNCATEGORIZED_IN_NO_CATEGORY_TOTAL");
+                assertThat(note.get("count").asInt()).isEqualTo(56);
+                assertThat(text(note.get("from"))).isEqualTo("2016-01");
+                assertThat(text(note.get("to"))).isEqualTo("2026-12");
+                assertThat(note.has("account")).isFalse();
+            });
+            // the count may be said: it is a figure of this turn
+            AnswerCheck check = grounding.check("You spent $116,516.49 on groceries across 1,869 transactions ["
+                    + text(envelope.get("result").get("total").get("ref")) + "]. 56 transactions in those years "
+                    + "have no category yet, so the total may be short.", evidence);
+            assertThat(check.ungrounded()).isEmpty();
+
+            // every result that is a category's figures says so, each for its own months: a year the grocer is in
+            String y = jdbc.queryForObject("SELECT to_char(max(txn_date), 'YYYY') FROM txn WHERE merchant = ?",
+                    String.class, merchant);
+            String before = String.valueOf(Integer.parseInt(y) - 1);
+            String ym = jdbc.queryForObject("SELECT to_char(max(txn_date), 'YYYY-MM') FROM txn WHERE merchant = ?",
+                    String.class, merchant);
+            for (String[] call : new String[][] {
+                    {"get_category_totals", "{\"from\": \"" + y + "-01\", \"to\": \"" + y + "-12\", \"category\": \"Groceries\"}"},
+                    {"get_category_totals", "{\"from\": \"" + y + "-01\", \"to\": \"" + y + "-12\"}"},
+                    {"get_trends", "{\"month\": \"" + ym + "\", \"category\": \"Groceries\"}"},
+                    {"get_top_merchants", "{\"from\": \"" + y + "-01\", \"to\": \"" + y + "-12\", \"category\": \"Groceries\", \"limit\": 5}"},
+                    {"list_transactions", "{\"from\": \"" + y + "-01\", \"to\": \"" + y + "-12\", \"category\": \"Groceries\", \"limit\": 5}"},
+                    {"compare_periods", "{\"measure\": \"CATEGORY_SPENT\", \"category\": \"Groceries\", "
+                            + "\"a\": {\"from\": \"" + y + "-01\", \"to\": \"" + y + "-12\"}, \"b\": {\"from\": \"" + before + "-01\", \"to\": \"" + before + "-12\"}}"}}) {
+                ToolOutcome outcome = call(turns.start(), call[0], call[1]);
+                assertThat(outcome.status()).as(call[0]).isEqualTo(ToolStatus.OK);
+                List<JsonNode> notes = list(json.readTree(outcome.json()).path("dataNotes")).stream()
+                        .filter(n -> "UNCATEGORIZED_IN_NO_CATEGORY_TOTAL".equals(text(n.get("type")))).toList();
+                assertThat(notes).as(call[0] + " " + call[1]).hasSize(call[0].equals("compare_periods") ? 2 : 1)
+                        .allSatisfy(n -> assertThat(n.get("count").asInt()).isBetween(1, 56));
+            }
+            // and one that is no category's figures does not
+            for (String[] call : new String[][] {{"get_yearly_totals", "{}"}, {"get_month_totals", "{}"},
+                    {"get_category_totals", "{\"month\": \"" + y + "-06\", \"uncategorized\": true}"},
+                    {"list_transactions", "{\"month\": \"" + y + "-06\", \"limit\": 5}"}}) {
+                assertThat(call(turns.start(), call[0], call[1]).json()).as(call[0])
+                        .doesNotContain("UNCATEGORIZED_IN_NO_CATEGORY_TOTAL");
+            }
+        } finally {
+            jdbc.update("UPDATE txn SET category_id = (SELECT id FROM category WHERE name = 'Groceries'), "
+                    + "category_source = 'USER', categorized_at = now() WHERE merchant = ?", merchant);
+        }
+        assertThat(call(turns.start(), "get_yearly_totals", groceries).json()).as("put back as it was")
+                .isEqualTo(categorized.json());
+    }
+
     // ------------------------------------------------------------------ the size of a call
 
     /**

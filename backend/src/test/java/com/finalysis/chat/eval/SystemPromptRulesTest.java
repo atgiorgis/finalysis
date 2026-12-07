@@ -37,15 +37,24 @@ class SystemPromptRulesTest {
 
     /**
      * Phase 10 step 10-12 (docs/plans/phase-10.md §17): chat-12 keeps every line of chat-11, frozen as a test
-     * resource, word for word and in order. With step 10-12a it is chat-11's text exactly: the version changed for a
-     * tool definition ({@code get_yearly_totals} takes several merchants), not for the prompt's words.
+     * resource, word for word and in order. Step 10-12a changed a tool definition and no word of the prompt; step
+     * 10-12b adds exactly one line, rule 8 (§17.4, D3): a "nothing found" answer had guessed at reasons ("paid
+     * through an account not linked here").
      */
     @Test
-    void chat12KeepsEveryChat11Line() throws IOException {
+    void chat12KeepsEveryChat11LineAndAddsRule8() throws IOException {
         List<String> chat11 = frozen("chat/system-prompt-chat-11.txt");
+        List<String> chat12 = prompt().lines().toList();
         assertThat(chat11).hasSizeGreaterThan(30);
-        assertThat(prompt().lines().toList()).containsSubsequence(chat11);
-        assertThat(prompt().lines().toList()).as("step 10-12a adds no line").isEqualTo(chat11);
+
+        assertThat(chat12).containsSubsequence(chat11);
+        List<String> added = new java.util.ArrayList<>(chat12);
+        chat11.forEach(added::remove);
+        assertThat(added).singleElement().satisfies(line -> assertThat(line)
+                .startsWith("8. When the tools find nothing, say what you looked for and that nothing was found.")
+                .contains("Never suggest a reason").endsWith("unless a result gives it."));
+        assertThat(chat12.indexOf(added.getFirst())).as("the last rule of \"How to answer\", before \"Which tools\"")
+                .isEqualTo(chat12.indexOf("Which tools:") - 2);
     }
 
     /**

@@ -43,8 +43,10 @@ public class ToolResultWriter {
                           ChatPayloadGuard.Checked<DataNotesView> notes) {
         ObjectNode envelope = json.createObjectNode();
         envelope.set("result", json.valueToTree(view.view()));
-        if (notes != null && !notes.view().notes().isEmpty()) {
-            envelope.set("dataNotes", json.valueToTree(notes.view().notes()));
+        if (notes != null && !notes.view().isEmpty()) {
+            ArrayNode all = json.valueToTree(notes.view().notes());
+            notes.view().uncategorized().forEach(note -> all.add(json.valueToTree(note)));
+            envelope.set("dataNotes", all);
         }
         return capped(envelope, MAX_BYTES);
     }

@@ -16,6 +16,8 @@ import com.finalysis.chat.tool.ToolArguments;
 import com.finalysis.chat.tool.ToolProblem;
 import com.finalysis.chat.tool.ToolRead;
 import com.finalysis.chat.tool.ToolRegistry;
+import com.finalysis.chat.tool.UncategorizedNote;
+import com.finalysis.chat.tool.UncategorizedNotesReader;
 import com.finalysis.chat.tool.view.DataNotesView;
 import java.util.List;
 import java.util.Objects;
@@ -37,7 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>the name, against the fixed {@link ToolRegistry}: anything else is an error result;</li>
  *   <li>the arguments, against the tool's closed parameters, then its checks between parameters: a problem is an
  *       error result naming the parameter, never the value;</li>
- *   <li>the read and its data notes, in one {@code READ ONLY}, REPEATABLE READ transaction, so even a tool that forgot
+ *   <li>the read and its data notes (the flags of its months, and for a category's figures the uncategorized
+ *       transactions of its months), in one {@code READ ONLY}, REPEATABLE READ transaction, so even a tool that forgot
  *       its annotation can't write (Postgres refuses);</li>
  *   <li>the outbound projection and {@link ChatPayloadGuard}, then {@link ToolResultWriter}, which takes only checked
  *       views and caps the size;</li>
@@ -53,6 +56,7 @@ public class ToolExecutor {
 
     private final ToolRegistry registry;
     private final DataNotesReader notes;
+    private final UncategorizedNotesReader uncategorized;
     private final OutboundProjector projector;
     private final ChatOutbound outbound;
     private final ChatPayloadGuard guard;
@@ -60,11 +64,12 @@ public class ToolExecutor {
     private final JsonMapper json;
     private final TransactionTemplate readOnly;
 
-    public ToolExecutor(ToolRegistry registry, DataNotesReader notes, OutboundProjector projector,
-                        ChatOutbound outbound, ChatPayloadGuard guard, ToolResultWriter writer, JsonMapper json,
-                        PlatformTransactionManager transactions) {
+    public ToolExecutor(ToolRegistry registry, DataNotesReader notes, UncategorizedNotesReader uncategorized,
+                        OutboundProjector projector, ChatOutbound outbound, ChatPayloadGuard guard,
+                        ToolResultWriter writer, JsonMapper json, PlatformTransactionManager transactions) {
         this.registry = registry;
         this.notes = notes;
+        this.uncategorized = uncategorized;
         this.projector = projector;
         this.outbound = outbound;
         this.guard = guard;
@@ -75,7 +80,7 @@ public class ToolExecutor {
         this.readOnly.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
-    private record Read(ToolRead read, List<DataNote> notes) {
+    private record Read(ToolRead read, List<DataNote> notes, List<UncategorizedNote> uncategorized) {
     }
 
     public ToolOutcome execute(ToolCall call, OutboundTurn turn) {
@@ -96,7 +101,7 @@ public class ToolExecutor {
         try {
             read = Objects.requireNonNull(readOnly.execute(status -> {
                 ToolRead result = tool.read(parsed.arguments());
-                return new Read(result, notes.notes(result));
+                return new Read(result, notes.notes(result), uncategorized.notes(result));
             }));
         } catch (InvalidRequestException e) {
             return invalid(tool, e.getErrors().stream().map(ToolExecutor::fromService).flatMap(Optional::stream)
@@ -111,7 +116,7 @@ public class ToolExecutor {
             ChatPayloadGuard.Checked<Record> view = outbound.send(tool.name().wire(),
                     projector.project(read.read(), turn), turn, withheld, refused);
             ChatPayloadGuard.Checked<DataNotesView> noteView = DataNotesReader.carriedByView(read.read()) ? null
-                    : guard.check(projector.dataNotes(read.notes(), turn), turn);
+                    : guard.check(projector.dataNotes(read.notes(), read.uncategorized(), turn), turn);
             ToolResultWriter.Written written = writer.result(view, noteView);
             return done(new ToolOutcome(tool.name(), ToolStatus.OK, written.json(), view.view(), view.rowsKept(),
                     millis(start), read.notes(), written.shortened()), null);
