@@ -31,8 +31,21 @@ class SystemPromptRulesTest {
     }
 
     @Test
-    void theVersionIsChat10() {
-        assertThat(ChatPrompt.VERSION).isEqualTo("chat-11");
+    void theVersionIsChat12() {
+        assertThat(ChatPrompt.VERSION).isEqualTo("chat-12");
+    }
+
+    /**
+     * Phase 10 step 10-12 (docs/plans/phase-10.md §17): chat-12 keeps every line of chat-11, frozen as a test
+     * resource, word for word and in order. With step 10-12a it is chat-11's text exactly: the version changed for a
+     * tool definition ({@code get_yearly_totals} takes several merchants), not for the prompt's words.
+     */
+    @Test
+    void chat12KeepsEveryChat11Line() throws IOException {
+        List<String> chat11 = frozen("chat/system-prompt-chat-11.txt");
+        assertThat(chat11).hasSizeGreaterThan(30);
+        assertThat(prompt().lines().toList()).containsSubsequence(chat11);
+        assertThat(prompt().lines().toList()).as("step 10-12a adds no line").isEqualTo(chat11);
     }
 
     /**
@@ -55,7 +68,7 @@ class SystemPromptRulesTest {
     @Test
     void chat11KeepsEveryChat10LineAndAddsThreeLines() throws IOException {
         List<String> chat10 = frozen("chat/system-prompt-chat-10.txt");
-        List<String> chat11 = prompt().lines().toList();
+        List<String> chat11 = frozen("chat/system-prompt-chat-11.txt");
 
         assertThat(chat11).containsSubsequence(chat10);
         List<String> added = new java.util.ArrayList<>(chat11);

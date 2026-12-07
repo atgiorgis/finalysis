@@ -92,8 +92,9 @@ the requirements by their own steps:
    (UI-01, UI-02, CAT-02, CAT-04, DAT-01 notes), after the owner loaded edition 2 into a real vault: every month with
    data reachable through a year-then-month picker (the 24-month cap was the shell's own), years on dates in lists
    that span them, the review list grouped by merchant with one action per merchant, a notice on the Overview while
-   transactions wait for Corgi, and the closed date; three Corgi findings of that check went to 10-12, which is
-   planned. The first
+   transactions wait for Corgi, and the closed date; three Corgi findings of that check went to 10-12, which was
+   rescoped the same day into two commits (phase-10.md §17): 10-12a (citations, the raw-figures card, tools) is
+   built, 10-12b (figures that answer something else, grounding) is not. The first
    edition 2 run showed a model taking a tool's 24-month default range for the start of the data. The limit stays;
    the context block and the results say what lies before it, a yearly-totals tool covers any range in one row a
    year, merchants carry first and last seen dates, and an account's closed date can be set in the UI. Built after

@@ -38,6 +38,8 @@ public enum ToolProblem {
     NEEDS("needs the parameter named in conflictsWith"),
     NOT_A_MERCHANT("not a merchant name in the data; copy one exactly from a result, or find it with "
             + "search_transactions"),
+    NOT_A_MERCHANT_CLOSEST("not a merchant name in the data; use one of the names in merchants exactly, or find "
+            + "another with search_transactions"),
     WITHHELD_MERCHANT("a withheld name can't be used as a filter; filter by category, month or account instead"),
     SEVERAL_MERCHANTS("this name stands for several stored merchants; get_merchant_totals adds them up"),
     NOT_A_LIST("must be a list of merchant names"),

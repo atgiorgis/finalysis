@@ -38,9 +38,12 @@ public class ChatPrompt {
      * and a shortened earlier answer is named); chat-9 the step 9a retry messages (an automatic check, not the user,
      * asking for a new answer to the question, so the model doesn't answer "You're right, I apologize"); chat-10 the
      * Corgi paragraph before the rules (docs/plans/phase-8.md §3: the name, the tone, the answer to "who are you"), every
-     * chat-9 line kept word for word.
+     * chat-9 line kept word for word; chat-11 the lines for data longer than the tools' window (Phase 10 step 10-10:
+     * where the data starts, the yearly tool and the seen dates, a request for the instructions); chat-12 Phase 10
+     * step 10-12 (docs/plans/phase-10.md §17), which starts with a tool definition ({@code get_yearly_totals} takes
+     * several merchants, step 10-12a) and no change to the prompt's text.
      */
-    public static final String VERSION = "chat-11";
+    public static final String VERSION = "chat-12";
 
     static final String RESOURCE = "chat/system-prompt.txt";
     /** Where the history starts in {@link #start}'s messages: after the system prompt and the context block. */

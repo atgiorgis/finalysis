@@ -50,6 +50,42 @@ public record ToolParam(String name, Type type, boolean required, String descrip
         static Parsed problem(String name, ToolProblem problem) {
             return new Parsed(null, new FieldProblem(name, problem));
         }
+
+        /** A name that is no merchant of the data, with the closest names it could be. */
+        static Parsed notAMerchant(String name, List<String> closest) {
+            return new Parsed(null, new FieldProblem(name, closest.isEmpty() ? ToolProblem.NOT_A_MERCHANT
+                    : ToolProblem.NOT_A_MERCHANT_CLOSEST, null, closest));
+        }
+    }
+
+    /** The most names read to decide whether an argument can only mean one. */
+    private static final int MAX_NAMED = 50;
+
+    /** How many close names a merchant error offers. */
+    static final int CLOSEST_MERCHANTS = 5;
+
+    /**
+     * The outbound text a merchant argument means (docs/plans/phase-10.md §17.3, step 10-12a): the argument itself
+     * when it is one, as results show it; else the one merchant whose name holds every word of it ("Netflix" is
+     * {@code NETFLIX.COM}), which is how {@code search_transactions} finds a name; of several such, the one that has
+     * no other word. Empty when it is none, or could still be several: the caller then reports {@link #closest}.
+     */
+    static Optional<String> merchantText(String text, ToolScope scope) {
+        if (!scope.storedMerchants(text).isEmpty()) {
+            return Optional.of(text);
+        }
+        List<String> named = scope.merchantsNamedLike(text, true, MAX_NAMED);
+        if (named.size() > 1) {
+            // "Amazon" beside AMAZON and AMAZON PRIME: the name that is all of its words and no more
+            java.util.Set<String> words = java.util.Set.copyOf(MerchantDirectory.wordsOf(text));
+            named = named.stream().filter(n -> java.util.Set.copyOf(MerchantDirectory.wordsOf(n)).equals(words))
+                    .toList();
+        }
+        return named.size() == 1 ? Optional.of(named.getFirst()) : Optional.empty();
+    }
+
+    static List<String> closest(String text, ToolScope scope) {
+        return scope.merchantsNamedLike(text, false, CLOSEST_MERCHANTS);
     }
 
     /** What a parameter holds. */
@@ -174,9 +210,10 @@ public record ToolParam(String name, Type type, boolean required, String descrip
     }
 
     /**
-     * A merchant exactly as results show it (docs/plans/phase-6.md §4.3); parsed to the one stored merchant behind it.
-     * The withheld placeholder, a text no merchant goes out as, and a text that stands for several stored merchants
-     * (the drill-down takes one; {@code get_merchant_totals} adds a group up) are errors.
+     * A merchant as results show it (docs/plans/phase-6.md §4.3), or a name that can only mean one
+     * ({@link #merchantText}); parsed to the one stored merchant behind it. The withheld placeholder, a name that is
+     * no merchant or could be several (the error then lists the closest), and a text that stands for several stored
+     * merchants (the drill-down takes one; {@code get_merchant_totals} adds a group up) are errors.
      */
     public record Merchant() implements Type {
 
@@ -197,19 +234,21 @@ public record ToolParam(String name, Type type, boolean required, String descrip
             if (scope.isWithheldMerchant(text)) {
                 return Parsed.problem(name, ToolProblem.WITHHELD_MERCHANT);
             }
-            List<String> stored = scope.storedMerchants(text);
-            return switch (stored.size()) {
-                case 0 -> Parsed.problem(name, ToolProblem.NOT_A_MERCHANT);
-                case 1 -> Parsed.ok(stored.getFirst());
-                default -> Parsed.problem(name, ToolProblem.SEVERAL_MERCHANTS);
-            };
+            Optional<String> merchant = merchantText(text, scope);
+            if (merchant.isEmpty()) {
+                return Parsed.notAMerchant(name, closest(text, scope));
+            }
+            List<String> stored = scope.storedMerchants(merchant.get());
+            return stored.size() == 1 ? Parsed.ok(stored.getFirst())
+                    : Parsed.problem(name, ToolProblem.SEVERAL_MERCHANTS);
         }
     }
 
     /**
-     * 1 to {@value #MAX_MERCHANTS} merchants exactly as results show them, each once (docs/plans/phase-6.md §4.3); parsed
-     * to a list of {@link MerchantGroup}s, each with every stored merchant its text stands for. The withheld placeholder
-     * and a text no merchant goes out as are errors, reported on the list (an element's text is never echoed).
+     * 1 to {@value #MAX_MERCHANTS} merchants as results show them, or names that can each only mean one
+     * ({@link #merchantText}), each once (docs/plans/phase-6.md §4.3); parsed to a list of {@link MerchantGroup}s, each
+     * with every stored merchant its text stands for. The withheld placeholder and a name that is no merchant are
+     * errors, reported on the list (an element's text is never echoed; the closest names are the data's own).
      */
     public record Merchants() implements Type {
 
@@ -241,14 +280,14 @@ public record ToolParam(String name, Type type, boolean required, String descrip
                 if (scope.isWithheldMerchant(text)) {
                     return Parsed.problem(name, ToolProblem.WITHHELD_MERCHANT);
                 }
-                if (groups.stream().anyMatch(g -> g.text().equals(text))) {
+                Optional<String> merchant = merchantText(text, scope);
+                if (merchant.isEmpty()) {
+                    return Parsed.notAMerchant(name, closest(text, scope));
+                }
+                if (groups.stream().anyMatch(g -> g.text().equals(merchant.get()))) {
                     return Parsed.problem(name, ToolProblem.LISTED_TWICE);
                 }
-                List<String> stored = scope.storedMerchants(text);
-                if (stored.isEmpty()) {
-                    return Parsed.problem(name, ToolProblem.NOT_A_MERCHANT);
-                }
-                groups.add(new MerchantGroup(text, stored));
+                groups.add(new MerchantGroup(merchant.get(), scope.storedMerchants(merchant.get())));
             }
             return Parsed.ok(List.copyOf(groups));
         }

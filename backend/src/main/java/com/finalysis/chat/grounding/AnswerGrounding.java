@@ -13,7 +13,8 @@ import org.springframework.stereotype.Component;
 /**
  * Number grounding (CHT-04, docs/plans/phase-6.md §5): every figure in an answer must match a figure in that turn's
  * tool results. In order: the answer is made plain text ({@link AnswerText}), markers this turn never issued are
- * removed ({@link CitationMarkers}), then every figure is found ({@link FigureExtractor}) and matched against the
+ * removed ({@link CitationMarkers}), a date claim marked through its row is made to cite its transaction
+ * ({@link SeenDateMarkers}), then every figure is found ({@link FigureExtractor}) and matched against the
  * grounded set ({@link GroundedSet}, {@link GroundingMatcher}). What is checked is exactly what would be shown.
  *
  * <p>The loop (step 5) uses the three methods in turn: {@link #check}; on an ungrounded answer one retry with
@@ -60,8 +61,6 @@ public class AnswerGrounding {
      */
     private static final Pattern PLACEHOLDER = Pattern.compile("(?i)\\[(?:amount|percent|number)]");
 
-    private static final Pattern SENTENCE_END = Pattern.compile("[.!?](?=\\s|$)|\\R");
-
     private final ChatPayloadGuard guard;
 
     public AnswerGrounding(ChatPayloadGuard guard) {
@@ -72,8 +71,15 @@ public class AnswerGrounding {
         AnswerText.Plain plain = AnswerText.plain(Objects.requireNonNullElse(answer, ""));
         CitationMarkers.Parsed parsed = CitationMarkers.parse(plain.text(), evidence.refs()::issued);
         GroundedSet set = GroundedSet.of(evidence, guard);
+        String cited = SeenDateMarkers.rewrite(parsed.text(), parsed.markers(), set);
+        if (!cited.equals(parsed.text())) {
+            // a date claim now cites its transaction (step 10-12a); the refs it gained were issued this turn
+            parsed = new CitationMarkers.Parsed(cited, CitationMarkers.parse(cited, evidence.refs()::issued).markers(),
+                    parsed.dropped());
+        }
         String text = parsed.text();
-        List<Integer> ends = sentenceEnds(text);
+        Sentences sentences = Sentences.of(text);
+        List<CitationMarkers.Marker> markers = parsed.markers();
 
         List<AnswerCheck.FigureMatch> matches = new ArrayList<>();
         List<Figure> ungrounded = new ArrayList<>();
@@ -82,8 +88,8 @@ public class AnswerGrounding {
             if (values.isEmpty()) {
                 ungrounded.add(figure);
             }
-            int sentence = sentence(ends, figure.start());
-            Set<String> marked = parsed.markers().stream().filter(m -> sentence(ends, m.start()) == sentence)
+            int sentence = sentences.at(figure.start());
+            Set<String> marked = markers.stream().filter(m -> sentences.at(m.start()) == sentence)
                     .map(CitationMarkers.Marker::ref).collect(Collectors.toSet());
             matches.add(new AnswerCheck.FigureMatch(figure, values, cited(figure, values, marked)));
         }
@@ -130,23 +136,5 @@ public class AnswerGrounding {
         long refs = withRef.stream().map(GroundedSet.Value::ref).distinct().count();
         boolean exact = figure.form() == Figure.Form.EXACT && figure.kind() != Figure.Kind.COUNT;
         return refs == 1 || exact ? withRef : List.of();
-    }
-
-    /** Where sentences end, read on the {@link AsciiForms} copy: a Unicode space after a period ends it too (9a-3). */
-    private static List<Integer> sentenceEnds(String text) {
-        List<Integer> ends = new ArrayList<>();
-        Matcher m = SENTENCE_END.matcher(AsciiForms.string(text));
-        while (m.find()) {
-            ends.add(m.end());
-        }
-        return ends;
-    }
-
-    private static int sentence(List<Integer> ends, int position) {
-        int i = 0;
-        while (i < ends.size() && ends.get(i) <= position) {
-            i++;
-        }
-        return i;
     }
 }

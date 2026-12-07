@@ -1144,6 +1144,104 @@ default after an import, saved with PUT", which passed alone.
   uncategorized merchant). It is not measured on a vault with thousands of uncategorized transactions.
 - After an assignment the review list reads its first page again, so groups loaded with "Show more" fold back.
 
+### Step 10-12a notes: citations, the raw-figures card, tools (CHT-01, CHT-04, CHT-05, ANA-01)
+
+No AWS or model call. The scope is §17.1 to §17.3. Each finding was written as a test first and run against the
+code as it was at `a55ee41`, then against the fix.
+
+**What reproduced.** All nine findings of parts A to C, none left unfixed for not reproducing:
+
+| | Reproduced by, on the unfixed code | Where |
+|---|---|---|
+| A1 | `ChatPage.test.tsx`, "a cited total links only its parts that have transactions…": the page listed all three parts | fixtures; the three lists behind a category's year on edition 2 are in `Edition2WindowTest` (Groceries 2019: 0, 0 and 195 transactions with every transaction categorized) |
+| A2 | `HandCheckFindingsTest.aOneYearRangeListsItsYearAndItsTotalAsOneSource`: two citations | the analytics fixture |
+| A3 | `…aSourceTheAnswerNeverMarksIsNotListed`: two citations under one marker | fixture |
+| A4 | `…aFirstSeenDateMarkedThroughItsRowCitesTheTransactionOfThatDate`: the citation was the row's total | fixture |
+| B1 | `…theRawFiguresCardFoldsTheYearsWithoutTransactionsIntoOneLine`: five lines of zeros, each with a marker | fixture |
+| B2 | `…theRawFiguresCardPrintsARecurringSeriesFirstAmount`: no first amount | fixture |
+| C1 | `…yearlyTotalsTakeSeveralMerchantsAndReturnThemTogether`: the call was refused | fixture |
+| C2 | `…aMerchantArgumentThatCanOnlyMeanOneMerchantIsThatMerchant`: NOT_A_MERCHANT | fixture |
+| C3 | `UnknownToolTurnTest`, both tests: the second request carried the invented tool use | Spring AI's Bedrock model over a stubbed HTTP client |
+
+The edition 2 versions of A2, A4, B1, B2, C1 and C2 (`Edition2WindowTest`: 2019, the mortgage's first payment, the
+car loan's empty years, the ride merchants over five years, "Netflix") were written with the fixes and were not run
+against the old code. **C3 reproduces what is sent, not Bedrock's refusal:** the `ValidationException` is read from
+the run's log (§11) and its cause is inferred; nothing here calls Bedrock, so that the changed request is accepted
+is for the owner's runs to show.
+
+**What changed, by part.**
+
+- **A1 (frontend, `ChatTurnView`).** Display only. The stored citation keeps every drill-down.
+- **A2 and A3 (`CitationResolver`).** A source is a total's set of drill-downs, or the target itself for a
+  transaction, an alert or a series; refs of one source share a number, the first one's label and the figures of
+  both. With markers in the answer only marked sources are listed. **Two effects to know:** a monthly total and a
+  transaction list of the same month with no other filter are now one source (the same rows, so the same link); and
+  a figure quoted without a marker in an answer that has markers no longer earns its citation, which the eval's
+  "expected citation found" counts, so an after run can lose a citation it had for free before.
+- **A4 (`SeenDateMarkers`, `DateExtractor`, `GroundedSet.seenDates`).** The rewrite happens in the grounding check,
+  before figures are matched, so what is checked is what is shown. It applies to any row with a date field and a
+  ref field named after it (`firstSeen` and `firstSeenTxn`): search candidates and merchant totals today. A date
+  with no year, or in a sentence other than its marker's, changes nothing.
+- **B1 and B2 (`FallbackAnswer`).** Only the yearly rows are folded. Zero rows of other results (a merchant with
+  nothing in the range, a category row) keep their line: not seen in the check, and a month of zeros in a monthly
+  total says something a folded line would not.
+- **C1 (`YearlyTotalsService`, `DrillDownQuery.total` with a merchant list, `YearlyTotalsTool`, the view).** The
+  sum over several merchants is one query (`merchant IN (…)`), for each year and for the range; nothing is added up
+  in Java. A cited "together" figure lists one drill-down per stored merchant, since a drill-down takes one, and
+  their totals add up to it (`HandCheckFindingsTest`, `Edition2CitationTest`). The result for no merchant or one
+  merchant is byte for byte what it was (`merchant` named, no `merchants` list).
+- **C2 (`ToolParam.merchantText`, `ToolScope.merchantsNamedLike`).** The name match is search's own
+  (`MerchantDirectory.nameMatches`): every word of the argument a whole word of the name. Of several, the one with
+  no other word ("costco" beside COSTCO GAS). The closest names of an error are the name matches, then names that
+  share a word search's word match would use (never "shop" or "the"). The error says which names, never the argument.
+- **C3 (`TurnLoop.runTools`).** An invented call beside real ones is dropped without a note: Converse takes only
+  tool results after a tool use, and a second user message would break the alternation. Alone, the assistant's side
+  of the round is what the model wrote, or "I called a tool that does not exist." when it wrote nothing, since a
+  message can't be empty. The call still counts against the tool-call limit and is in the turn's record
+  (`(unknown)`, INVALID_ARGUMENTS), as before.
+
+**`chat-12` starts here, with `chat-11`'s text.** `ChatPrompt.VERSION` changes whenever a tool definition does, and
+`get_yearly_totals`' does. The system prompt is not touched: `SystemPromptRulesTest` freezes `chat-11`
+(`system-prompt-chat-11.txt`) and checks that `chat-12` is that text exactly; 10-12b adds its line under the same
+version.
+
+**Tokens per call.** Measured on edition 2 by `Edition2WindowTest.theFixedPartOfACallLeavesRoomForOneWholeResult`, in the
+loop's own estimate (three characters a token, which is high: real tokens are nearer four characters each). The only
+change is `get_yearly_totals`' definition, 119 characters longer (1,633 from 1,514: a list's schema, and a clause in the description).
+
+| What every call carries before any tool result | Before (`a55ee41`) | After |
+|---|---:|---:|
+| System prompt, characters | 6,266 | 6,266 |
+| Context block on edition 2, characters | 848 | 848 |
+| 13 tool definitions, characters | 20,295 | 20,414 |
+| The fixed part, estimated tokens | about 9,177 | 9,217 |
+| With one whole 8 KB result, of `max-input-tokens-per-call` 13,000 | about 11,913 | 11,953 |
+| The call's budget with its output cap (13,000 + 1,500), of the 14B's `num-ctx` 16,384 | 14,500 | 14,500 |
+
+The "before" column is the measured "after" less the 119 characters (40 estimated tokens), not a second run. No
+limit is changed. 1,047 estimated tokens are left beside one whole result. What a turn sends changes more than
+this: C1 makes one result of 975 characters where two ride merchants took two results of 1,544 together
+(`Edition2WindowTest`), and C2 saves d-y07 two of its three tool rounds, which is the per-turn limit's finding of §15.8.
+
+**`Edition1ToolResultsTest`: one pinned result changed, deliberately.** `PINNED` is now `63bbf706…`.
+- `get_merchant_totals {"merchants": ["SAFEWAY", "SPOTIFY"]}` on the sample data was an INVALID_ARGUMENTS error
+  (NOT_A_MERCHANT: the stored name is SPOTIFY USA) and is now a result: SAFEWAY 1,749.72 over 20 transactions,
+  SPOTIFY USA 74.94 over 6, combined 1,824.66 over 26, with their first and last seen dates. That is C2 doing what
+  it is for; the call had been pinned as an error since run 1.
+- The two calls after it (`get_merchant_totals` for SPOTIFY USA and NETFLIX.COM, `get_yearly_totals`) return the
+  same figures under refs one higher (`c95` to `c96`, and so on), because the call above now issues one.
+- Nothing else moved: the three context blocks and the other 38 results are byte for byte the same. C1 moves no
+  pinned result (the pinned yearly call names no merchant).
+
+**Not done, or chosen otherwise.**
+- The dev set stays version 8 and no question was added: version 9, with the questions for A4, C1 and C2, comes
+  once, in 10-12b (§17).
+- An answer with no marker at all still lists the sources of its figures (§17.1, A3).
+- No prompt line asks the model to cite `firstSeenTxn`: the rewrite is deterministic, and a line costs tokens.
+- `GET /api/analytics/years` has no Postman request for several merchants; the frontend does not call it.
+- The 14B's failure on an invented tool was not steady (§15.8: d-y09 was answered in A4), so one run with no
+  "ai-unavailable" turn will not prove C3; a turn whose report shows an `(unknown)` tool and an answer will.
+
 ---
 
 ## 14. Step 10-8: benchmark edition 2 (the trimmed brief, 2026-12-02)
@@ -2096,7 +2194,128 @@ chosen in Settings.
 
 ---
 
-## 17. 10-12: grounding and turn hardening (planned 2026-12-04, three findings added 2026-12-07; not built)
+## 17. 10-12: grounding, citations and turn hardening (rescoped 2026-12-07; two commits: 10-12a built, 10-12b not yet)
+
+**Source.** The owner's hand check of edition 2 in a real vault on 2026-12-07 (Cloud path, Sonnet 4.6), plus the
+parts this section already held (§11's known issues, the after runs of 10-10). The first plan of this section
+(2026-12-04, with three findings added on 2026-12-07) is kept at the end, "The earlier plan", with where each of its
+parts went.
+
+**The rule for every finding: reproduce it in a test before fixing it.** A finding that does not reproduce is
+reported as such and not fixed. What reproduced, and how, is in §13 ("Step 10-12a notes", "Step 10-12b notes").
+
+**Two commits, each stopped for review.** The scope is too large for one reviewable commit:
+
+| Commit | Parts | What a model reads | Prompt and dev set |
+|---|---|---|---|
+| 10-12a | A (citations), B (the raw-figures card), C (tools) | `get_yearly_totals`' definition and its result with several merchants; a merchant error's closest names; the unknown-tool note | `chat-12` starts here, because a tool definition changes (the system prompt's text does not); the dev set stays version 8 |
+| 10-12b | D (figures that answer something else), E (grounding), F (check and report) | two results gain fields (D1, D2), one prompt line (D3) | the rest of `chat-12`; dev set version 9 with the questions for A4, C1, C2, D1, D2 and E4 |
+
+`chat-12` is one prompt version for the step, as `chat-11` was for 10-10: the four chat runs are made once, on
+10-12b's commit, with 10-10's after runs (§15.8) as the before. The dev set changes once, in 10-12b, so no report
+is ever on a half version 9.
+
+**What stays.** `finalysis.analytics.max-months` is 24. Corgi does no arithmetic: every total and count comes from
+SQL or Java. No limit is raised without the reason being reported first. No live AI call, no EC2 or Tailscale
+action; the holdouts are not run, named or opened; synthetic data only.
+
+**Left room for 10-13a** (a "tax deductible" mark with a type on transactions, and a filter parameter on
+`list_transactions` and `get_yearly_totals`): 10-12a adds no parameter to either tool. `get_yearly_totals`' `merchant`
+becomes `merchants`, a list, in place of the one it had.
+
+### 17.1 Part A: citations (10-12a)
+
+Seen on every category and yearly answer.
+
+1. **One link per measure, most of them empty.** A cited total lists one link per drill-down, so a category's
+   yearly row (its income rows, its refund rows, its expense rows) read "its 0 transactions (part 1 of 3) · its 0
+   transactions (part 2 of 3) · its 232 transactions (part 3 of 3)". **Fix (frontend, display only):** only the
+   parts with transactions are linked; with one part left the "part N of M" label is dropped; a source with no
+   transactions is its label and no link. The citation as stored keeps every drill-down: a quoted figure's sum is
+   still over all of them (`CitationTest`).
+2. **The same source twice.** `get_yearly_totals` for one year returns the year's row and the range's total, two
+   refs over the same rows ("All spending and income · 2019" and "· 2019–2019"). **Fix (resolver):** two cited
+   totals over the same drill-downs are one source, under one number, with the first one's label and the figures of
+   both. It is fixed where citations are numbered, not in the tool result, so no pinned result moves and any other
+   pair of results over the same rows is covered too.
+3. **A source the answer never marks.** A grounded figure adds its source to the list even without a marker
+   (Phase 6 §6: "a grounded figure always points at its source"), so a three-marker answer got a fourth row.
+   **Fix (resolver):** when the answer has markers, the list is the marked sources and nothing else; a figure's
+   sources attach to it only where the answer marked them. **Kept:** an answer with no marker at all still lists
+   the sources of its figures, since it has no numbers in its text to disagree with and would otherwise show
+   figures with nothing behind them. That is my reading of "list only cited sources", and is one line to reverse.
+4. **A date claim cited the wrong period.** "Your first mortgage payment was on June 1, 2019 [1]", where [1]
+   opened the merchant's total over 2024-11 to 2026-10: the model cited the merchant's row, not `firstSeenTxn`.
+   **Fix (grounding, in Java):** when a sentence states a date that is the `firstSeen` or `lastSeen` of a row its
+   marker cites, the marker is rewritten to that date's transaction; the row stays cited beside it only if the
+   same sentence also quotes one of the row's figures. No prompt line and no result change. A new
+   `DateExtractor` reads the dates the figure extractor already masks; E1 (10-12b) builds on it.
+
+### 17.2 Part B: the raw-figures card (10-12a)
+
+1. **Twelve all-zero rows for two merchants.** The card prints one line per row of a result. **Fix:** rows whose
+   figures are all zero are folded into one line per result ("NETFLIX.COM · no transactions 2021 to 2025"), with no
+   marker; a row with figures keeps its line and its marker. Consecutive years are written as a span, others listed.
+2. **A recurring series' line lacks `firstAmount`** (d-y07; §15.8). **Fix:** "first 9.99 · typical … · last 15.49".
+
+### 17.3 Part C: tools (10-12a)
+
+1. **Several merchants over several years.** "How much did I spend on rideshares in the last 5 years?" took one
+   `get_yearly_totals` call per merchant, had no row that was the answer, and ended on the per-turn token limit.
+   **Fix:** `get_yearly_totals` takes `merchants` (1 to 10 names, as `get_merchant_totals`) in place of `merchant`.
+   Its yearly rows and its total are then these merchants together, each summed in SQL in one query over all of
+   them, and `merchants` in the result gives each merchant's own total over the range. One call, one row a year,
+   whatever the number of merchants. No new tool. A name that stands for several stored merchants is now accepted
+   (it was SEVERAL_MERCHANTS). `GET /api/analytics/years` takes `merchant` more than once.
+2. **"Netflix" is not NETFLIX.COM.** A merchant argument was matched exactly or refused. **Fix:** an argument that
+   is no stored name is resolved by the name match search already uses (every word of the argument is a whole word
+   of the name): one match is taken, and the result names the merchant it took. None or several is a correctable
+   error whose field lists the closest names (at most 5, names the turn may send). On every tool with a merchant
+   argument.
+3. **A tool that does not exist** (was part 4). The invented call is never sent back as a tool use, which is what
+   Bedrock refused: it is removed from the assistant message. Beside real calls, the real ones run and are
+   answered. Alone, the round is answered in text, naming the tools that exist. Either way the turn goes on within
+   its limits. Tested on the real Bedrock model class with a stubbed HTTP client, as `BedrockToolCallsTest` does;
+   the cause is inferred from the log (§11), so the test proves what is sent, not that Bedrock accepts it.
+
+### 17.4 Part D: figures that are real but answer something else (10-12b)
+
+1. **"Total spending was $75,196.11 across 921 transactions"**, where the links show 856 spending and 65 income
+   transactions: a yearly row has one `count` for both measures. Find out whether the result makes the spending
+   count hard to pick out, and fix it at the result (a count per measure) before touching the prompt.
+2. **Uncategorized transactions are silently outside a category total.** With 503 awaiting review, ten-year
+   groceries came to $116,516.49 across 1,869 against the eval's 1,925. First confirm that the uncategorized ones
+   explain the gap; if so, a category total carries a `dataNote` when uncategorized transactions exist in its
+   period, with their count.
+3. **A "nothing found" answer guessed at reasons** (was part 7). A prompt line: report that nothing was found,
+   without suggesting causes.
+
+### 17.5 Part E: grounding (10-12b)
+
+1. Dates in an answer are checked against this turn's tool results (was part 1; option g1).
+2. Years that appear in the context block count as grounded (§11).
+3. A marker written as a range ("[c1–c5]") is read as markers, not as a figure that forces a retry (was part 3).
+4. Leak guard: an answer that reproduces the system prompt is never shown, on any path, whatever the grounding
+   check says (was part 2).
+
+### 17.6 Part F: check and report only (10-12b)
+
+Corgi says the data starts in September 2016; the dataset is described as 2016-10 to 2026-09. Say which is right
+and why. No change.
+
+### 17.7 Constraints, measurement, tests
+
+- **Tokens.** Input tokens per call are reported before and after, against the 14B's context (`num-ctx` 16384) and
+  `max-input-tokens-per-call` (13,000), at each commit.
+- **`Edition1ToolResultsTest`.** A pinned result that must change (C1, D1, D2) is changed deliberately, with every
+  changed result listed and explained in the step notes and in `HISTORY`.
+- **Dev set version 9** (10-12b): questions for A4, C1, C2, D1, D2 and E4; no existing question changes meaning.
+- **Before each commit**, one at a time and each under `caffeinate`: `./mvnw clean verify`, `npm test`,
+  `npm run test:layout`, after checking that nothing listens on 127.0.0.1:8080 and no java process runs from
+  `backend/target/classes`. Counts are reported against the baseline (backend 3,901, frontend 378, layout 185).
+- **The measurement:** the four chat runs again on 10-12b's commit, the owner's, with §15.8 as the before.
+
+### The earlier plan (2026-12-04, with three findings added 2026-12-07), and where each part went
 
 One later step with its own before and after runs, because each part can change which answer a user is shown. Four
 parts, each from a finding of the edition 2 runs, and three more (5 to 7) from the owner's check of 2026-12-07. None
@@ -2166,4 +2385,7 @@ find nothing, the answer should say what was searched (the words, the months, th
 tool returned is a guess. A prompt line, so a new prompt version and the pin in `SystemPromptRulesTest`, measured by
 this step's runs; whether the grounding check can catch an ungrounded reason at all is an open question.
 
-**The measurement:** the four chat runs again, with 10-10's after runs as this step's before.
+Parts 1 to 3 are E1, E4 and E3; part 4 is C3; part 5 is C1; part 6 is B1 and A1; part 7 is D3. The second
+half of part 3 (keeping the first answer when a retry was prompted only by a stray number) is not in the rescoped
+step: with marker ranges read as markers (E3) and context-block years grounded (E2), the two retries that prompted
+it no longer happen.

@@ -36,14 +36,18 @@ import org.springframework.context.annotation.Import;
 class Edition1ToolResultsTest {
 
     /** SHA-256 of the text, as of the step named last in {@link #HISTORY}. */
-    static final String PINNED = "ad765022bf0446799b81b0b8266fa62fbbdde198d04230f5a0f11e2f1873b0ea";
+    static final String PINNED = "63bbf706b0ef2acd68cd0c8a80325a54f88d1177882f826a561ff8b02e27961c";
     /** Every value {@link #PINNED} has had, oldest first, and what moved it. */
     static final List<String> HISTORY = List.of(
             "89ae6b5e… 89c3bab to 9b90948: runs 1 and 2; unchanged by the drill-down fix and by a1 (38 calls)",
             "ad765022… step 10-10: firstMonth in the three context blocks and firstAmount on every recurring series, "
                     + "nothing else in the 38 results (no earlierDataFrom: six months are never cut); and three calls "
                     + "added, a search hit and merchant totals with their first and last seen dates, and the yearly "
-                    + "totals");
+                    + "totals",
+            "63bbf706… step 10-12a: one result. get_merchant_totals for SAFEWAY and \"SPOTIFY\" was a NOT_A_MERCHANT error "
+                    + "and is now the two merchants' totals, since a name that can only mean one merchant is that "
+                    + "merchant (SPOTIFY USA); the two calls after it have the same figures under refs one higher. "
+                    + "The context blocks and the other 38 results are unchanged");
     static final Path WRITTEN = Path.of("target", "edition-1-tool-results.txt");
 
     private final ChatEvalSeeder seeder;

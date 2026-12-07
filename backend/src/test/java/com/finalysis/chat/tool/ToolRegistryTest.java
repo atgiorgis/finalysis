@@ -48,7 +48,7 @@ class ToolRegistryTest {
         PLAN.put("search_transactions", List.of("query!", "month", "from", "to", "limit!"));
         PLAN.put("get_merchant_totals", List.of("merchants!", "month", "from", "to", "account"));
         // step 10-10 (docs/plans/phase-10.md §15.2 c): the thirteenth, years instead of months
-        PLAN.put("get_yearly_totals", List.of("fromYear", "toYear", "account", "category", "merchant"));
+        PLAN.put("get_yearly_totals", List.of("fromYear", "toYear", "account", "category", "merchants"));
     }
 
     private final ToolRegistry registry = new ToolRegistry(tools(), JSON);

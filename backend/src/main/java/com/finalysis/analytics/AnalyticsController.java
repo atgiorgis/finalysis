@@ -50,16 +50,18 @@ public class AnalyticsController {
 
     /**
      * Totals by calendar year over any range of years, and the range's total (docs/plans/phase-10.md §15.2 c): not
-     * under the {@code max-months} bound, since the result is one row a year.
+     * under the {@code max-months} bound, since the result is one row a year. {@code merchant} may be given more than
+     * once: the rows are then those merchants together, and each one's own total is listed (§17.3).
      */
     @GetMapping("/years")
     public YearlyTotalsResponse years(@RequestParam(required = false) Integer fromYear,
                                       @RequestParam(required = false) Integer toYear,
                                       @RequestParam(required = false) Long accountId,
                                       @RequestParam(required = false) Long categoryId,
-                                      @RequestParam(required = false) String merchant) {
+                                      @RequestParam(required = false) List<String> merchant) {
         return years.years(Optional.ofNullable(fromYear), Optional.ofNullable(toYear), Optional.ofNullable(accountId),
-                Optional.ofNullable(categoryId), Optional.ofNullable(merchant));
+                Optional.ofNullable(categoryId),
+                merchant == null ? List.of() : merchant.stream().map(List::of).toList());
     }
 
     @GetMapping("/categories")

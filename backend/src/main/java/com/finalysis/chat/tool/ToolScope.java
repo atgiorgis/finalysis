@@ -24,6 +24,17 @@ public interface ToolScope {
     List<String> storedMerchants(String outboundText);
 
     /**
+     * The merchants a name that is no outbound text may mean (docs/plans/phase-10.md §17.3), as outbound texts, best
+     * first and at most {@code limit}: those whose name holds every word of it as a whole word ("Netflix" for
+     * {@code NETFLIX.COM}), the way {@code search_transactions} matches a name, then those that share some word.
+     *
+     * @param everyWord true: only the names that hold every word
+     */
+    default List<String> merchantsNamedLike(String name, boolean everyWord, int limit) {
+        return List.of();
+    }
+
+    /**
      * A search text prepared for {@code search_transactions} (§4.3): redacted like the question, checked by the
      * merchant rules, and embedded when a model is configured. Empty when it may not leave the machine.
      */

@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
 
 /**
  * The safe answer when figures stay ungrounded (docs/plans/phase-6.md §5.5, §18 decision 4): Java renders one line per
- * row of each successful tool result, from the checked views the model was sent, with their refs as markers so the
+ * row of each successful tool result (the yearly rows without any transaction folded into one line, step 10-12a), from the checked views the model was sent, with their refs as markers so the
  * citations follow. Rendering from the outbound views (aliases, outbound merchant texts) keeps the fallback exactly as
  * safe as the payloads, should it ever be shown to a model as history. Every figure is a value of a result, formatted
  * with thousands separators; money out is shown as a magnitude beside its word ("spending 2,345.67"), net keeps its
@@ -129,6 +129,7 @@ public final class FallbackAnswer {
                 yield lines;
             }
             case RecurringView v -> v.items().stream().map(s -> join(s.merchant(), s.account(),
+                    s.firstAmount() == null ? null : "first " + signed(s.firstAmount()),
                     "typical " + signed(s.typicalAmount()), "last " + signed(s.lastAmount()),
                     s.occurrences() + " charges", s.nextExpectedDate() == null ? null : "next " + s.nextExpectedDate())
                     + marker(s.ref())).toList();
@@ -145,20 +146,7 @@ public final class FallbackAnswer {
                             .collect(Collectors.joining(", ")),
                     a.gaps().isEmpty() ? "no gaps" : a.gaps().size() == 1 ? "1 gap" : a.gaps().size() + " gaps"))
                     .toList();
-            case YearlyTotalsView v -> {
-                String what = join(v.category(), v.merchant(), v.account());
-                List<String> lines = new ArrayList<>(v.years().stream().map(y -> join(String.valueOf(y.year()),
-                        what, "spent " + signed(y.spent()), "received " + signed(y.received()),
-                        "net " + signed(y.net()), count(y.count()),
-                        y.monthsWithData() < 12 ? y.monthsWithData() + " months of data" : null)
-                        + marker(y.ref())).toList());
-                if (v.total() != null) {
-                    lines.add(join(v.fromYear() + " to " + v.toYear() + " in total", what,
-                            "spent " + signed(v.total().spent()), "received " + signed(v.total().received()),
-                            "net " + signed(v.total().net()), count(v.total().count())) + marker(v.total().ref()));
-                }
-                yield lines;
-            }
+            case YearlyTotalsView v -> yearLines(v);
             case SearchView v -> v.candidates().stream().map(c -> join(c.merchant(), c.category(),
                     span(v.from(), v.to()), "spent " + signed(c.spent()), count(c.count())) + marker(c.ref())).toList();
             case MerchantTotalsView v -> {
@@ -173,6 +161,65 @@ public final class FallbackAnswer {
             }
             default -> List.of();
         };
+    }
+
+    /**
+     * The yearly totals (docs/plans/phase-10.md §17.2): a line per year that has figures, then one line for all the
+     * years that have none ("no transactions 2021 to 2025", without a marker, since nothing is behind it), then the
+     * range's total. When no year has figures that one line is all there is.
+     */
+    private static List<String> yearLines(YearlyTotalsView v) {
+        String what = join(v.category(), v.merchant(), v.merchants() == null ? null : "These merchants together",
+                v.account());
+        List<String> lines = new ArrayList<>();
+        List<Integer> empty = new ArrayList<>();
+        for (YearlyTotalsView.Row y : v.years()) {
+            if (y.count() == 0 && zero(y.spent()) && zero(y.received()) && zero(y.net())) {
+                empty.add(y.year());
+                continue;
+            }
+            lines.add(join(String.valueOf(y.year()), what, "spent " + signed(y.spent()),
+                    "received " + signed(y.received()), "net " + signed(y.net()), count(y.count()),
+                    y.monthsWithData() < 12 ? y.monthsWithData() + " months of data" : null) + marker(y.ref()));
+        }
+        if (!empty.isEmpty()) {
+            lines.add(join(what, "no transactions " + years(empty)));
+        }
+        if (v.total() != null && empty.size() < v.years().size()) {
+            lines.add(join(v.fromYear() + " to " + v.toYear() + " in total", what,
+                    "spent " + signed(v.total().spent()), "received " + signed(v.total().received()),
+                    "net " + signed(v.total().net()), count(v.total().count())) + marker(v.total().ref()));
+        }
+        if (v.merchants() != null) {
+            String span = v.fromYear() + " to " + v.toYear();
+            for (YearlyTotalsView.Merchant m : v.merchants()) {
+                lines.add(m.count() == 0 ? join(m.merchant(), "no transactions " + span)
+                        : join(m.merchant(), span, v.account(), "spent " + signed(m.spent()),
+                                "received " + signed(m.received()), "net " + signed(m.net()), count(m.count()))
+                                + marker(m.ref()));
+            }
+        }
+        return lines;
+    }
+
+    /** Years in order as spans: {@code 2016, 2018 to 2020}; a single year in {@code in 2019}'s place is just it. */
+    private static String years(List<Integer> years) {
+        List<String> spans = new ArrayList<>();
+        int start = years.getFirst();
+        int last = start;
+        for (int year : years.subList(1, years.size())) {
+            if (year != last + 1) {
+                spans.add(start == last ? String.valueOf(start) : start + " to " + last);
+                start = year;
+            }
+            last = year;
+        }
+        spans.add(start == last ? String.valueOf(start) : start + " to " + last);
+        return (spans.size() == 1 && start == last ? "in " : "") + String.join(", ", spans);
+    }
+
+    private static boolean zero(String money) {
+        return money == null || new BigDecimal(money).signum() == 0;
     }
 
     private static String monthLine(MonthTotalsView.Month m, String account) {

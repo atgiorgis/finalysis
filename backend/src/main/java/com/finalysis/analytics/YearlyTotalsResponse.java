@@ -13,14 +13,16 @@ import java.util.List;
  * <p>Amounts follow the comparison's conventions: {@code spent} and {@code received} are positive magnitudes
  * ({@code spent} is the spending rows' net, negated, so a refund lowers it), {@code net} is signed, received less
  * spent. Transfers between the user's own accounts are in none of them. With a category: what it spent from its
- * expense rows, what it received from its income and refund rows. With a merchant: that merchant's spending and
- * income rows.
+ * expense rows, what it received from its income and refund rows. With merchants: their spending and income rows,
+ * all of them together in every year's row and in the total (one sum over all of them, not their rows added up),
+ * and each one's own total over the range in {@code merchants} (docs/plans/phase-10.md §17.3).
  *
  * @param fromYear            the first year; null without statements
  * @param toYear              the last year; null without statements
  * @param accountId           one account's txns, or null for the household
  * @param category            the category asked for, or null
- * @param merchant            the stored merchant asked for, or null
+ * @param merchants           each merchant asked for, in the order given, with its own total over the range; empty
+ *                            without a merchant, and empty without statements
  * @param years               oldest first; empty without statements
  * @param total               the whole range, {@code fromYear}-01 to {@code toYear}-12; null without statements
  * @param highestSpentYear    the full year with the largest {@code spent} (the earliest of equals); null when the
@@ -30,10 +32,12 @@ import java.util.List;
  *                            out: a year the data starts or ends in can't be compared with a whole one
  */
 public record YearlyTotalsResponse(Integer fromYear, Integer toYear, Long accountId, CategoryRef category,
-                                   String merchant, List<Year> years, Total total, Integer highestSpentYear,
-                                   Integer highestReceivedYear, List<Integer> partialYears) {
+                                   List<Merchant> merchants, List<Year> years, Total total,
+                                   Integer highestSpentYear, Integer highestReceivedYear,
+                                   List<Integer> partialYears) {
 
     public YearlyTotalsResponse {
+        merchants = List.copyOf(merchants);
         years = List.copyOf(years);
         partialYears = List.copyOf(partialYears);
     }
@@ -45,6 +49,19 @@ public record YearlyTotalsResponse(Integer fromYear, Integer toYear, Long accoun
      */
     public record Year(int year, @ApiMoney BigDecimal spent, @ApiMoney BigDecimal received, @ApiMoney BigDecimal net,
                        int count, int monthsWithData) {
+    }
+
+    /**
+     * One merchant asked for and its own total over the whole range.
+     *
+     * @param names the cleaned merchant names counted as this one, exactly as stored: one from the API; several when
+     *              the chat tool's name for a merchant stands for more than one stored name
+     */
+    public record Merchant(List<String> names, Total total) {
+
+        public Merchant {
+            names = List.copyOf(names);
+        }
     }
 
     public record Total(@ApiMoney BigDecimal spent, @ApiMoney BigDecimal received, @ApiMoney BigDecimal net,

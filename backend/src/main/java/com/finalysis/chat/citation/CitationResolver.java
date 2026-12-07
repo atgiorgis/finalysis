@@ -24,18 +24,24 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Citations (CHT-05, docs/plans/phase-6.md §6), resolved locally and never sent to the model. Two sources, merged:
- * the markers the answer kept (each a ref this turn issued), then the refs behind its matched figures, so a grounded
- * figure always points at its source even without a marker. Markers are renumbered {@code [1]}, {@code [2]}… in order
- * of first appearance; refs found only through figures follow. Each ref resolves through its target: a txn with its
- * statement and source line, a total with its drill-downs (and for every quoted figure, the drill-downs it is the sum
- * of), an alert with its txns, a series with its drill-down. All in one read-only transaction, so a drill-down's
- * total and its sample rows agree.
+ * Citations (CHT-05, docs/plans/phase-6.md §6), resolved locally and never sent to the model. The list is the
+ * sources the answer marked (each marker a ref this turn issued), renumbered {@code [1]}, {@code [2]}… in order of
+ * first appearance, and nothing else (docs/plans/phase-10.md §17.1): a matched figure is attached to a source the
+ * answer marked, never listed as a row of its own that no number in the text points at. Only an answer without any
+ * marker lists the sources of its figures, so its figures still have something behind them.
+ *
+ * <p>A source is listed once (§17.1): two totals over the same drill-downs (a single year's row and the total of a
+ * one-year range) share one number, the first one's label, and the figures of both.
+ *
+ * <p>Each ref resolves through its target: a txn with its statement and source line, a total with its drill-downs
+ * (and for every quoted figure, the drill-downs it is the sum of), an alert with its txns, a series with its
+ * drill-down. All in one read-only transaction, so a drill-down's total and its sample rows agree.
  */
 @Component
 public class CitationResolver {
@@ -63,13 +69,20 @@ public class CitationResolver {
         }
     }
 
-    /** A grounded model answer: its markers, then the refs of its matched figures. */
+    /**
+     * A grounded model answer: the sources it marked, each with the figures quoted from it. Without any marker, the
+     * sources of its figures.
+     */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public CitedAnswer cite(AnswerCheck check, RefRegistry refs) {
         Map<String, List<GroundedSet.Value>> cited = new LinkedHashMap<>();
         check.markers().forEach(m -> cited.computeIfAbsent(m.ref(), r -> new ArrayList<>()));
+        Set<Object> marked = cited.keySet().stream().map(ref -> source(ref, refs)).collect(Collectors.toSet());
         for (AnswerCheck.FigureMatch match : check.matches()) {
             for (GroundedSet.Value value : match.cited()) {
+                if (!marked.isEmpty() && !marked.contains(source(value.ref(), refs))) {
+                    continue; // a source the answer never marks is not listed
+                }
                 List<GroundedSet.Value> figures = cited.computeIfAbsent(value.ref(), r -> new ArrayList<>());
                 if (figures.stream().noneMatch(v -> v.field().equals(value.field()))) {
                     figures.add(value);
@@ -106,19 +119,34 @@ public class CitationResolver {
                 : now.getOrDefault(t.fingerprint(), CitedTxn.gone(t.fingerprint())));
     }
 
+    /**
+     * What a ref cites, to tell two refs over the same rows apart from two sources: a total is its drill-downs,
+     * whatever its label; anything else is its target.
+     */
+    private static Object source(String ref, RefRegistry refs) {
+        RefRegistry.Target target = refs.target(ref).orElseThrow();
+        return target instanceof RefRegistry.Cell c && !c.drillDowns().isEmpty() ? Set.copyOf(c.drillDowns())
+                : target;
+    }
+
     private CitedAnswer resolve(String text, Map<String, List<GroundedSet.Value>> cited, RefRegistry refs,
                                 int dropped) {
+        // one number per source, in order of first appearance; a source's refs share it
+        Map<Object, List<String>> sources = new LinkedHashMap<>();
+        cited.keySet().forEach(ref -> sources.computeIfAbsent(source(ref, refs), s -> new ArrayList<>()).add(ref));
         Map<String, Integer> numbers = new LinkedHashMap<>();
-        cited.keySet().forEach(ref -> numbers.put(ref, numbers.size() + 1));
         Map<Map<String, String>, DrillDown> resolved = new HashMap<>();
         List<Citation> citations = new ArrayList<>();
-        for (Map.Entry<String, List<GroundedSet.Value>> e : cited.entrySet()) {
-            int marker = numbers.get(e.getKey());
-            RefRegistry.Target target = refs.target(e.getKey()).orElseThrow();
+        for (List<String> same : sources.values()) {
+            int marker = citations.size() + 1;
+            same.forEach(ref -> numbers.put(ref, marker));
+            RefRegistry.Target target = refs.target(same.getFirst()).orElseThrow();
             citations.add(switch (target) {
                 case RefRegistry.Txn t -> new Citation.Txn(marker, txns(List.of(t.txnId())).getFirst());
                 case RefRegistry.Cell c -> new Citation.Total(marker, c.label(),
-                        e.getValue().stream().map(v -> figure(v, c, resolved)).toList(),
+                        same.stream().flatMap(ref -> cited.get(ref).stream()
+                                .map(v -> figure(v, (RefRegistry.Cell) refs.target(ref).orElseThrow(), resolved)))
+                                .distinct().toList(),
                         c.drillDowns().stream().map(d -> drillDown(d, resolved)).toList());
                 case RefRegistry.Alert a -> new Citation.Alert(marker, a.key(), a.type(), a.month(), txns(a.txnIds()));
                 case RefRegistry.Series s -> new Citation.Series(marker, s.accountId(), s.merchant(),

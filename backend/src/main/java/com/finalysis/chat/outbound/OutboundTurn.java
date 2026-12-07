@@ -7,9 +7,11 @@ import com.finalysis.chat.tool.RefRegistry;
 import com.finalysis.chat.tool.SearchText;
 import com.finalysis.chat.tool.ToolScope;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -119,6 +121,20 @@ public final class OutboundTurn implements ToolScope {
     @Override
     public List<String> storedMerchants(String outboundText) {
         return directory().stored(outboundText);
+    }
+
+    /**
+     * From the turn's directory, so only names that may be sent are ever offered. Names that share only some word
+     * are found by the words search's own word match would use: a generic word ("shop", "the") picks nothing.
+     */
+    @Override
+    public List<String> merchantsNamedLike(String name, boolean everyWord, int limit) {
+        List<String> words = MerchantDirectory.wordsOf(name);
+        Set<String> texts = new LinkedHashSet<>(directory().nameMatches(words));
+        if (!everyWord) {
+            texts.addAll(directory().wordMatches(search.usefulWords(words)));
+        }
+        return texts.stream().limit(limit).toList();
     }
 
     /** Prepared once per text per turn, so a repeated search makes no second embedding call. */

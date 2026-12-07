@@ -121,7 +121,7 @@ class ChatEvalEdition2WalkTest {
                 guarded.target().withSubset(guarded.subset()));
 
         assertThat(run.stopped()).isNull();
-        assertThat(run.promptVersion()).as("the after runs are on chat-11").isEqualTo("chat-11");
+        assertThat(run.promptVersion()).as("step 10-12's runs are on chat-12").isEqualTo("chat-12");
         assertThat(run.setVersion()).isEqualTo(8);
         assertThat(run.questions()).hasSize(75);
         assertThat(run.index()).extracting(ChatEvalResults.IndexBuild::dataset)

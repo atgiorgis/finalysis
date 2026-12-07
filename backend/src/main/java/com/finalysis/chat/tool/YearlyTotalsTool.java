@@ -13,7 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
  * calendar year for any range of years, the range's total, and the highest full year, all computed by the service.
  * It is the one totals tool outside the {@value ToolParam#MAX_MONTHS}-month limit, because its result is one row a
  * year: a ten-year total or a best year is one call, where the monthly tools would need several results added up,
- * which the model may not do.
+ * which the model may not do. With several merchants (step 10-12a, §17.3) the rows and the total are those merchants
+ * together, summed by the service in one query, so "rideshares over five years" is one call and one row a year.
  */
 @Component
 class YearlyTotalsTool implements ChatTool {
@@ -25,8 +26,8 @@ class YearlyTotalsTool implements ChatTool {
             new ToolParam.WholeNumber(YearlyTotalsService.MIN_YEAR, YearlyTotalsService.MAX_YEAR),
             "Last calendar year: 2025. Default: the latest year with data. At most " + YearlyTotalsService.MAX_YEARS
                     + " years.");
-    static final ToolParam MERCHANT = ToolParam.optional("merchant", new ToolParam.Merchant(),
-            "Only this merchant, by its name. Not with category.");
+    static final ToolParam MERCHANTS = ToolParam.optional("merchants", new ToolParam.Merchants(),
+            "Only these merchants, 1 to " + ToolParam.Merchants.MAX_MERCHANTS + " names, together. Not with category.");
 
     private final YearlyTotalsService years;
 
@@ -42,20 +43,21 @@ class YearlyTotalsTool implements ChatTool {
     @Override
     public String description() {
         return "Totals per calendar year over any number of years, with the total over the range already added "
-                + "up: spent and received (positive), net (signed) and count, for everything or one category, account "
-                + "or merchant; transfers between the user's own accounts never count. For anything longer than "
+                + "up: spent and received (positive), net (signed) and count, for everything, one category, account "
+                + "or merchants together (merchants then gives each one's own total); transfers between the user's own "
+                + "accounts never count. For anything longer than "
                 + ToolParam.MAX_MONTHS + " months or by year. highestSpentYear and highestReceivedYear name the largest "
                 + "full year; partialYears lists the years with under 12 monthsWithData, which they leave out.";
     }
 
     @Override
     public List<ToolParam> params() {
-        return List.of(FROM_YEAR, TO_YEAR, Params.ACCOUNT, Params.CATEGORY, MERCHANT);
+        return List.of(FROM_YEAR, TO_YEAR, Params.ACCOUNT, Params.CATEGORY, MERCHANTS);
     }
 
     @Override
     public List<FieldProblem> check(ToolArguments arguments) {
-        List<FieldProblem> problems = new ArrayList<>(arguments.conflict("merchant", "category"));
+        List<FieldProblem> problems = new ArrayList<>(arguments.conflict("merchants", "category"));
         if (arguments.has("fromYear") && arguments.has("toYear")) {
             int from = arguments.number("fromYear");
             int to = arguments.number("toYear");
@@ -72,7 +74,8 @@ class YearlyTotalsTool implements ChatTool {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ToolRead read(ToolArguments arguments) {
         return new ToolRead.YearlyTotals(years.years(year(arguments, "fromYear"), year(arguments, "toYear"),
-                arguments.id("account"), arguments.id("category"), arguments.text("merchant")));
+                arguments.id("account"), arguments.id("category"), !arguments.has("merchants") ? List.of()
+                        : arguments.merchants("merchants").stream().map(MerchantGroup::stored).toList()));
     }
 
     private static Optional<Integer> year(ToolArguments arguments, String name) {

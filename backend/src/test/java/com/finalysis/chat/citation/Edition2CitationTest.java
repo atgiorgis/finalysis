@@ -153,7 +153,14 @@ class Edition2CitationTest {
         CitedAnswer cited = citations.citeFallback("Everything: " + everyMarker, turn.refs());
 
         assertThat(cited.dropped()).isZero();
-        assertThat(cited.citations()).hasSize(toolOfRef.size());
+        // one citation per source (step 10-12a): two totals over the same rows are listed once, under one number
+        long sources = toolOfRef.keySet().stream().map(ref -> turn.refs().target(ref).orElseThrow())
+                .map(target -> target instanceof RefRegistry.Cell c ? (Object) Set.copyOf(c.drillDowns()) : target)
+                .distinct().count();
+        assertThat(cited.citations()).hasSize((int) sources);
+        assertThat(sources).isLessThanOrEqualTo(toolOfRef.size());
+        assertThat(cited.text()).as("every ref was given a number").doesNotContainPattern("\\[[tcas]\\d+");
+        System.out.println("Edition 2: " + toolOfRef.size() + " refs cite " + sources + " sources");
         List<Citation.Series> series = cited.citations().stream()
                 .filter(Citation.Series.class::isInstance).map(Citation.Series.class::cast).toList();
         assertThat(series).isNotEmpty().allSatisfy(s -> {
@@ -178,7 +185,8 @@ class Edition2CitationTest {
     void everyYearlyFigureIsTheSumOfItsDrillDowns() {
         JsonMapper json = JsonMapper.builder().build();
         for (String arguments : List.of("{}", "{\"fromYear\": 2020, \"toYear\": 2025, \"category\": \"Dining\"}",
-                "{\"merchant\": \"NETFLIX.COM\"}", "{\"account\": \"CARD-1\", \"fromYear\": 2019, \"toYear\": 2021}")) {
+                "{\"merchants\": [\"NETFLIX.COM\"]}", "{\"merchants\": [\"NETFLIX.COM\", \"SPOTIFY USA\"]}",
+                "{\"account\": \"CARD-1\", \"fromYear\": 2019, \"toYear\": 2021}")) {
             OutboundTurn turn = turns.start();
             ToolOutcome outcome = executor.execute(new ToolCall("get_yearly_totals", arguments), turn);
             assertThat(outcome.status()).as(arguments).isEqualTo(ToolStatus.OK);

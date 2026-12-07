@@ -44,6 +44,11 @@ public class SearchTextOutbound {
         this.genericWords = genericWords;
     }
 
+    /** The words that may pick a merchant alone, as the search's word match takes them ({@link SearchGenericWords}). */
+    List<String> usefulWords(List<String> words) {
+        return genericWords.useful(words);
+    }
+
     /** The search as it may leave, embedded when a model is configured; empty when it may not leave. */
     Optional<SearchText> prepare(String typed, OutboundTurn turn, MerchantDirectory merchants) {
         QuestionRedactor.OutboundQuestion redacted = redactor.redact(typed, turn);

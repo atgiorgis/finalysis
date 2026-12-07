@@ -116,13 +116,14 @@ public class OutboundProjector {
 
     /**
      * A tool error: a code, a fixed message and the parameters at fault by their schema names. An unknown category also
-     * lists the valid names, never the value the model sent.
+     * lists the valid names, and a name that is no merchant the closest ones the data has, never the value the model
+     * sent.
      */
     public ToolErrorView error(String code, ToolProblem message, List<FieldProblem> fields, OutboundTurn turn) {
         return new ToolErrorView(code, message.text(), fields.stream()
                 .map(f -> new ToolErrorView.Field(f.name(), f.problem().text(), f.conflictsWith(),
                         f.problem() == ToolProblem.NOT_A_CATEGORY ? CategoryNamesQuery.sorted(turn.categories())
-                                : null))
+                                : null, f.closestMerchants().isEmpty() ? null : f.closestMerchants()))
                 .toList());
     }
 
@@ -517,13 +518,19 @@ public class OutboundProjector {
     /**
      * Each year a cell over that year's twelve months, and the total a cell over the whole range (the drill-down takes
      * a range of any length): the rows {@code YearlyTotalsService} summed, by the same filters, so every figure is a
-     * sum over its drill-downs.
+     * sum over its drill-downs. With merchants the cells name one drill-down per stored merchant, which add up to the
+     * service's one sum over all of them (step 10-12a).
      */
     public YearlyTotalsView yearlyTotals(YearlyTotalsResponse r, OutboundTurn turn) {
-        String what = (r.category() != null ? r.category().name() : r.merchant() != null
-                ? turn.merchant(r.merchant()) : "All spending and income") + scope(r.accountId(), turn);
-        YearlyTotalsService.Parts parts = YearlyTotalsService.parts(Optional.ofNullable(r.accountId()),
-                Optional.ofNullable(r.category()).map(CategoryRef::id), Optional.ofNullable(r.merchant()));
+        List<String> texts = r.merchants().stream().map(m -> turn.merchant(m.names().getFirst())).toList();
+        String what = (r.category() != null ? r.category().name() : texts.isEmpty() ? "All spending and income"
+                : texts.size() <= 3 ? String.join(", ", texts)
+                : texts.get(0) + ", " + texts.get(1) + " and " + (texts.size() - 2) + " more merchants")
+                + scope(r.accountId(), turn);
+        Optional<Long> account = Optional.ofNullable(r.accountId());
+        YearlyTotalsService.Parts parts = YearlyTotalsService.parts(account,
+                Optional.ofNullable(r.category()).map(CategoryRef::id),
+                r.merchants().stream().flatMap(m -> m.names().stream()).toList());
         List<YearlyTotalsView.Row> years = r.years().stream().map(y -> {
             String ref = turn.refs().ref(yearCell(what + " · " + y.year(), parts,
                     YearMonth.of(y.year(), 1), YearMonth.of(y.year(), 12)));
@@ -531,15 +538,29 @@ public class OutboundProjector {
                     y.count(), y.monthsWithData());
         }).toList();
         YearlyTotalsView.Total total = null;
+        List<YearlyTotalsView.Merchant> merchants = null;
         if (r.total() != null) {
-            String ref = turn.refs().ref(yearCell(what + " · " + r.fromYear() + "–" + r.toYear(), parts,
-                    YearMonth.of(r.fromYear(), 1), YearMonth.of(r.toYear(), 12)));
+            YearMonth from = YearMonth.of(r.fromYear(), 1);
+            YearMonth to = YearMonth.of(r.toYear(), 12);
+            String span = " · " + r.fromYear() + "–" + r.toYear();
+            String ref = turn.refs().ref(yearCell(what + span, parts, from, to));
             total = new YearlyTotalsView.Total(ref, money(r.total().spent()), money(r.total().received()),
                     money(r.total().net()), r.total().count());
+            if (texts.size() > 1) {
+                // each merchant's own total over the range, by its own cell
+                merchants = new ArrayList<>();
+                for (int i = 0; i < texts.size(); i++) {
+                    YearlyTotalsResponse.Merchant m = r.merchants().get(i);
+                    String own = turn.refs().ref(yearCell(texts.get(i) + scope(r.accountId(), turn) + span,
+                            YearlyTotalsService.parts(account, Optional.empty(), m.names()), from, to));
+                    merchants.add(new YearlyTotalsView.Merchant(own, texts.get(i), money(m.total().spent()),
+                            money(m.total().received()), money(m.total().net()), m.total().count()));
+                }
+            }
         }
         return new YearlyTotalsView(r.fromYear(), r.toYear(), turn.aliases().aliasOrNull(r.accountId()),
-                category(r.category()), r.merchant() == null ? null : turn.merchant(r.merchant()), years, total,
-                r.highestSpentYear(), r.highestReceivedYear(), r.partialYears());
+                category(r.category()), texts.size() == 1 ? texts.getFirst() : null, years, total,
+                r.highestSpentYear(), r.highestReceivedYear(), r.partialYears(), merchants);
     }
 
     /** A cell over {@code from} to {@code to}: spent is its spending rows' net negated, received its income rows'. */

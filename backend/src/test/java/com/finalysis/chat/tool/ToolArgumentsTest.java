@@ -25,8 +25,16 @@ class ToolArgumentsTest {
 
     /**
      * CHECKING-1 → 11, Dining → 1; "BLUE BEAN CAFE" sent for one stored merchant, "STARBUCKS" for two; a search text
-     * naming "Ana" may not leave.
+     * naming "Ana" may not leave. Step 10-12a adds NETFLIX.COM, BLUE BOTTLE, COSTCO and COSTCO GAS, for the names an
+     * argument may mean without being one.
      */
+    static final Map<String, List<String>> STORED = Map.of("BLUE BEAN CAFE", List.of("BLUE BEAN CAFE #12"),
+            "STARBUCKS", List.of("STARBUCKS #1", "STARBUCKS ARLINGTON VA"), "NETFLIX.COM", List.of("NETFLIX.COM"),
+            "BLUE BOTTLE", List.of("BLUE BOTTLE"), "COSTCO", List.of("COSTCO"), "COSTCO GAS", List.of("COSTCO GAS"));
+    static final MerchantDirectory DIRECTORY = new MerchantDirectory(STORED.entrySet().stream()
+            .flatMap(e -> e.getValue().stream().map(stored -> Map.entry(stored, e.getKey())))
+            .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
+
     static final ToolScope SCOPE = new ToolScope() {
         @Override
         public Optional<Long> accountId(String alias) {
@@ -45,8 +53,17 @@ class ToolArgumentsTest {
 
         @Override
         public List<String> storedMerchants(String outboundText) {
-            return Map.of("BLUE BEAN CAFE", List.of("BLUE BEAN CAFE #12"),
-                    "STARBUCKS", List.of("STARBUCKS #1", "STARBUCKS ARLINGTON VA")).getOrDefault(outboundText, List.of());
+            return STORED.getOrDefault(outboundText, List.of());
+        }
+
+        @Override
+        public List<String> merchantsNamedLike(String name, boolean everyWord, int limit) {
+            List<String> words = MerchantDirectory.wordsOf(name);
+            java.util.Set<String> texts = new java.util.LinkedHashSet<>(DIRECTORY.nameMatches(words));
+            if (!everyWord) {
+                texts.addAll(DIRECTORY.wordMatches(words));
+            }
+            return texts.stream().limit(limit).toList();
         }
 
         @Override
@@ -204,6 +221,40 @@ class ToolArgumentsTest {
         assertThat(parse("{\"limit\": 1, \"category\": \"Dining\", \"uncategorized\": true}").arguments()
                 .conflict("uncategorized", "category"))
                 .containsExactly(new FieldProblem("uncategorized", ToolProblem.CONFLICT, "category"));
+    }
+
+    /**
+     * Step 10-12a (docs/plans/phase-10.md §17.3, d-y07): a name that is no outbound text is the one merchant whose
+     * name holds every word of it; of several, the one with no other word. Otherwise it is an error with the closest
+     * names, and never a guess.
+     */
+    @Test
+    void aMerchantNameThatCanOnlyMeanOneMerchantIsResolvedAndAnyOtherIsAnErrorWithTheClosestNames() {
+        assertThat(parse("{\"limit\": 1, \"merchant\": \"Netflix\"}").arguments().text("merchant"))
+                .contains("NETFLIX.COM");
+        assertThat(parse("{\"limit\": 1, \"merchant\": \"netflix.com\"}").arguments().text("merchant"))
+                .contains("NETFLIX.COM");
+        assertThat(parse("{\"limit\": 1, \"merchant\": \"Blue Bean\"}").arguments().text("merchant"))
+                .contains("BLUE BEAN CAFE #12");
+        assertThat(parse("{\"limit\": 1, \"merchant\": \"costco\"}").arguments().text("merchant"))
+                .as("COSTCO and COSTCO GAS both hold the word; COSTCO has no other").contains("COSTCO");
+        assertThat(parse("{\"limit\": 1, \"merchants\": [\"netflix\", \"Starbucks\"]}").arguments()
+                .merchants("merchants")).containsExactly(new MerchantGroup("NETFLIX.COM", List.of("NETFLIX.COM")),
+                new MerchantGroup("STARBUCKS", List.of("STARBUCKS #1", "STARBUCKS ARLINGTON VA")));
+
+        assertThat(parse("{\"limit\": 1, \"merchant\": \"Blue\"}").problems()).containsExactly(
+                new FieldProblem("merchant", ToolProblem.NOT_A_MERCHANT_CLOSEST, null,
+                        List.of("BLUE BEAN CAFE", "BLUE BOTTLE")));
+        assertThat(parse("{\"limit\": 1, \"merchants\": [\"Netflix Premium\"]}").problems()).containsExactly(
+                new FieldProblem("merchants", ToolProblem.NOT_A_MERCHANT_CLOSEST, null, List.of("NETFLIX.COM")));
+        assertThat(parse("{\"limit\": 1, \"merchant\": \"Zzyzx\"}").problems())
+                .containsExactly(new FieldProblem("merchant", ToolProblem.NOT_A_MERCHANT));
+        assertThat(parse("{\"limit\": 1, \"merchants\": [\"Netflix\", \"NETFLIX.COM\"]}").problems())
+                .as("the same merchant by two names").containsExactly(
+                        new FieldProblem("merchants", ToolProblem.LISTED_TWICE));
+        assertThat(parse("{\"limit\": 1, \"merchant\": \"starbucks\"}").problems())
+                .as("one name, several stored merchants: still not a single merchant")
+                .containsExactly(new FieldProblem("merchant", ToolProblem.SEVERAL_MERCHANTS));
     }
 
     @Test

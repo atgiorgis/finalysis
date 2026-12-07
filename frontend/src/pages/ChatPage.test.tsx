@@ -138,6 +138,55 @@ test('each citation kind opens its target', async () => {
   expect(await screen.findByRole('dialog', { name: 'TRADER JOE S' })).toBeInTheDocument()
 })
 
+/**
+ * Step 10-12a, the owner's check of edition 2: a category's yearly total rests on three lists (its income, refund
+ * and expense rows), and the citation read "its 0 transactions (part 1 of 3) · its 0 transactions (part 2 of 3) ·
+ * its 232 transactions (part 3 of 3)".
+ */
+test('a cited total links only its parts that have transactions, and numbers them only when several are left', async () => {
+  const part = (bucket: string, count: number) => ({
+    ...groceriesDrill,
+    params: { from: '2019-01', to: '2019-12', bucket, categoryId: '4' },
+    total: { ...groceriesDrill.total, count },
+    count,
+  })
+  const total = (marker: number, label: string, counts: number[]) => ({
+    kind: 'TOTAL' as const,
+    marker,
+    label,
+    figures: [],
+    drillDowns: [part('INCOME', counts[0]), part('REFUND', counts[1]), part('EXPENSE', counts[2])],
+  })
+  const turn = {
+    ...conversation.turns[0],
+    answer: 'Groceries in 2019 [1], dining [2], one refund [3], travel [4].',
+    citations: [
+      total(1, 'Groceries · 2019', [0, 0, 232]),
+      total(2, 'Dining · 2019', [0, 3, 140]),
+      total(3, 'Shopping · 2019', [0, 1, 0]),
+      total(4, 'Travel · 2019', [0, 0, 0]),
+    ],
+  }
+  renderApp('/chat/7', { ...ROUTES, '/api/chat/conversations/7': { ...conversation, turns: [turn] } })
+
+  const citations = await within(await screen.findByRole('list', { name: 'Citations' })).findAllByRole('listitem')
+  expect(citations.map((c) => c.textContent)).toEqual([
+    'Groceries · 2019 · its 232 transactions',
+    'Dining · 2019 · its 3 transactions (part 1 of 2) · its 140 transactions (part 2 of 2)',
+    'Shopping · 2019 · its transaction',
+    'Travel · 2019',
+  ])
+  expect(within(citations[0]).getByRole('link')).toHaveAttribute(
+    'href',
+    drillHref(part('EXPENSE', 232), 'Groceries · 2019'),
+  )
+  expect(within(citations[1]).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+    drillHref(part('REFUND', 3), 'Dining · 2019'),
+    drillHref(part('EXPENSE', 140), 'Dining · 2019'),
+  ])
+  expect(within(citations[3]).queryByRole('link')).not.toBeInTheDocument()
+})
+
 test('the turn’s model, estimated cost and checked figures; a failed stored turn says so', async () => {
   renderApp('/chat/7', ROUTES)
 

@@ -44,12 +44,29 @@ class DrillDownQuery {
     }
 
     MoneyFlow total(MonthRange range, DrillDownFilter filter) {
+        return total(range, filter, List.of());
+    }
+
+    /**
+     * The total over several merchants at once (docs/plans/phase-10.md §17.3): the filter's rows of any of these
+     * cleaned merchants, summed in this one query. The filter names no merchant of its own; an empty list is no
+     * merchant filter at all.
+     */
+    MoneyFlow total(MonthRange range, DrillDownFilter filter, List<String> merchants) {
+        if (!merchants.isEmpty() && (filter.merchant().isPresent() || filter.noMerchant())) {
+            throw new IllegalArgumentException("a filter with its own merchant can't take a list of merchants");
+        }
         String sql = """
                 SELECT coalesce(sum(b.amount) FILTER (WHERE b.amount < 0), 0) AS money_out,
                        coalesce(sum(b.amount) FILTER (WHERE b.amount >= 0), 0) AS money_in,
                        count(*) AS n
-                FROM (""" + inner(filter) + ") b\nWHERE " + outer(filter);
-        return params(jdbc.sql(sql), range, filter)
+                FROM (""" + inner(filter) + (merchants.isEmpty() ? "" : "  AND t.merchant IN (:merchants)\n")
+                + ") b\nWHERE " + outer(filter);
+        JdbcClient.StatementSpec spec = params(jdbc.sql(sql), range, filter);
+        if (!merchants.isEmpty()) {
+            spec = spec.param("merchants", merchants);
+        }
+        return spec
                 .query((rs, row) -> MoneyFlow.of(money(rs.getBigDecimal("money_out")),
                         money(rs.getBigDecimal("money_in")), rs.getInt("n")))
                 .single();

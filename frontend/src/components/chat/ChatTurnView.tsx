@@ -70,21 +70,25 @@ function CitationItem({ citation }: { citation: Citation }) {
         </button>
       )
     }
-    case 'TOTAL':
+    case 'TOTAL': {
+      // Only the parts that have transactions are linked: a total can rest on several lists (a category's income,
+      // refund and expense rows), and a list of none has nothing to open. With one left it needs no "part" label.
+      const parts = citation.drillDowns.filter((d) => d.count > 0)
       return (
         <span>
           {citation.label}
-          {citation.drillDowns.map((d, i) => (
+          {parts.map((d, i) => (
             <span key={i}>
               {' · '}
               <Link to={drillHref(d, citation.label)}>
                 {d.count === 1 ? 'its transaction' : `its ${d.count} transactions`}
-                {citation.drillDowns.length > 1 && ` (part ${i + 1} of ${citation.drillDowns.length})`}
+                {parts.length > 1 && ` (part ${i + 1} of ${parts.length})`}
               </Link>
             </span>
           ))}
         </span>
       )
+    }
     case 'ALERT':
       return (
         <Link to={alertHref(citation)}>

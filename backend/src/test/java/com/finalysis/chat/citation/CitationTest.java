@@ -241,7 +241,7 @@ class CitationTest {
     }
 
     @Test
-    void markersFirstThenFigureRefsInOrder() {
+    void markedSourcesInOrderOfFirstAppearanceAndNoOther() {
         Turn t = run(List.of(new ToolCall("get_month_totals", "{\"from\": \"2026-03\", \"to\": \"2026-04\"}"),
                 new ToolCall("list_transactions", "{\"month\": \"2026-03\", \"limit\": 3}")));
         GroundedSet set = GroundedSet.of(t.evidence(), guard);
@@ -259,21 +259,19 @@ class CitationTest {
         assertThat(cited.text()).isEqualTo("In April you spent $" + april.magnitude() + ". See [1] and [2]. "
                 + "In March you received $" + march.magnitude() + " [3].");
         assertThat(cited.dropped()).isEqualTo(1);
-        assertThat(cited.citations()).extracting(Citation::marker).containsExactly(1, 2, 3, 4);
+        assertThat(cited.citations()).extracting(Citation::marker).containsExactly(1, 2, 3);
         assertThat(cited.citations()).extracting(Citation::kind).containsExactly(Citation.Kind.TRANSACTION,
-                Citation.Kind.TRANSACTION, Citation.Kind.TOTAL, Citation.Kind.TOTAL);
-        // [3] is the March cell by its marker; the April cell follows as 4, cited by its figure only (no marker)
+                Citation.Kind.TRANSACTION, Citation.Kind.TOTAL);
+        // [3] is the March cell by its marker. The April cell is not listed (step 10-12a, phase-10.md §17.1): its
+        // figure is grounded, but the answer never marks it, and a row no number in the text points at was a finding
         Citation.Total marchCell = (Citation.Total) cited.citations().get(2);
         assertThat(marchCell.label()).startsWith("Totals · 2026-03");
-        assertThat(marchCell.figures()).extracting(Citation.CitedFigure::field).containsExactly("income");
-        Citation.Total aprilCell = (Citation.Total) cited.citations().get(3);
-        assertThat(aprilCell.label()).startsWith("Totals · 2026-04");
-        assertThat(aprilCell.figures()).singleElement().satisfies(f -> {
-            assertThat(f.field()).isEqualTo("spending");
-            assertThat(f.value()).isEqualTo(april.returned());
+        assertThat(marchCell.figures()).singleElement().satisfies(f -> {
+            assertThat(f.field()).isEqualTo("income");
+            assertThat(f.value()).isEqualTo(march.returned());
             assertThat(f.terms()).singleElement().satisfies(term -> {
-                assertThat(term.drillDown().params()).containsEntry("month", "2026-04")
-                        .containsEntry("measure", "SPENT");
+                assertThat(term.drillDown().params()).containsEntry("month", "2026-03")
+                        .containsEntry("measure", "RECEIVED");
                 assertThat(term.drillDown().path()).isEqualTo("/api/analytics/transactions");
                 assertThat(term.drillDown().sampleTxns()).hasSizeBetween(1, 5);
             });
@@ -310,7 +308,7 @@ class CitationTest {
                 + "In March you received $" + march.magnitude() + "[3].");
         assertThat(cited.dropped()).isEqualTo(1);
         assertThat(cited.citations()).isEqualTo(ascii.citations());
-        assertThat(cited.citations()).extracting(Citation::marker).containsExactly(1, 2, 3, 4);
+        assertThat(cited.citations()).extracting(Citation::marker).containsExactly(1, 2, 3);
     }
 
     @Test

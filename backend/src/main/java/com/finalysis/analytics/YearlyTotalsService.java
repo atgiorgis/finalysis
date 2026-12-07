@@ -47,15 +47,31 @@ public class YearlyTotalsService {
     public record Parts(List<DrillDownFilter> spent, List<DrillDownFilter> received) {
     }
 
-    /** Which rows count, by the comparison's rules ({@link ComparisonService}): see {@link YearlyTotalsResponse}. */
-    public static Parts parts(Optional<Long> accountId, Optional<Long> categoryId, Optional<String> merchant) {
+    /** The most merchants one request may name. */
+    public static final int MAX_MERCHANTS = 10;
+    /** The most stored names all of a request's merchants may stand for together. */
+    public static final int MAX_MERCHANT_NAMES = 200;
+
+    /**
+     * Which rows count, by the comparison's rules ({@link ComparisonService}): see {@link YearlyTotalsResponse}.
+     * With merchants, one filter per stored name on each side, since a drill-down lists one merchant: their totals
+     * add up to the one sum the service makes over all of them.
+     */
+    public static Parts parts(Optional<Long> accountId, Optional<Long> categoryId, List<String> merchants) {
         if (categoryId.isPresent()) {
-            return new Parts(List.of(filter(accountId, categoryId, merchant, TxnBucket.EXPENSE, null)),
-                    List.of(filter(accountId, categoryId, merchant, TxnBucket.INCOME, null),
-                            filter(accountId, categoryId, merchant, TxnBucket.REFUND, null)));
+            return new Parts(List.of(filter(accountId, categoryId, Optional.empty(), TxnBucket.EXPENSE, null)),
+                    List.of(filter(accountId, categoryId, Optional.empty(), TxnBucket.INCOME, null),
+                            filter(accountId, categoryId, Optional.empty(), TxnBucket.REFUND, null)));
         }
-        return new Parts(List.of(filter(accountId, categoryId, merchant, null, TrendMeasure.SPENT)),
-                List.of(filter(accountId, categoryId, merchant, null, TrendMeasure.RECEIVED)));
+        if (merchants.isEmpty()) {
+            return new Parts(List.of(filter(accountId, categoryId, Optional.empty(), null, TrendMeasure.SPENT)),
+                    List.of(filter(accountId, categoryId, Optional.empty(), null, TrendMeasure.RECEIVED)));
+        }
+        return new Parts(
+                merchants.stream().map(m -> filter(accountId, categoryId, Optional.of(m), null, TrendMeasure.SPENT))
+                        .toList(),
+                merchants.stream().map(m -> filter(accountId, categoryId, Optional.of(m), null,
+                        TrendMeasure.RECEIVED)).toList());
     }
 
     private static DrillDownFilter filter(Optional<Long> accountId, Optional<Long> categoryId,
@@ -69,22 +85,28 @@ public class YearlyTotalsService {
      * @param toYear     last year; default the year of the latest month with data
      * @param accountId  only this account's txns
      * @param categoryId only this category's rows; not with {@code merchant}
-     * @param merchant   only this cleaned merchant's rows, exactly as stored
+     * @param merchants  only these merchants' rows, together: each entry is one merchant, as the cleaned names
+     *                   (exactly as stored) that count as it; at most {@value #MAX_MERCHANTS}, none named twice
      * @throws InvalidRequestException a year outside {@value #MIN_YEAR} to {@value #MAX_YEAR}, {@code fromYear} after
-     *                                 {@code toYear}, more than {@value #MAX_YEARS} years, a blank merchant, or a
-     *                                 category with a merchant
+     *                                 {@code toYear}, more than {@value #MAX_YEARS} years, a blank or repeated
+     *                                 merchant, too many of them, or a category with a merchant
      * @throws com.finalysis.api.NotFoundException for an unknown account or category
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public YearlyTotalsResponse years(Optional<Integer> fromYear, Optional<Integer> toYear, Optional<Long> accountId,
-                                      Optional<Long> categoryId, Optional<String> merchant) {
+                                      Optional<Long> categoryId, List<List<String>> merchants) {
         List<InvalidField> errors = new ArrayList<>();
         fromYear.filter(y -> y < MIN_YEAR || y > MAX_YEAR).ifPresent(y -> errors.add(yearBounds("fromYear")));
         toYear.filter(y -> y < MIN_YEAR || y > MAX_YEAR).ifPresent(y -> errors.add(yearBounds("toYear")));
-        if (merchant.isPresent() && merchant.get().isBlank()) {
+        List<String> names = merchants.stream().flatMap(List::stream).toList();
+        if (merchants.stream().anyMatch(List::isEmpty) || names.stream().anyMatch(String::isBlank)) {
             errors.add(new InvalidField("merchant", "must not be blank"));
+        } else if (merchants.size() > MAX_MERCHANTS || names.size() > MAX_MERCHANT_NAMES) {
+            errors.add(new InvalidField("merchant", "at most " + MAX_MERCHANTS + " merchants"));
+        } else if (names.stream().distinct().count() != names.size()) {
+            errors.add(new InvalidField("merchant", "names the same merchant twice"));
         }
-        if (merchant.isPresent() && categoryId.isPresent()) {
+        if (!merchants.isEmpty() && categoryId.isPresent()) {
             errors.add(new InvalidField("merchant", "can't be combined with categoryId"));
         }
         if (!errors.isEmpty()) {
@@ -98,8 +120,8 @@ public class YearlyTotalsService {
         Optional<Integer> first = fromYear.or(() -> map.earliestMonth().map(YearMonth::getYear));
         Optional<Integer> last = toYear.or(() -> map.latestMonth().map(YearMonth::getYear));
         if (first.isEmpty() || last.isEmpty()) {
-            return new YearlyTotalsResponse(null, null, accountId.orElse(null), category, merchant.orElse(null),
-                    List.of(), null, null, null, List.of());
+            return new YearlyTotalsResponse(null, null, accountId.orElse(null), category, List.of(), List.of(), null,
+                    null, null, List.of());
         }
         if (first.get() > last.get()) {
             throw new InvalidRequestException(List.of(new InvalidField("toYear", "must not be before fromYear")));
@@ -109,12 +131,13 @@ public class YearlyTotalsService {
                     "the range must be at most " + MAX_YEARS + " years, both ends included")));
         }
 
-        Parts parts = parts(accountId, categoryId, merchant);
+        // without a merchant, or with them all in one sum: never one merchant's rows added to another's in Java
+        Parts parts = parts(accountId, categoryId, List.of());
         List<Year> years = new ArrayList<>();
         List<Integer> partial = new ArrayList<>();
         for (int year = first.get(); year <= last.get(); year++) {
             MonthRange range = new MonthRange(YearMonth.of(year, 1), YearMonth.of(year, 12));
-            Total total = total(range, parts);
+            Total total = total(range, parts, names);
             int months = 0;
             for (YearMonth month : range.months()) {
                 if (MonthTotalsReader.coverage(map, month, accountId) != Coverage.NONE) {
@@ -126,19 +149,23 @@ public class YearlyTotalsService {
                 partial.add(year);
             }
         }
-        Total total = total(new MonthRange(YearMonth.of(first.get(), 1), YearMonth.of(last.get(), 12)), parts);
-        return new YearlyTotalsResponse(first.get(), last.get(), accountId.orElse(null), category,
-                merchant.orElse(null), years, total, highest(years, true), highest(years, false), partial);
+        MonthRange whole = new MonthRange(YearMonth.of(first.get(), 1), YearMonth.of(last.get(), 12));
+        Total total = total(whole, parts, names);
+        List<YearlyTotalsResponse.Merchant> each = merchants.stream()
+                .map(merchant -> new YearlyTotalsResponse.Merchant(merchant, total(whole, parts, merchant))).toList();
+        return new YearlyTotalsResponse(first.get(), last.get(), accountId.orElse(null), category, each, years,
+                total, highest(years, true), highest(years, false), partial);
     }
 
-    private Total total(MonthRange range, Parts parts) {
+    /** One sum per side over the range: of every row the parts name, or only those of these merchants. */
+    private Total total(MonthRange range, Parts parts, List<String> merchants) {
         MoneyFlow spent = MoneyFlow.ZERO;
         for (DrillDownFilter part : parts.spent()) {
-            spent = spent.plus(query.total(range, part));
+            spent = spent.plus(query.total(range, part, merchants));
         }
         MoneyFlow received = MoneyFlow.ZERO;
         for (DrillDownFilter part : parts.received()) {
-            received = received.plus(query.total(range, part));
+            received = received.plus(query.total(range, part, merchants));
         }
         return new Total(spent.net().negate(), received.net(), received.net().add(spent.net()),
                 spent.count() + received.count());

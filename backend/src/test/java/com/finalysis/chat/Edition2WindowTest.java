@@ -9,9 +9,16 @@ import com.finalysis.account.AccountRepository;
 import com.finalysis.analytics.SampleDataImport;
 import com.finalysis.chat.citation.Citation;
 import com.finalysis.chat.citation.CitationResolver;
+import com.finalysis.chat.grounding.AnswerCheck;
+import com.finalysis.chat.grounding.AnswerGrounding;
+import com.finalysis.chat.grounding.FallbackAnswer;
+import com.finalysis.chat.grounding.TurnEvidence;
+import com.finalysis.chat.outbound.ChatPayloadGuard;
 import com.finalysis.chat.outbound.ContextBlockFactory;
 import com.finalysis.chat.outbound.OutboundTurn;
 import com.finalysis.chat.outbound.OutboundTurnFactory;
+import com.finalysis.chat.tool.CategoryNamesQuery;
+import com.finalysis.chat.tool.ToolRegistry;
 import com.finalysis.support.ImportTestSupport;
 import com.finalysis.support.IntegrationTest;
 import com.finalysis.support.SampleEdition2;
@@ -57,10 +64,21 @@ class Edition2WindowTest {
     private final OutboundTurnFactory turns;
     private final ContextBlockFactory context;
     private final CitationResolver citations;
+    private final AnswerGrounding grounding;
+    private final ChatPrompt prompt;
+    private final ChatPayloadGuard guard;
+    private final ToolRegistry registry;
+    private final ChatProperties limits;
 
     Edition2WindowTest(MockMvc mockMvc, AccountRepository accounts, JdbcTemplate jdbc, JsonMapper json,
                        ToolExecutor executor, OutboundTurnFactory turns, ContextBlockFactory context,
-                       CitationResolver citations) {
+                       CitationResolver citations, AnswerGrounding grounding, ChatPrompt prompt,
+                       ChatPayloadGuard guard, ToolRegistry registry, ChatProperties limits) {
+        this.grounding = grounding;
+        this.prompt = prompt;
+        this.guard = guard;
+        this.registry = registry;
+        this.limits = limits;
         this.mockMvc = mockMvc;
         this.support = new ImportTestSupport(mockMvc, accounts, jdbc);
         this.sample = SampleEdition2.importer(support, json);
@@ -246,12 +264,12 @@ class Edition2WindowTest {
     @Test
     void aMerchantAndAnAccountByYearShowWhenEachWasThere() {
         OutboundTurn turn = turns.start();
-        List<JsonNode> mortgage = list(result(turn, "get_yearly_totals", "{\"merchant\": \"" + MORTGAGE + "\"}")
+        List<JsonNode> mortgage = list(result(turn, "get_yearly_totals", "{\"merchants\": [\"" + MORTGAGE + "\"]}")
                 .get("years"));
         assertThat(mortgage.stream().filter(y -> money(y.get("spent")).signum() > 0).map(y -> y.get("year").asInt()))
                 .as("the mortgage ran from June 2019 to March 2026").containsExactly(2019, 2020, 2021, 2022, 2023,
                         2024, 2025, 2026);
-        JsonNode payroll = result(turn, "get_yearly_totals", "{\"merchant\": \"" + PAYROLL + "\"}");
+        JsonNode payroll = result(turn, "get_yearly_totals", "{\"merchants\": [\"" + PAYROLL + "\"]}");
         assertThat(list(payroll.get("years")).stream().filter(y -> money(y.get("received")).signum() > 0)
                 .map(y -> y.get("year").asInt()).findFirst()).as("paychecks from Brightway start in 2021").contains(2021);
 
@@ -266,8 +284,9 @@ class Edition2WindowTest {
     void theYearlyToolRefusesWhatItCantAnswerWithACorrectableError() {
         OutboundTurn turn = turns.start();
         for (String arguments : List.of("{\"fromYear\": 2000, \"toYear\": 2030}", "{\"fromYear\": 2026, \"toYear\": 2020}",
-                "{\"fromYear\": 1999}", "{\"category\": \"Dining\", \"merchant\": \"" + MORTGAGE + "\"}",
-                "{\"merchant\": \"NO SUCH MERCHANT ANYWHERE\"}", "{\"from\": \"2020-01\"}")) {
+                "{\"fromYear\": 1999}", "{\"category\": \"Dining\", \"merchants\": [\"" + MORTGAGE + "\"]}",
+                "{\"merchants\": [\"NO SUCH MERCHANT ANYWHERE\"]}", "{\"merchants\": []}",
+                "{\"merchant\": \"" + MORTGAGE + "\"}", "{\"from\": \"2020-01\"}")) {
             ToolOutcome outcome = call(turn, "get_yearly_totals", arguments);
             assertThat(outcome.status()).as(arguments).isEqualTo(ToolStatus.INVALID_ARGUMENTS);
         }
@@ -355,6 +374,220 @@ class Edition2WindowTest {
         assertThat(joint).as("its bills, last paid in March 2026, within 45 days of its last statement").isNotEmpty()
                 .anySatisfy(s -> assertThat(text(s.get("lastDate"))).startsWith("2026-03"))
                 .allSatisfy(s -> assertThat(text(s.get("status"))).isEqualTo("ENDED"));
+    }
+
+    // ------------------------------------------------------------------ step 10-12a: the owner's check of 2026-12-07
+
+    /** One call's result as evidence for an answer, as the turn loop keeps it. */
+    private TurnEvidence evidence(OutboundTurn turn, String tool, String arguments) {
+        ToolCall call = new ToolCall(tool, arguments);
+        ToolOutcome outcome = executor.execute(call, turn);
+        assertThat(outcome.status()).as(tool + " " + arguments).isEqualTo(ToolStatus.OK);
+        return new TurnEvidence("", List.of(new TurnEvidence.Result(call, outcome)), turn.refs(), List.of());
+    }
+
+    private static JsonNode result(TurnEvidence evidence) {
+        return JsonMapper.builder().build().readTree(evidence.results().getFirst().outcome().json()).get("result");
+    }
+
+    /**
+     * §17.1, A2 and A1, on the year the owner asked about. One year's row and the total of a one-year range were two
+     * sources ("All spending and income · 2019" and "· 2019–2019"); they are one. And a category's yearly total rests
+     * on three lists (its income, refund and expense rows), which read "its 0 transactions (part 1 of 3) · its 0
+     * transactions (part 2 of 3) · its 232 transactions (part 3 of 3)": the citation keeps all three, since the
+     * figure is their sum, and the page links only those with transactions ({@code ChatPage.test.tsx}).
+     */
+    @Test
+    void oneYearIsOneSourceAndACategorysYearRestsOnListsThatAreMostlyEmpty() {
+        OutboundTurn turn = turns.start();
+        JsonNode all = result(turn, "get_yearly_totals", "{\"fromYear\": 2019, \"toYear\": 2019}");
+        String year = text(all.get("years").get(0).get("ref"));
+        String total = text(all.get("total").get("ref"));
+        assertThat(year).isNotEqualTo(total);
+
+        CitationResolver.CitedAnswer cited = citations.citeFallback("2019 [" + year + "], the range [" + total + "]",
+                turn.refs());
+
+        assertThat(cited.text()).isEqualTo("2019 [1], the range [1]");
+        assertThat(cited.citations()).singleElement()
+                .satisfies(c -> assertThat(((Citation.Total) c).label()).isEqualTo("All spending and income · 2019"));
+
+        JsonNode groceries = result(turn, "get_yearly_totals", "{\"fromYear\": 2019, \"toYear\": 2019, "
+                + "\"category\": \"Groceries\"}").get("years").get(0);
+        Citation.Total source = (Citation.Total) citations.citeFallback("[" + text(groceries.get("ref")) + "]",
+                turn.refs()).citations().getFirst();
+        List<Integer> counts = source.drillDowns().stream().map(Citation.DrillDown::count).toList();
+        System.out.println("Edition 2: Groceries 2019 rests on lists of " + counts + " transactions");
+        assertThat(counts).as("income rows, refund rows, expense rows").hasSize(3).contains(0);
+        assertThat(counts.stream().mapToInt(Integer::intValue).sum()).isEqualTo(groceries.get("count").asInt());
+    }
+
+    /**
+     * §17.1, A4: "your first mortgage payment was on June 1, 2019 [1]", where [1] opened the merchant's total over
+     * 2024-11 to 2026-10. The model marked the merchant's row; the citation is now the payment of that day.
+     */
+    @Test
+    void theMortgagesFirstPaymentMarkedThroughItsRowOpensThatPayment() {
+        OutboundTurn turn = turns.start();
+        TurnEvidence evidence = evidence(turn, "search_transactions", "{\"query\": \"mortgage\", \"limit\": 5}");
+        JsonNode mortgage = named(result(evidence).get("candidates"), "merchant", MORTGAGE);
+        assertThat(text(mortgage.get("firstSeen"))).isEqualTo("2019-06-01");
+        RefRegistryCell row = new RefRegistryCell(turn, text(mortgage.get("ref")));
+        assertThat(row.from()).as("the row's own months are the last 24, not 2019").startsWith("2024-");
+
+        AnswerCheck check = grounding.check("Your first mortgage payment was on June 1, 2019 ["
+                + text(mortgage.get("ref")) + "].", evidence);
+        CitationResolver.CitedAnswer cited = citations.cite(check, turn.refs());
+
+        assertThat(check.grounded()).isTrue();
+        assertThat(cited.text()).isEqualTo("Your first mortgage payment was on June 1, 2019 [1].");
+        assertThat(cited.citations()).singleElement().satisfies(c -> {
+            Citation.CitedTxn txn = ((Citation.Txn) c).txn();
+            assertThat(txn.txnDate()).hasToString("2019-06-01");
+            assertThat(txn.sourceLine().text()).contains("CEDAR RIDGE MORTGAGE");
+        });
+    }
+
+    /** The months a cell's first drill-down names. */
+    private record RefRegistryCell(OutboundTurn turn, String ref) {
+
+        String from() {
+            return ((com.finalysis.chat.tool.RefRegistry.Cell) turn.refs().target(ref).orElseThrow()).drillDowns()
+                    .getFirst().get("from");
+        }
+    }
+
+    /**
+     * §17.3, C1: "How much did I spend on rideshares in the last 5 years?" took one call per merchant, had no row that
+     * was the answer, and ended on the per-turn token limit. One call now returns a row a year for all of them
+     * together, summed in SQL, and each merchant's own total.
+     */
+    @Test
+    void severalMerchantsOverFiveYearsAreOneCallWithARowAYearForAllOfThem() {
+        OutboundTurn turn = turns.start();
+        List<String> names = jdbc.queryForList("SELECT DISTINCT merchant FROM txn WHERE merchant ~ '(UBER|LYFT)' "
+                + "ORDER BY merchant", String.class).stream().map(turn::merchant).distinct().limit(10).toList();
+        assertThat(names).as("edition 2's ride merchants").hasSizeGreaterThanOrEqualTo(2);
+        String range = ", \"fromYear\": 2022, \"toYear\": 2026}";
+
+        ToolOutcome one = call(turn, "get_yearly_totals", "{\"merchants\": [\"" + String.join("\", \"", names)
+                + "\"]" + range);
+        assertThat(one.status()).as(one.json()).isEqualTo(ToolStatus.OK);
+        assertThat(one.shortened()).isFalse();
+        JsonNode together = json.readTree(one.json()).get("result");
+        assertThat(list(together.get("years"))).extracting(y -> y.get("year").asInt())
+                .containsExactly(2022, 2023, 2024, 2025, 2026);
+        assertThat(list(together.get("merchants"))).extracting(m -> text(m.get("merchant")))
+                .containsExactlyElementsOf(names);
+
+        int before = 0;
+        for (String field : List.of("spent", "count")) {
+            BigDecimal total = BigDecimal.ZERO;
+            BigDecimal[] years = {BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO};
+            for (int i = 0; i < names.size(); i++) {
+                ToolOutcome alone = call(turns.start(), "get_yearly_totals", "{\"merchants\": [\"" + names.get(i)
+                        + "\"]" + range);
+                before += field.equals("spent") ? alone.json().length() : 0;
+                JsonNode result = json.readTree(alone.json()).get("result");
+                assertThat(text(together.get("merchants").get(i).get(field)))
+                        .isEqualTo(text(result.get("total").get(field)));
+                total = total.add(money(result.get("total").get(field)));
+                for (int y = 0; y < years.length; y++) {
+                    years[y] = years[y].add(money(result.get("years").get(y).get(field)));
+                }
+            }
+            assertThat(money(together.get("total").get(field))).as(field).isEqualByComparingTo(total);
+            for (int y = 0; y < years.length; y++) {
+                assertThat(money(together.get("years").get(y).get(field))).as(field + " in year " + y)
+                        .isEqualByComparingTo(years[y]);
+            }
+        }
+        assertThat(money(together.get("total").get("spent"))).isPositive();
+        System.out.println("Edition 2: " + names.size() + " ride merchants over five years: one result of "
+                + one.json().length() + " characters, where a call each was " + before + " in " + names.size()
+                + " results");
+        assertThat(one.json().length()).isLessThan(before);
+    }
+
+    /**
+     * §17.3, C2 (d-y07): the recurring filter refused "Netflix", since the stored name is NETFLIX.COM, and the answer
+     * took three calls. The name a user says is now the merchant, in one call, with both prices.
+     */
+    @Test
+    void netflixIsReachedByTheNameAUserSays() {
+        OutboundTurn turn = turns.start();
+        List<JsonNode> netflix = list(result(turn, "get_recurring_charges", "{\"status\": \"ALL\", \"limit\": 25, "
+                + "\"merchant\": \"Netflix\"}").get("items"));
+        assertThat(netflix).isNotEmpty()
+                .allSatisfy(s -> assertThat(text(s.get("merchant"))).isEqualTo("NETFLIX.COM"));
+        assertThat(text(netflix.getFirst().get("firstAmount"))).isEqualTo("9.99");
+        assertThat(text(netflix.getFirst().get("lastAmount"))).isEqualTo("15.49");
+
+        assertThat(text(result(turn, "get_yearly_totals", "{\"merchants\": [\"netflix\"]}").get("merchant")))
+                .isEqualTo("NETFLIX.COM");
+        assertThat(text(named(result(turn, "get_merchant_totals", "{\"merchants\": [\"Cedar Ridge Mortgage\"]}")
+                .get("merchants"), "merchant", MORTGAGE).get("firstSeen"))).isEqualTo("2019-06-01");
+    }
+
+    /**
+     * §17.2, B1 and B2: the raw-figures card printed a line of zeros, with its links, for every year a merchant had
+     * nothing, and left a series' first amount out.
+     */
+    @Test
+    void theRawFiguresCardOnTenYearsFoldsTheEmptyYearsAndShowsASeriesFirstAmount() {
+        OutboundTurn turn = turns.start();
+        TurnEvidence loan = evidence(turn, "get_yearly_totals", "{\"merchants\": [\"" + CAR_LOAN + "\"], "
+                + "\"fromYear\": 2021, \"toYear\": 2026}");
+
+        String card = FallbackAnswer.render(loan);
+
+        assertThat(card.lines().skip(1).toList()).as(card).hasSize(4).satisfies(lines -> {
+            assertThat(lines.get(0)).startsWith("- 2021 · " + CAR_LOAN + " · spent ");
+            assertThat(lines.get(1)).startsWith("- 2022 · " + CAR_LOAN + " · spent ");
+            assertThat(lines.get(2)).isEqualTo("- " + CAR_LOAN + " · no transactions 2023 to 2026");
+            assertThat(lines.get(3)).startsWith("- 2021 to 2026 in total · ");
+        });
+        assertThat(grounding.check(card, loan).ungrounded()).isEmpty();
+
+        String series = FallbackAnswer.render(evidence(turn, "get_recurring_charges", "{\"status\": \"ALL\", "
+                + "\"limit\": 25, \"merchant\": \"Netflix\"}"));
+        assertThat(series).as("d-y07's two prices, on the card").contains("· first 9.99 · typical ")
+                .contains("· last 15.49 · ");
+    }
+
+    // ------------------------------------------------------------------ the size of a call
+
+    /**
+     * What every model call carries before any tool result, on ten years (docs/plans/phase-10.md §17.7): the system
+     * prompt, the context block and the thirteen tool definitions, in the loop's own estimate (three characters a
+     * token, {@code TokenEstimate}). One whole 8 KB result must fit beside it under
+     * {@code max-input-tokens-per-call}, or the loop removes that result entire (§15.7). Printed, so each step that
+     * changes a definition or the prompt can report the figure before and after.
+     */
+    @Test
+    void theFixedPartOfACallLeavesRoomForOneWholeResult() {
+        OutboundTurn turn = turns.start();
+        List<org.springframework.ai.chat.messages.Message> start = prompt.start(
+                guard.check(context.build(turn, TODAY), turn), ChatHistory.NONE,
+                guard.checkText("How much did I spend on rideshares in the last 5 years?"));
+        List<ToolRegistry.Definition> definitions = registry.definitions(CategoryNamesQuery.sorted(turn.categories()));
+        int definitionChars = definitions.stream()
+                .mapToInt(d -> d.name().length() + d.description().length() + d.inputSchema().length()).sum();
+        ToolRegistry.Definition yearly = definitions.stream().filter(d -> d.name().equals("get_yearly_totals"))
+                .findFirst().orElseThrow();
+        int fixed = TokenEstimate.of(start, definitionChars);
+        int result = (com.finalysis.chat.outbound.ToolResultWriter.MAX_BYTES + TokenEstimate.CHARS_PER_TOKEN - 1)
+                / TokenEstimate.CHARS_PER_TOKEN + TokenEstimate.PER_MESSAGE;
+
+        System.out.println("Edition 2: a call's fixed part is " + fixed + " estimated tokens (system prompt "
+                + start.get(0).getText().length() + " characters, context block " + start.get(1).getText().length()
+                + ", 13 tool definitions " + definitionChars + ", of which get_yearly_totals "
+                + (yearly.name().length() + yearly.description().length() + yearly.inputSchema().length())
+                + "); with one whole result " + (fixed + result) + " of " + limits.maxInputTokensPerCall());
+        assertThat(fixed + result).as("the fixed part and one whole 8 KB result, in estimated tokens")
+                .isLessThanOrEqualTo(limits.maxInputTokensPerCall());
+        assertThat(limits.maxInputTokensPerCall() + limits.maxOutputTokens()).as("inside the 14B's context window")
+                .isLessThanOrEqualTo(16_384);
     }
 
     // ------------------------------------------------------------------ the size cap

@@ -223,8 +223,13 @@ class ChatServiceTest {
                 "get_category_totals", "compare_periods");
     }
 
+    /**
+     * Step 10-12a (docs/plans/phase-10.md §17.3): the invented call is never sent back as a tool use (Bedrock refuses
+     * a conversation with one its tool list doesn't declare; {@code UnknownToolTurnTest}). The round is answered in
+     * text, naming the tools that exist, and the turn goes on.
+     */
     @Test
-    void anUnknownToolGetsAnErrorResultAndIsNeverStoredByName() {
+    void anUnknownToolIsAnsweredInTextAndIsNeverStoredByName() {
         model.then(model.toolCalls(call("dismiss_alert", "{\"key\": \"x\"}")),
                 text("I can't change anything; I can only read your data."));
 
@@ -234,8 +239,13 @@ class ChatServiceTest {
             assertThat(tool.name()).isNull();
             assertThat(tool.status()).isEqualTo(ToolStatus.INVALID_ARGUMENTS);
         });
-        assertThat(lastResults(model.prompts().get(1)).getFirst().get("message").stringValue())
-                .isEqualTo(com.finalysis.chat.tool.ToolProblem.NOT_A_TOOL.text());
+        List<Message> second = model.prompts().get(1).getInstructions();
+        assertThat(second).noneMatch(m -> m instanceof ToolResponseMessage);
+        assertThat(second).filteredOn(m -> m instanceof AssistantMessage)
+                .allSatisfy(m -> assertThat(((AssistantMessage) m).getToolCalls()).isEmpty());
+        assertThat(second.get(second.size() - 2).getText()).isEqualTo(TurnLoop.UNKNOWN_TOOL_TURN);
+        assertThat(second.getLast().getText()).startsWith(TurnLoop.UNKNOWN_TOOL).contains("get_alerts")
+                .endsWith(TurnLoop.UNKNOWN_TOOL_INSTRUCTION).doesNotContain("dismiss_alert");
         assertThat(storedCalls()).singleElement().satisfies(row -> {
             assertThat(row).containsEntry("tool", "(unknown)").containsEntry("status", "INVALID_ARGUMENTS");
             assertThat(row.get("arguments").toString()).isEqualTo("{}");

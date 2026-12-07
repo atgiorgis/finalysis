@@ -43,6 +43,23 @@ public class TurnLoop {
             + "Write the answer to the user's question again from the start, briefly, using only figures from this "
             + "turn's tool results.";
 
+    /**
+     * What a round that called only tools that don't exist is answered with, before the names of the tools that do
+     * (docs/plans/phase-10.md §17.3, step 10-12a). Framed as the other automatic messages are.
+     */
+    static final String UNKNOWN_TOOL = AnswerGrounding.AUTOMATIC + "you called a tool that does not exist, so nothing "
+            + "was looked up. The tools are: ";
+
+    /** What follows the names. */
+    static final String UNKNOWN_TOOL_INSTRUCTION = ". Call one of them, or answer the user's question from the "
+            + "results you have.";
+
+    /**
+     * The assistant's side of that round when the model wrote no text with its call: a message can't be empty, and
+     * the call itself is never sent back.
+     */
+    static final String UNKNOWN_TOOL_TURN = "I called a tool that does not exist.";
+
     private final ChatModelClient client;
     private final ToolExecutor executor;
     private final AnswerGrounding grounding;
@@ -265,10 +282,19 @@ public class TurnLoop {
         }
     }
 
-    /** Runs the reply's tool calls in order (or skips them past a limit) and appends both messages. */
+    /**
+     * Runs the reply's tool calls in order (or skips them past a limit) and appends both messages.
+     *
+     * <p>A call to a tool that doesn't exist is never sent back as a tool use (step 10-12a): Bedrock refuses a
+     * conversation that holds a tool use its tool list doesn't declare, which ended the turn (phase-10.md §11). It
+     * still gets its error outcome in the turn's record, and counts as a tool call. Beside real calls it is left out
+     * of the assistant message, and the real ones are answered. Alone, the round is answered in text: what the model
+     * wrote (or {@link #UNKNOWN_TOOL_TURN}), then {@link #UNKNOWN_TOOL} with the tools' names.
+     */
     private void runTools(Run run, ChatModelClient.Reply reply) {
         boolean lastRound = run.rounds >= limits.maxRounds();
         List<ToolResponseMessage.ToolResponse> responses = new ArrayList<>();
+        List<AssistantMessage.ToolCall> known = new ArrayList<>();
         for (AssistantMessage.ToolCall modelCall : reply.toolCalls()) {
             ToolCall call = new ToolCall(modelCall.name(), modelCall.arguments());
             ToolOutcome outcome;
@@ -282,10 +308,23 @@ public class TurnLoop {
                 outcome = executor.execute(call, run.turn);
             }
             run.results.add(new TurnEvidence.Result(call, outcome));
-            responses.add(new ToolResponseMessage.ToolResponse(modelCall.id(), modelCall.name(), outcome.json()));
+            if (registry.find(modelCall.name()).isPresent()) {
+                known.add(modelCall);
+                responses.add(new ToolResponseMessage.ToolResponse(modelCall.id(), modelCall.name(), outcome.json()));
+            }
         }
-        run.messages.add(reply.message());
-        run.messages.add(ToolResponseMessage.builder().responses(responses).build());
+        if (known.size() == reply.toolCalls().size()) {
+            run.messages.add(reply.message());
+            run.messages.add(ToolResponseMessage.builder().responses(responses).build());
+        } else if (!known.isEmpty()) {
+            run.messages.add(reply.message().mutate().toolCalls(known).build());
+            run.messages.add(ToolResponseMessage.builder().responses(responses).build());
+        } else {
+            run.messages.add(reply.message().mutate()
+                    .content(reply.text().isBlank() ? UNKNOWN_TOOL_TURN : reply.text()).toolCalls(List.of()).build());
+            run.messages.add(new UserMessage(UNKNOWN_TOOL + String.join(", ", registry.names())
+                    + UNKNOWN_TOOL_INSTRUCTION));
+        }
     }
 
     /**

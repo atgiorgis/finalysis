@@ -5,6 +5,8 @@ import com.finalysis.chat.outbound.ChatPayloadGuard;
 import com.finalysis.chat.tool.view.OutboundKind;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -48,6 +50,19 @@ public final class GroundedSet {
     public record Value(Kind kind, BigDecimal magnitude, String returned, String ref, String field, int result) {
     }
 
+    /**
+     * A row's first or last seen date and the transaction it is the date of (docs/plans/phase-10.md §17.1, part A4):
+     * a date field with a ref field beside it named after it ({@code firstSeen} and {@code firstSeenTxn}).
+     *
+     * @param ref    the ref of the row that carries the date
+     * @param txnRef the ref of the transaction on that date
+     */
+    public record SeenDate(String ref, LocalDate date, String txnRef) {
+    }
+
+    /** What a date field's transaction ref is named: the field's own name, then this. */
+    static final String TXN_SUFFIX = "Txn";
+
     static final String QUESTION = "(question)";
     static final String ARGUMENTS = "(arguments)";
 
@@ -56,14 +71,17 @@ public final class GroundedSet {
 
     private final List<Value> values;
     private final Set<String> labels;
+    private final List<SeenDate> seenDates;
 
-    private GroundedSet(List<Value> values, Set<String> labels) {
+    private GroundedSet(List<Value> values, Set<String> labels, List<SeenDate> seenDates) {
         this.values = List.copyOf(values);
         this.labels = Set.copyOf(labels);
+        this.seenDates = List.copyOf(seenDates);
     }
 
     public static GroundedSet of(TurnEvidence evidence, ChatPayloadGuard guard) {
         List<Value> values = new ArrayList<>();
+        List<SeenDate> seenDates = new ArrayList<>();
         Set<String> labels = new LinkedHashSet<>(evidence.names());
         List<TurnEvidence.Result> results = evidence.results();
         for (int i = 0; i < results.size(); i++) {
@@ -72,14 +90,19 @@ public final class GroundedSet {
                 continue;
             }
             JsonNode sent = JSON.readTree(r.outcome().json()).get("result");
-            new Walk(guard, values, labels, i).object(sent, r.outcome().view().getClass(), null, "");
+            new Walk(guard, values, labels, seenDates, i).object(sent, r.outcome().view().getClass(), null, "");
             arguments(r.call().arguments(), values);
         }
         Matcher m = WHOLE.matcher(evidence.question() == null ? "" : evidence.question());
         while (m.find()) {
             values.add(new Value(Kind.COUNT, new BigDecimal(new BigInteger(m.group())), null, null, QUESTION, -1));
         }
-        return new GroundedSet(values, labels);
+        return new GroundedSet(values, labels, seenDates);
+    }
+
+    /** The rows' first and last seen dates, each with its transaction's ref. */
+    public List<SeenDate> seenDates() {
+        return seenDates;
     }
 
     public List<Value> values() {
@@ -116,7 +139,8 @@ public final class GroundedSet {
     }
 
     /** One result's walk: the JSON beside the view type's layout. */
-    private record Walk(ChatPayloadGuard guard, List<Value> values, Set<String> labels, int result) {
+    private record Walk(ChatPayloadGuard guard, List<Value> values, Set<String> labels, List<SeenDate> seenDates,
+                        int result) {
 
         void object(JsonNode node, Class<?> type, String outerRef, String outerPath) {
             if (node == null || !node.isObject()) {
@@ -135,6 +159,9 @@ public final class GroundedSet {
                 }
                 String at = path + property.getKey();
                 JsonNode value = property.getValue();
+                if (own && field.kind() == OutboundKind.DATE && value.isString()) {
+                    seenDate(node, fields, property.getKey(), value.stringValue(), ref);
+                }
                 if (field.kind() != null) {
                     if (value.isArray()) {
                         value.values().forEach(v -> leaf(field.kind(), v, node, ref, at));
@@ -152,6 +179,21 @@ public final class GroundedSet {
                 } else {
                     object(value, field.nestedRecord(), ref, at + ".");
                 }
+            }
+        }
+
+        /** A date of a row with its transaction's ref beside it. */
+        private void seenDate(JsonNode row, Map<String, ChatPayloadGuard.Field> fields, String name, String date,
+                              String ref) {
+            ChatPayloadGuard.Field txn = fields.get(name + TXN_SUFFIX);
+            JsonNode txnRef = row.path(name + TXN_SUFFIX);
+            if (txn == null || txn.kind() != OutboundKind.REF || !txnRef.isString()) {
+                return;
+            }
+            try {
+                seenDates.add(new SeenDate(ref, LocalDate.parse(date), txnRef.stringValue()));
+            } catch (DateTimeParseException e) {
+                // not a date: nothing to cite
             }
         }
 

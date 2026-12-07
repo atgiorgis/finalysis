@@ -38,7 +38,8 @@ class YearlyTotalsTest {
 
     private static final Optional<Integer> NO_YEAR = Optional.empty();
     private static final Optional<Long> NO_ID = Optional.empty();
-    private static final Optional<String> NO_MERCHANT = Optional.empty();
+    private static final List<List<String>> NO_MERCHANT = List.of();
+    private static final List<List<String>> DINER = List.of(List.of("FIXTURE DINER"));
 
     private final MockMvc mockMvc;
     private final ImportTestSupport support;
@@ -127,13 +128,17 @@ class YearlyTotalsTest {
         long dining = jdbc.queryForObject("SELECT id FROM category WHERE name = 'Dining'", Long.class);
 
         for (YearlyTotalsService.Parts parts : List.of(
-                YearlyTotalsService.parts(NO_ID, NO_ID, NO_MERCHANT),
-                YearlyTotalsService.parts(Optional.of(card), NO_ID, NO_MERCHANT),
-                YearlyTotalsService.parts(NO_ID, Optional.of(dining), NO_MERCHANT),
-                YearlyTotalsService.parts(NO_ID, NO_ID, Optional.of("FIXTURE DINER")))) {
+                YearlyTotalsService.parts(NO_ID, NO_ID, List.of()),
+                YearlyTotalsService.parts(Optional.of(card), NO_ID, List.of()),
+                YearlyTotalsService.parts(NO_ID, Optional.of(dining), List.of()),
+                YearlyTotalsService.parts(NO_ID, NO_ID, List.of("FIXTURE DINER")),
+                YearlyTotalsService.parts(NO_ID, NO_ID, List.of("FIXTURE DINER", "STREAMCO", "FIXTURE GROCER")))) {
             DrillDownFilter first = parts.spent().getFirst();
+            // each merchant its own entry: the service sums them in one query, the parts list one filter each
+            List<List<String>> merchants = parts.spent().stream().map(DrillDownFilter::merchant)
+                    .flatMap(Optional::stream).map(List::of).toList();
             Year year = years.years(Optional.of(2026), Optional.of(2026), first.accountId(), first.categoryId(),
-                    first.merchant()).years().getFirst();
+                    merchants).years().getFirst();
             BigDecimal spent = BigDecimal.ZERO;
             BigDecimal received = BigDecimal.ZERO;
             int count = 0;
@@ -152,8 +157,7 @@ class YearlyTotalsTest {
             assertThat(year.net()).isEqualByComparingTo(received.subtract(spent));
             assertThat(year.count()).isEqualTo(count);
         }
-        Year diner = years.years(Optional.of(2026), Optional.of(2026), NO_ID, NO_ID, Optional.of("FIXTURE DINER"))
-                .years().getFirst();
+        Year diner = years.years(Optional.of(2026), Optional.of(2026), NO_ID, NO_ID, DINER).years().getFirst();
         assertThat(diner.spent()).as("a merchant's spending").isPositive();
         Year cardYear = years.years(Optional.of(2026), Optional.of(2026), Optional.of(card), NO_ID, NO_MERCHANT)
                 .years().getFirst();
@@ -164,6 +168,57 @@ class YearlyTotalsTest {
         return drillDown.transactionsOverAnyRange(new DrillDownFilter(Optional.empty(),
                 Optional.of(YearMonth.of(2026, 1)), Optional.of(YearMonth.of(2026, 12)), part.bucket(),
                 part.measure(), part.accountId(), part.categoryId(), part.merchant(), false, 0, 1)).total();
+    }
+
+    /**
+     * Step 10-12a (docs/plans/phase-10.md §17.3): several merchants are one sum in each row, made by the query over
+     * all of them, and each merchant's own total is beside it. By hand from the fixture's card lines: the diner's
+     * eight charges are 465.00 and the stream's four 41.46; the diner's first (40.00) and the stream's first (9.99)
+     * are in December 2025.
+     */
+    @Test
+    void severalMerchantsAreOneSumAYearAndEachHasItsOwnTotal() throws Exception {
+        load();
+
+        YearlyTotalsResponse r = years.years(NO_YEAR, NO_YEAR, NO_ID, NO_ID,
+                List.of(List.of("FIXTURE DINER"), List.of("STREAMCO")));
+
+        assertThat(r.years()).extracting(Year::year).containsExactly(2025, 2026);
+        assertThat(r.years().get(0).spent()).isEqualByComparingTo("49.99");
+        assertThat(r.years().get(0).count()).isEqualTo(2);
+        assertThat(r.years().get(1).spent()).isEqualByComparingTo("456.47");
+        assertThat(r.years().get(1).count()).isEqualTo(10);
+        assertThat(r.total().spent()).isEqualByComparingTo("506.46");
+        assertThat(r.total().received()).isEqualByComparingTo("0.00");
+        assertThat(r.total().net()).isEqualByComparingTo("-506.46");
+        assertThat(r.total().count()).isEqualTo(12);
+        assertThat(r.merchants()).extracting(YearlyTotalsResponse.Merchant::names)
+                .containsExactly(List.of("FIXTURE DINER"), List.of("STREAMCO"));
+        assertThat(r.merchants().get(0).total().spent()).isEqualByComparingTo("465.00");
+        assertThat(r.merchants().get(1).total().spent()).isEqualByComparingTo("41.46");
+
+        // two stored names counted as one merchant: one entry, the same sum
+        YearlyTotalsResponse grouped = years.years(NO_YEAR, NO_YEAR, NO_ID, NO_ID,
+                List.of(List.of("FIXTURE DINER", "STREAMCO")));
+        assertThat(grouped.total()).isEqualTo(r.total());
+        assertThat(grouped.merchants()).singleElement()
+                .satisfies(m -> assertThat(m.total()).isEqualTo(r.total()));
+
+        // without a merchant there is no list, and one that is not in the data is zeros, not an error
+        assertThat(years.years(NO_YEAR, NO_YEAR, NO_ID, NO_ID, NO_MERCHANT).merchants()).isEmpty();
+        assertThat(years.years(NO_YEAR, NO_YEAR, NO_ID, NO_ID, List.of(List.of("NO SUCH PLACE"))).total().count())
+                .isZero();
+
+        mockMvc.perform(get("/api/analytics/years").param("merchant", "FIXTURE DINER").param("merchant", "STREAMCO"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total.spent").value("506.46"))
+                .andExpect(jsonPath("$.merchants.length()").value(2))
+                .andExpect(jsonPath("$.merchants[0].names[0]").value("FIXTURE DINER"))
+                .andExpect(jsonPath("$.merchants[0].total.spent").value("465.00"))
+                .andExpect(jsonPath("$.merchants[1].total.spent").value("41.46"));
+        mockMvc.perform(get("/api/analytics/years").param("merchant", "STREAMCO"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total.spent").value("41.46"));
     }
 
     @Test
@@ -191,10 +246,15 @@ class YearlyTotalsTest {
         assertInvalid(() -> years.years(Optional.of(2027), Optional.of(2026), NO_ID, NO_ID, NO_MERCHANT), "toYear");
         assertInvalid(() -> years.years(Optional.of(1999), NO_YEAR, NO_ID, NO_ID, NO_MERCHANT), "fromYear");
         assertInvalid(() -> years.years(NO_YEAR, Optional.of(2100), NO_ID, NO_ID, NO_MERCHANT), "toYear");
-        assertInvalid(() -> years.years(NO_YEAR, NO_YEAR, NO_ID, NO_ID, Optional.of(" ")), "merchant");
-        long dining = jdbc.queryForObject("SELECT id FROM category WHERE name = 'Dining'", Long.class);
-        assertInvalid(() -> years.years(NO_YEAR, NO_YEAR, NO_ID, Optional.of(dining), Optional.of("FIXTURE DINER")),
+        assertInvalid(() -> years.years(NO_YEAR, NO_YEAR, NO_ID, NO_ID, List.of(List.of(" "))), "merchant");
+        assertInvalid(() -> years.years(NO_YEAR, NO_YEAR, NO_ID, NO_ID, List.of(List.of())), "merchant");
+        assertInvalid(() -> years.years(NO_YEAR, NO_YEAR, NO_ID, NO_ID,
+                List.of(List.of("FIXTURE DINER"), List.of("FIXTURE DINER"))), "merchant");
+        assertInvalid(() -> years.years(NO_YEAR, NO_YEAR, NO_ID, NO_ID, java.util.stream.IntStream
+                .rangeClosed(0, YearlyTotalsService.MAX_MERCHANTS).mapToObj(i -> List.of("M" + i)).toList()),
                 "merchant");
+        long dining = jdbc.queryForObject("SELECT id FROM category WHERE name = 'Dining'", Long.class);
+        assertInvalid(() -> years.years(NO_YEAR, NO_YEAR, NO_ID, Optional.of(dining), DINER), "merchant");
         long unknown = jdbc.queryForObject("SELECT max(id) + 1000 FROM account", Long.class);
         assertThatThrownBy(() -> years.years(NO_YEAR, NO_YEAR, Optional.of(unknown), NO_ID, NO_MERCHANT))
                 .isInstanceOf(NotFoundException.class);
