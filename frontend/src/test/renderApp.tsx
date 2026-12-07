@@ -2,7 +2,7 @@ import { render } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { vi } from 'vitest'
 import AppRoutes from '../routes'
-import { fetchFrom, fixtures, selfHostFixture, usageFixture } from './fixtures'
+import { fetchFrom, fixtures, noMerchantGroupsFixture, pendingFixture, selfHostFixture, usageFixture } from './fixtures'
 
 export { usageFixture }
 
@@ -12,7 +12,9 @@ export const SHELL_ROUTES: Record<string, unknown> = {
   '/api/analytics/coverage': fixtures.coverage,
   '/api/accounts': fixtures.accounts,
   '/api/categories': fixtures.categories,
-  '/api/analytics/months': fixtures.months,
+  '/api/analytics/coverage/months': fixtures.coverageMonths,
+  '/api/categorization/pending': pendingFixture,
+  '/api/transactions/uncategorized-merchants': noMerchantGroupsFixture,
   '/api/chat/usage': usageFixture,
   '/api/selfhost': selfHostFixture,
   '/api/dashboard': fixtures.dashboardLatest,

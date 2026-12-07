@@ -225,6 +225,17 @@ export interface CoverageResponse {
   }[]
 }
 
+/**
+ * `GET /api/analytics/coverage/months`: every month from the first covered day to the last with its coverage, oldest
+ * first, however many years (docs/plans/phase-10.md §16.1). The month picker's list; a month no statement covers is
+ * `NONE`.
+ */
+export interface CoverageMonthsResponse {
+  latestMonth: YearMonth | null
+  latestCompleteMonth: YearMonth | null
+  months: { month: YearMonth; coverage: Coverage }[]
+}
+
 export interface MerchantTotalsResponse {
   range: MonthRange | null
   accountId: number | null
@@ -424,6 +435,37 @@ export interface TransactionPage {
   total: number
 }
 
+/** The uncategorized transactions of one merchant; `merchant` is null for the group of those without one. */
+export interface UncategorizedMerchantGroup {
+  merchant: string | null
+  count: number
+  firstDate: IsoDate
+  lastDate: IsoDate
+}
+
+/** `GET /api/transactions/uncategorized-merchants`: `total` groups and `transactions` in all, on every page. */
+export interface UncategorizedMerchantsPage {
+  items: UncategorizedMerchantGroup[]
+  page: number
+  size: number
+  total: number
+  transactions: number
+}
+
+/** `PUT /api/transactions/merchant-category`: how many of the merchant's transactions got the category, how many didn't. */
+export interface MerchantCategoryResult {
+  merchant: string
+  categoryId: number
+  categorized: number
+  left: number
+}
+
+/** `GET /api/categorization/pending`: transactions without a category, and those Corgi hasn't tried yet. */
+export interface CategorizationPending {
+  uncategorized: number
+  waitingForAi: number
+}
+
 export type ReviewItemKind =
   | 'STATEMENT'
   | 'UNPARSED_UPLOAD'
@@ -503,6 +545,19 @@ export const corrections = {
   notTransfer: (id: number) =>
     send<NotTransferResult>('POST', `/api/transactions/${id}/not-transfer`) as Promise<NotTransferResult>,
   undoNotTransfer: (id: number) => send<null>('DELETE', `/api/transactions/${id}/not-transfer`),
+  /** One category for every uncategorized transaction of a merchant; the merchant's rule is made, so future ones follow. */
+  setMerchantCategory: (merchant: string, categoryId: number) =>
+    send<MerchantCategoryResult>('PUT', '/api/transactions/merchant-category', {
+      merchant,
+      categoryId,
+    }) as Promise<MerchantCategoryResult>,
+}
+
+/** An account's closing date (DAT-01): months after it don't wait for its statements. */
+export const accountWrites = {
+  close: (id: number, closedOn: IsoDate) =>
+    send<Account>('PUT', `/api/accounts/${id}/closure`, { closedOn }) as Promise<Account>,
+  reopen: (id: number) => send<Account>('DELETE', `/api/accounts/${id}/closure`) as Promise<Account>,
 }
 
 /** Alert dismissal (ANA-04, V20). */
@@ -981,6 +1036,8 @@ export const reads = {
   details: (month: YearMonth, target: DetailsTarget) =>
     getJson<DashboardDetails>('/api/dashboard/details', { month, ...target }),
   coverage: () => getJson<CoverageResponse>('/api/analytics/coverage'),
+  /** Every month with data and its coverage: the month picker's list, not limited to the totals' range. */
+  coverageMonths: () => getJson<CoverageMonthsResponse>('/api/analytics/coverage/months'),
   months: (params: { from?: YearMonth; to?: YearMonth; accountId?: number } = {}) =>
     getJson<MonthlyTotalsResponse>('/api/analytics/months', params),
   categoryTotals: (params: { from?: YearMonth; to?: YearMonth; accountId?: number; categoryId?: number } = {}) =>
@@ -1000,6 +1057,11 @@ export const reads = {
   categories: () => getJson<Category[]>('/api/categories'),
   transactions: (params: Params = {}) => getJson<TransactionPage>('/api/transactions', params),
   transaction: (id: number | string) => getJson<Transaction>(`/api/transactions/${encodeURIComponent(id)}`),
+  /** The uncategorized transactions grouped by merchant, most transactions first. */
+  uncategorizedMerchants: (params: { page?: number; size?: number } = {}) =>
+    getJson<UncategorizedMerchantsPage>('/api/transactions/uncategorized-merchants', params),
+  /** What waits for a category, and for Corgi. A read: nothing starts. */
+  categorizationPending: () => getJson<CategorizationPending>('/api/categorization/pending'),
   reviewQueue: (params: { kind?: ReviewItemKind; accountId?: number } = {}) =>
     getJson<ReviewQueueResponse>('/api/review-queue', params),
   /** One account's statements, newest period first (step 7d). */

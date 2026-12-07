@@ -126,7 +126,7 @@ function ConversationList({
               <Link to={`/chat/${c.id}`} aria-current={c.id === current ? 'page' : undefined} className="chat-list-item">
                 <span>{c.title ?? 'Untitled conversation'}</span>
                 <span className="muted">
-                  {conversationLine(c, ai)} · {formatDate(c.updatedAt.slice(0, 10))}
+                  {conversationLine(c, ai)} · {formatDate(c.updatedAt.slice(0, 10), true)}
                 </span>
               </Link>
             </li>

@@ -9,7 +9,8 @@ import {
   type UndoResult,
 } from '../api'
 
-const GROUPS: { kind: CategoryKind; label: string }[] = [
+/** The category list's groups, in the order every category picker shows them. */
+export const CATEGORY_GROUPS: { kind: CategoryKind; label: string }[] = [
   { kind: 'EXPENSE', label: 'Spending' },
   { kind: 'INCOME', label: 'Income' },
   { kind: 'TRANSFER', label: 'Transfers' },
@@ -113,7 +114,7 @@ export default function TxnActions({
           Category
           <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} disabled={busy}>
             {!txn.category && <option value="">Choose a category</option>}
-            {GROUPS.map((group) => (
+            {CATEGORY_GROUPS.map((group) => (
               <optgroup key={group.kind} label={group.label}>
                 {categories
                   .filter((c) => c.kind === group.kind)

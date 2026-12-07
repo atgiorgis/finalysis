@@ -58,7 +58,7 @@ function TxnLine({ txn }: { txn: TxnSummary }) {
   const { open } = useTxnSheet()
   return (
     <button type="button" className="txn-row txn-row-wide row-button" onClick={() => open(txn.id)}>
-      <span className="txn-date">{formatDate(txn.txnDate)}</span>
+      <span className="txn-date">{formatDate(txn.txnDate, true)}</span>
       <span className="txn-merchant">
         {txn.rawDescription}
         <span className="txn-meta muted">{txn.accountName}</span>

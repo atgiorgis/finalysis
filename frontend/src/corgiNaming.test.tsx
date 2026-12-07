@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { CategorizationRun, Transaction } from './api'
 import { AI_NAME } from './corgi'
-import { fixtures } from './test/fixtures'
+import { fixtures, merchantGroupsFixture } from './test/fixtures'
 import { renderApp } from './test/renderApp'
 import { conversation, conversations } from './test/chatFixtures'
 
@@ -27,7 +27,9 @@ const aiCategorized: Transaction = {
   categorySource: 'AI',
   categoryModel: 'us.anthropic.claude-haiku-4-5-20251001-v1:0',
 } as Transaction
-const UNCATEGORIZED = '/api/transactions?uncategorized=true&page=0&size=50'
+const UNCATEGORIZED = '/api/transactions/uncategorized-merchants'
+const GROUPS = merchantGroupsFixture([{ merchant: 'TRADER JOE S', count: 2 }])
+const GROUP_ROWS = '/api/transactions?uncategorized=true&merchant=TRADER+JOE+S&page=0&size=50'
 const waiting: Transaction[] = [
   { ...fixtures.transactionDetail, id: 9101, category: null, categorySource: null, aiReviewReason: 'LOW_CONFIDENCE' },
   { ...fixtures.transactionDetail, id: 9102, category: null, categorySource: null, aiReviewReason: 'INVALID_ANSWER' },
@@ -61,11 +63,15 @@ test('rule and you stay as they are', async () => {
 
 test('the review queue’s reasons name Corgi', async () => {
   renderApp('/transactions?view=review', {
-    [UNCATEGORIZED]: { items: waiting, page: 0, size: 50, total: 2 },
+    [UNCATEGORIZED]: GROUPS,
+    [GROUP_ROWS]: { items: waiting, page: 0, size: 50, total: 2 },
     '/api/review-queue': fixtures.reviewQueue,
   })
 
   const section = await screen.findByRole('region', { name: 'Needs a category' })
+  await userEvent
+    .setup()
+    .click(await within(section).findByRole('button', { name: 'Show the transactions of TRADER JOE S' }))
   await within(section).findByText(/Corgi wasn’t sure/)
   expect(section).toHaveTextContent('Corgi’s answers were invalid')
   expect(shown(section)).not.toMatch(NAMES_THE_CATEGORIZER_OTHERWISE)
@@ -101,7 +107,7 @@ test('the run summary and its tooltip name no AI', async () => {
   }
   renderApp(
     '/transactions?view=review',
-    { [UNCATEGORIZED]: { items: waiting, page: 0, size: 50, total: 2 }, '/api/review-queue': fixtures.reviewQueue },
+    { [UNCATEGORIZED]: GROUPS, '/api/review-queue': fixtures.reviewQueue },
     (w) => (w.url === '/api/categorization/run' ? Response.json(run) : undefined),
   )
 

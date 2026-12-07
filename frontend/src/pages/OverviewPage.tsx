@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { reads, type DashboardResponse, type DashboardSlice } from '../api'
 import CategoryDetails from '../components/CategoryDetails'
+import WaitingForCorgi from '../components/categorize/WaitingForCorgi'
 import CashFlowChart from '../components/charts/CashFlowChart'
 import SpendingDonut from '../components/charts/SpendingDonut'
 import DataQualityTile from '../components/DataQualityTile'
@@ -52,6 +53,7 @@ export default function OverviewPage() {
   return (
     <section className="page overview">
       {!(load.state === 'done' && load.dashboard.totals) && <h1>Overview</h1>}
+      <WaitingForCorgi />
       {load.state === 'loading' && <p className="muted">Loading…</p>}
       {load.state === 'error' && <p className="error">Couldn’t load the overview: {load.message}</p>}
       {load.state === 'done' && (

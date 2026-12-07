@@ -174,7 +174,7 @@ test('recurring: how many are active and the first six, as a simple list', async
   expect(within(recurring).getByRole('link', { name: '7 active →' })).toHaveAttribute('href', '/recurring?month=2026-09')
   const rows = within(within(recurring).getByRole('list', { name: 'Active recurring charges' })).getAllByRole('listitem')
   expect(rows).toHaveLength(6)
-  expect(rows[0]).toHaveTextContent('CITY OF ARLINGTON WATER UTIL PMTUtilities · next Oct 22$46.81')
+  expect(rows[0]).toHaveTextContent('CITY OF ARLINGTON WATER UTIL PMTUtilities · next Oct 22, 2026$46.81')
   expect(within(rows[0]).getByRole('link', { name: 'CITY OF ARLINGTON WATER UTIL PMT' })).toHaveAttribute(
     'href',
     '/recurring?month=2026-09&series=1%3ACITY%20OF%20ARLINGTON%20WATER%20UTIL%20PMT',
@@ -203,6 +203,7 @@ test('a partial month with nothing yet: the caveat, no spending, the flags by ac
 test('without statements: one sentence, no tiles', async () => {
   renderApp('/overview', {
     '/api/analytics/coverage': { lastCoveredDay: null, latestMonth: null, latestCompleteMonth: null, accounts: [] },
+    '/api/analytics/coverage/months': { latestMonth: null, latestCompleteMonth: null, months: [] },
     '/api/dashboard': {
       ...fixtures.dashboardLatest,
       month: null,
@@ -265,4 +266,66 @@ test('the KPI cards carry their coloured edge: spending, income, net, savings ra
   expect(
     [...document.querySelectorAll('.kpi-tile')].map((t) => [...t.classList].find((c) => c.startsWith('kpi-edge-'))),
   ).toEqual(['kpi-edge-spend', 'kpi-edge-income', 'kpi-edge-accent', 'kpi-edge-rate'])
+})
+
+// ---------------------------------------------------------------------------- waiting for Corgi (step 10-11)
+
+const CLOUD_STATUS = {
+  ...fixtures.statusOff,
+  ai: { path: 'CLOUD', available: ['CLOUD'], reachable: true, provider: 'bedrock', models: { main: 'm' } },
+}
+
+test('transactions waiting for Corgi are said on the Overview, with a link to Categorize now, and nothing starts', async () => {
+  const { requests, writes } = renderApp('/overview?month=2026-09', {
+    ...SEPTEMBER,
+    '/api/status': CLOUD_STATUS,
+    '/api/categorization/pending': { uncategorized: 2385, waitingForAi: 2385 },
+  })
+
+  const notice = await screen.findByText(/waiting for Corgi/)
+  expect(notice).toHaveTextContent(
+    '2,385 transactions are waiting for Corgi to categorize them. Nothing is sent until you start it: go to Categorize now.',
+  )
+  expect(within(notice).getByRole('link', { name: 'go to Categorize now' })).toHaveAttribute(
+    'href',
+    '/transactions?month=2026-09&view=review',
+  )
+  expect(requests).toContain('/api/categorization/pending')
+  // A read and a link: the run is the user's to start.
+  expect(writes).toEqual([])
+})
+
+test('one transaction waiting is said in the singular', async () => {
+  renderApp('/overview', {
+    ...SEPTEMBER,
+    '/api/status': CLOUD_STATUS,
+    '/api/categorization/pending': { uncategorized: 504, waitingForAi: 1 },
+  })
+
+  expect(await screen.findByText(/waiting for Corgi/)).toHaveTextContent(
+    '1 transaction is waiting for Corgi to categorize it.',
+  )
+})
+
+test('no notice when Corgi has tried them all, though some still need a category from you', async () => {
+  const { requests } = renderApp('/overview?month=2026-09', {
+    ...SEPTEMBER,
+    '/api/status': CLOUD_STATUS,
+    '/api/categorization/pending': { uncategorized: 503, waitingForAi: 0 },
+  })
+
+  await screen.findByRole('heading', { level: 1, name: 'September 2026' })
+  await vi.waitFor(() => expect(requests).toContain('/api/categorization/pending'))
+  expect(screen.queryByText(/waiting for Corgi/)).not.toBeInTheDocument()
+})
+
+test('no notice, and no count read, while Corgi is off', async () => {
+  const { requests } = renderApp('/overview?month=2026-09', {
+    ...SEPTEMBER,
+    '/api/categorization/pending': { uncategorized: 2385, waitingForAi: 2385 },
+  })
+
+  await screen.findByRole('heading', { level: 1, name: 'September 2026' })
+  expect(screen.queryByText(/waiting for Corgi/)).not.toBeInTheDocument()
+  expect(requests).not.toContain('/api/categorization/pending')
 })

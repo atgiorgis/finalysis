@@ -1,11 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { reads, type ReviewQueueResponse, type StatementDetail, type Transaction, type TransactionPage } from '../api'
+import {
+  corrections,
+  reads,
+  type MerchantCategoryResult,
+  type ReviewQueueResponse,
+  type StatementDetail,
+  type Transaction,
+  type TransactionPage,
+  type UncategorizedMerchantGroup,
+  type UncategorizedMerchantsPage,
+} from '../api'
 import CategorizeNow from '../components/categorize/CategorizeNow'
 import { AI_NAME } from '../corgi'
-import { formatDate, formatMoney, formatMonth, formatPeriod } from '../format'
+import { formatCount, formatDate, formatMoney, formatMonth, formatPeriod } from '../format'
 import { monthDays } from '../months'
 import { useDataVersion, useMonth, useShellData } from '../shell/ShellData'
+import { CATEGORY_GROUPS } from '../shell/TxnActions'
 import { useTxnSheet } from '../shell/TxnSheet'
 
 const PAGE_SIZE = 50
@@ -60,14 +71,26 @@ function usePages(query: Record<string, string | number | boolean | undefined> |
   return { items, total, error, more, hasMore: total !== null && items.length < total, loaded: pages.length > 0 }
 }
 
-function TxnRows({ items, showReason = false }: { items: Transaction[]; showReason?: boolean }) {
+/**
+ * `withYear` for a list that can span more than one year (the review list, a statement's rows); a list of one chosen
+ * month leaves the year to its heading (docs/plans/phase-10.md §16.1).
+ */
+function TxnRows({
+  items,
+  showReason = false,
+  withYear = false,
+}: {
+  items: Transaction[]
+  showReason?: boolean
+  withYear?: boolean
+}) {
   const { open } = useTxnSheet()
   return (
     <ul className="txn-list">
       {items.map((t) => (
         <li key={t.id}>
           <button type="button" className="txn-row txn-row-wide row-button" onClick={() => open(t.id)}>
-            <span className="txn-date">{formatDate(t.txnDate)}</span>
+            <span className="txn-date">{formatDate(t.txnDate, withYear)}</span>
             <span className="txn-merchant">
               {t.merchant ?? t.rawDescription}
               <span className="txn-meta muted">
@@ -88,7 +111,7 @@ function TxnRows({ items, showReason = false }: { items: Transaction[]; showReas
 }
 
 function countText(total: number | null, what: string): string {
-  return total === null ? '' : total === 1 ? `1 ${what}` : `${total} ${what}s`
+  return total === null ? '' : total === 1 ? `1 ${what}` : `${formatCount(total)} ${what}s`
 }
 
 /** The statement a `?statement=` filter names, for its chip; null while loading or when it can't be read. */
@@ -204,7 +227,11 @@ function AllTransactions({ month }: { month: string }) {
           <p className="muted">
             {countText(list.total, 'transaction')} {statementId ? 'in this statement' : `in ${formatMonth(month)}`}
           </p>
-          {list.items.length === 0 ? <p>No transactions match.</p> : <TxnRows items={list.items} />}
+          {list.items.length === 0 ? (
+            <p>No transactions match.</p>
+          ) : (
+            <TxnRows items={list.items} withYear={!!statementId} />
+          )}
           {list.hasMore && (
             <button type="button" className="link-button" onClick={() => void list.more()}>
               Show more
@@ -216,14 +243,182 @@ function AllTransactions({ month }: { month: string }) {
   )
 }
 
+/** The uncategorized transactions by merchant, the first page read again after every write; Show more appends. */
+function useMerchantGroups(version: number) {
+  const [pages, setPages] = useState<UncategorizedMerchantsPage[]>([])
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let live = true
+    setError(null)
+    reads
+      .uncategorizedMerchants({ page: 0, size: PAGE_SIZE })
+      .then((page) => live && setPages([page]))
+      .catch((e: Error) => live && setError(e.message))
+    return () => {
+      live = false
+    }
+  }, [version])
+
+  const more = () =>
+    reads
+      .uncategorizedMerchants({ page: pages.length, size: PAGE_SIZE })
+      .then((page) => setPages((current) => [...current, page]))
+      .catch((e: Error) => setError(e.message))
+
+  const groups = pages.flatMap((p) => p.items)
+  const total = pages[0]?.total ?? null
+  return {
+    groups,
+    total,
+    transactions: pages[0]?.transactions ?? null,
+    error,
+    more,
+    hasMore: total !== null && groups.length < total,
+    loaded: pages.length > 0,
+  }
+}
+
+const NO_MERCHANT = 'No merchant'
+
+/** What assigning a category to a merchant did, from the response's counts. */
+export function merchantCategoryText(result: MerchantCategoryResult, category: string): string {
+  const left =
+    result.left === 0
+      ? ''
+      : ` ${result.left === 1 ? '1 is' : `${formatCount(result.left)} are`} left: open ${result.left === 1 ? 'it' : 'them'} to set ${result.left === 1 ? 'it' : 'each one'}.`
+  if (result.categorized === 0) {
+    return `No ${result.merchant} transaction changed.${left}`
+  }
+  return `${countText(result.categorized, 'transaction')} of ${result.merchant} saved as ${category}, and future ones will follow.${left}`
+}
+
+/** A merchant's uncategorized transactions, each opening its sheet; read only when the group is opened. */
+function MerchantTxns({ merchant }: { merchant: string | null }) {
+  const { version } = useDataVersion()
+  const list = usePages(
+    merchant === null ? { uncategorized: true, noMerchant: true } : { uncategorized: true, merchant },
+    version,
+  )
+  return (
+    <div className="merchant-group-txns">
+      {list.error && <p className="error">Couldn’t load them: {list.error}</p>}
+      {!list.error && !list.loaded && <p className="muted">Loading…</p>}
+      {list.loaded && <TxnRows items={list.items} showReason withYear />}
+      {list.hasMore && (
+        <button type="button" className="link-button" onClick={() => void list.more()}>
+          Show more
+        </button>
+      )}
+    </div>
+  )
+}
+
 /**
- * What waits for you (ING-07, CAT-02, CAT-08): transactions without a category, and Transfer-category ones with no
- * match. Each opens its sheet, where it is corrected. Every month, not only the one picked.
+ * One merchant of the review list (docs/plans/phase-10.md §16.1): its count and dates, one action that gives all of its
+ * transactions a category, and its individual transactions on request. The group without a merchant has no action.
+ */
+function MerchantGroup({
+  group,
+  onAssigned,
+}: {
+  group: UncategorizedMerchantGroup
+  onAssigned: (text: string) => void
+}) {
+  const { categories } = useShellData()
+  const { dataChanged } = useDataVersion()
+  const [shown, setShown] = useState(false)
+  const [categoryId, setCategoryId] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const name = group.merchant ?? NO_MERCHANT
+  const dates =
+    group.firstDate === group.lastDate
+      ? formatDate(group.firstDate, true)
+      : `${formatDate(group.firstDate, true)} to ${formatDate(group.lastDate, true)}`
+
+  const assign = async (e: FormEvent) => {
+    e.preventDefault()
+    const chosen = categories.find((c) => String(c.id) === categoryId)
+    if (!chosen || group.merchant === null) {
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      onAssigned(merchantCategoryText(await corrections.setMerchantCategory(group.merchant, chosen.id), chosen.name))
+      dataChanged()
+    } catch (problem) {
+      setError((problem as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <li className="merchant-group">
+      <div className="merchant-group-head">
+        <span className="merchant-group-name">
+          {name}
+          <span className="txn-meta muted">
+            {countText(group.count, 'transaction')} · {dates}
+          </span>
+        </span>
+        <button
+          type="button"
+          className="button-secondary"
+          aria-expanded={shown}
+          aria-label={`${shown ? 'Hide' : 'Show'} the transactions of ${name}`}
+          onClick={() => setShown((v) => !v)}
+        >
+          {shown ? 'Hide transactions' : 'Show transactions'}
+        </button>
+      </div>
+      {group.merchant === null ? (
+        <p className="muted">No merchant was read from these, so each one is set on its own.</p>
+      ) : (
+        <form className="merchant-group-assign" onSubmit={(e) => void assign(e)}>
+          <label>
+            <span className="visually-hidden">Category for {name}</span>
+            <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} disabled={busy}>
+              <option value="">Choose a category</option>
+              {CATEGORY_GROUPS.map((kind) => (
+                <optgroup key={kind.kind} label={kind.label}>
+                  {categories
+                    .filter((c) => c.kind === kind.kind)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <button type="submit" className="button-primary" disabled={busy || !categoryId}>
+            {busy ? 'Saving…' : group.count === 1 ? 'Assign' : `Assign to all ${formatCount(group.count)}`}
+          </button>
+        </form>
+      )}
+      {error && (
+        <p role="alert" className="error">
+          Couldn’t save it: {error}
+        </p>
+      )}
+      {shown && <MerchantTxns merchant={group.merchant} />}
+    </li>
+  )
+}
+
+/**
+ * What waits for you (ING-07, CAT-02, CAT-08): transactions without a category, grouped by merchant, and
+ * Transfer-category ones with no match. Every month, not only the one picked.
  */
 function Review({ queue }: { queue: Load<ReviewQueueResponse> }) {
   const { version } = useDataVersion()
   const { open } = useTxnSheet()
-  const uncategorized = usePages({ uncategorized: true }, version)
+  const uncategorized = useMerchantGroups(version)
+  const [assigned, setAssigned] = useState<string | null>(null)
 
   const suggested =
     queue.state === 'done' ? queue.value.items.filter((i) => i.kind === 'SUGGESTED_ONE_SIDED_TRANSFER') : []
@@ -234,15 +429,27 @@ function Review({ queue }: { queue: Load<ReviewQueueResponse> }) {
     <>
       <section className="card" aria-labelledby="review-uncategorized">
         <h2 id="review-uncategorized">Needs a category</h2>
-        <CategorizeNow uncategorized={uncategorized.total} />
+        <CategorizeNow uncategorized={uncategorized.transactions} />
+        {assigned && (
+          <p role="status" className="import-done">
+            {assigned}
+          </p>
+        )}
         {uncategorized.error && <p className="error">Couldn’t load them: {uncategorized.error}</p>}
         {uncategorized.loaded &&
-          (uncategorized.items.length === 0 ? (
+          (uncategorized.groups.length === 0 ? (
             <p>Every transaction has a category.</p>
           ) : (
             <>
-              <p className="muted">{countText(uncategorized.total, 'transaction')}, every month</p>
-              <TxnRows items={uncategorized.items} showReason />
+              <p className="muted">
+                {countText(uncategorized.transactions, 'transaction')} from {countText(uncategorized.total, 'merchant')},
+                every month. A category you assign here goes to all of a merchant’s transactions, and to future ones.
+              </p>
+              <ul className="merchant-groups">
+                {uncategorized.groups.map((group) => (
+                  <MerchantGroup key={group.merchant ?? ''} group={group} onAssigned={setAssigned} />
+                ))}
+              </ul>
             </>
           ))}
         {uncategorized.hasMore && (
@@ -275,7 +482,7 @@ function Review({ queue }: { queue: Load<ReviewQueueResponse> }) {
                   return (
                     <li key={item.key as string}>
                       <button type="button" className="txn-row txn-row-wide row-button" onClick={() => open(txn.id)}>
-                        <span className="txn-date">{formatDate(txn.txnDate)}</span>
+                        <span className="txn-date">{formatDate(txn.txnDate, true)}</span>
                         <span className="txn-merchant">
                           {txn.rawDescription}
                           <span className="txn-meta muted">{txn.accountName}</span>

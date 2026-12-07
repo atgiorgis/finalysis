@@ -9,10 +9,7 @@ import {
   type StatusResponse,
   type YearMonth,
 } from '../api'
-import { addMonths, isYearMonth } from '../months'
-
-/** The most months the picker offers: the analytics endpoints' range limit. */
-const MAX_MONTHS = 24
+import { isYearMonth } from '../months'
 
 export interface PickerMonth {
   month: YearMonth
@@ -25,7 +22,10 @@ export interface ShellData {
   accounts: Account[]
   /** Every category, for the filters and the category picker; empty if the read failed. */
   categories: Category[]
-  /** Months with data, oldest first, with their coverage; empty while loading or without statements. */
+  /**
+   * Every month with data, oldest first, with its coverage, however many years; empty while loading or without
+   * statements. A month no statement covers is left out, so it can't be chosen.
+   */
   months: PickerMonth[]
   loading: boolean
   error: string | null
@@ -63,15 +63,6 @@ const VersionContext = createContext<{
   statusChanged: async () => {},
 })
 
-/** The first month any account has data, from coverage: the earliest `firstDay`. */
-function firstMonth(coverage: CoverageResponse): YearMonth | null {
-  const months = coverage.accounts
-    .map((account) => account.firstDay?.slice(0, 7))
-    .filter((month): month is string => !!month)
-    .sort()
-  return months[0] ?? null
-}
-
 /** Loads what every tab shares once: status (the AI mode), coverage, accounts and the picker's months. */
 export function ShellDataProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<ShellData>(EMPTY)
@@ -81,22 +72,16 @@ export function ShellDataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let live = true
     async function load() {
-      const [status, coverage, accounts, categories] = await Promise.all([
+      // The months come from their own read, one row a month and no totals (docs/plans/phase-10.md §16.1). The totals
+      // read is limited to 24 months a request, and listing the months through it once cut the picker to 24 too.
+      const [status, coverage, accounts, categories, coverageMonths] = await Promise.all([
         reads.status(),
         reads.coverage(),
         reads.accounts(),
         reads.categories().catch(() => [] as Category[]),
+        reads.coverageMonths(),
       ])
-      let months: PickerMonth[] = []
-      const latest = coverage.latestMonth
-      const first = firstMonth(coverage)
-      if (latest && first) {
-        const earliestOffered = addMonths(latest, -(MAX_MONTHS - 1))
-        const from = first > earliestOffered ? first : earliestOffered
-        months = (await reads.months({ from, to: latest })).months
-          .filter((m) => m.coverage !== 'NONE')
-          .map((m) => ({ month: m.month, coverage: m.coverage }))
-      }
+      const months: PickerMonth[] = coverageMonths.months.filter((m) => m.coverage !== 'NONE')
       if (live) {
         setData({ status, coverage, accounts, categories, months, loading: false, error: null })
       }

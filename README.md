@@ -87,7 +87,7 @@ threshold), checks the Safeway duplicate and Spotify's price increase to the cen
 restores the duplicate. Money is compared in whole cents.
 Setup is strict, so a second run without a reset fails.
 
-**Newman runs with AI off** (no `aws` profile). Every AI request in the run asserts `status: OFF`
+**Newman runs with AI off** (no `aws` profile: the backend is started without `SPRING_PROFILES_ACTIVE=aws`). Every AI request in the run asserts `status: OFF`
 and 0 calls, so the run never reaches Bedrock. **12. Chat (AI off)** creates, reads and deletes a
 conversation, checks that a turn returns the `ai-off` problem (503) and stores nothing, that a
 question over 1,000 characters is a 400, and that no chat request changes data: six reads (months,
@@ -100,16 +100,16 @@ the chat requests and compared field by field after them. Three folders are manu
 The run uses a **throwaway vault** (Phase 8): start the backend with the vault in a new temporary directory, so the run
 begins with an empty database. **0. Vault setup** sets it up with a random password and stops the whole run unless the
 backend reports a vault that is not set up; **14. Vault and login** (lock, the 423s, unlock, password change, recovery) leaves it unlocked, and
-**15. Settings → Corgi** runs last: the path switches and their refusals (Cloud without the `aws` profile, a
+**15. Settings → Corgi** runs last: the path switches and their refusals (Cloud without the `aws` profile, `SPRING_PROFILES_ACTIVE=aws`, a
 Self-hosted name that is a web address, a bad region), Local with no Ollama running and Self-hosted on a `.invalid`
 name (never resolves, so nothing leaves the machine), the server's status, Start and Stop refused without the `aws`
-profile (`selfhost-unavailable`), Test naming the host it tried, and the 423s while locked. It expects no Ollama on
+profile (`SPRING_PROFILES_ACTIVE=aws`; `selfhost-unavailable`), Test naming the host it tried, and the 423s while locked. It expects no Ollama on
 this machine, and leaves Corgi off. Postgres.app with PostgreSQL 17 is needed ([The vault's
 Postgres](#the-vaults-postgres-phase-8)).
 
 ```sh
 export FINALYSIS_VAULT_DIR="$(mktemp -d)/vault"          # a new, empty vault each run
-(cd backend && ./mvnw spring-boot:run)                    # in another terminal, without the aws profile
+(cd backend && ./mvnw spring-boot:run)                    # in another terminal, without the aws profile (no SPRING_PROFILES_ACTIVE=aws)
 npx newman run postman/Finalysis.postman_collection.json \
     -e postman/Finalysis-Local.postman_environment.json --working-dir . \
     --folder "0. Vault setup" --folder "1. Setup" --folder "2. Accounts" --folder "3. CSV mappings and preview" \
@@ -247,10 +247,19 @@ listed as expected.
   the accounts closed along the way. Its rows are not in the repo: the script first runs `scripts/gen-sample-data.py`
   (`python3`, standard library only), which writes `sample-data/edition-2/` (git-ignored) from the seed in
   `sample-data/edition-2.lock` and refuses a result whose checksum isn't the lock's. The last six months are edition 1
-  byte for byte. Give it a vault of its own, so your usual vault's folder is never opened: stop the backend, start it
-  with `FINALYSIS_VAULT_DIR="$HOME/Library/Application Support/Finalysis/vault-edition-2" ./mvnw spring-boot:run`, set
-  that vault up in the app, then run `scripts/load-sample-data.sh --edition 2`. Start the backend without
-  `FINALYSIS_VAULT_DIR` to go back.
+  byte for byte. Give it a vault of its own, so your usual vault's folder is never opened: stop the backend and start it
+  on the new vault, with the `aws` profile if Corgi is to run on Cloud:
+
+  ```sh
+  cd backend && SPRING_PROFILES_ACTIVE=aws \
+    FINALYSIS_VAULT_DIR="$HOME/Library/Application Support/Finalysis/vault-edition-2" ./mvnw spring-boot:run
+  ```
+
+  Leave `SPRING_PROFILES_ACTIVE=aws` out to start it without Cloud. Set that vault up in the app, then run
+  `scripts/load-sample-data.sh --edition 2`. **A new vault selects Local**, whatever profile the backend runs with, so
+  to use Cloud choose it in Settings → Corgi; nothing is categorized by Corgi until a path that can run is selected and
+  you choose "Categorize now" (the Overview says how many transactions wait). Start the backend without
+  `FINALYSIS_VAULT_DIR` to go back to your usual vault.
 - Each file's import time is printed, and the total at the end.
 - It needs `curl` and macOS's `plutil`, nothing to install. `SampleDataLoaderScriptTest` runs it against a fake backend
   in `./mvnw verify`.
@@ -261,7 +270,9 @@ Eight tabs behind the menu button, dark by default with a light switch, one resp
 UI-02, UI-03, UI-05, UI-07). Every figure on screen comes from the API as a string: the frontend never computes a
 total, average or percent (a test fails any screen file that parses a value into a number). Screenshots are from the
 synthetic sample data. The month picker, the cloud-AI strip (whenever cloud AI is on, UI-05) and the menu are on every
-tab.
+tab. The picker is year first, then month, and reaches every month with data however many years there are
+(`GET /api/analytics/coverage/months`); a month with no statements is listed and can't be chosen, a partial one is
+marked. Dates in a list that can span more than one year show the year.
 
 ### Overview
 
@@ -270,7 +281,9 @@ tab.
 The month's spending, income, net and savings rate with their change from last month, six months of cash flow, where
 the money went by category, the newest alerts, recurring charges and the data-quality tile, all from one read
 (`GET /api/dashboard`). A category, Other or Uncategorized opens its details: its trend, top merchants, and its
-transactions with a ✓ when they add up to the figure clicked (`GET /api/dashboard/details`, UI-04).
+transactions with a ✓ when they add up to the figure clicked (`GET /api/dashboard/details`, UI-04). While a path is
+selected and transactions wait for Corgi, a notice says how many and links to **Categorize now**; no model call starts
+by itself.
 
 <img src="docs/screenshots/overview-phone.png" alt="Overview at 375 px" width="240">
 
@@ -279,7 +292,9 @@ transactions with a ✓ when they add up to the figure clicked (`GET /api/dashbo
 ![Transactions, September 2026](docs/screenshots/transactions.png)
 
 The month's transactions with category and account filters, or one statement's. **To review** lists what needs a
-category, every month, with why it waits, and **Categorize now** runs the rules and Corgi over them. A row opens its
+category, every month, one row per merchant with its count and dates: one action gives all of a merchant's
+transactions a category (and future ones follow), and "Show transactions" opens them one by one, with why each
+waits. **Categorize now** runs the rules and Corgi over them. A row opens its
 sheet: the statement and the line it came from (UI-04), the category and who set it (a rule, you, or Corgi), and the
 corrections (set a category, undo, not a transfer).
 
@@ -290,7 +305,9 @@ corrections (set a category, undo, not a transfer).
 Choose an account (or add one), drop one statement file, and see the import's result as the API returns it. A CSV
 without a mapping shows its first rows and the suggested mapping; when the sign is a guess, you say which way the file
 prints purchases. Below: the review queue (statements to review, uploads not recognized, transfer matches) and the
-statements by account, each with delete (UI-02).
+statements by account, each with delete (UI-02). Under an account's name is its closing date: "Mark as closed" with a
+date, or on a closed account its date with "Change date" and "Reopen". Months after it don't wait for that account's
+statements.
 
 ### Alerts and Recurring
 
@@ -685,9 +702,9 @@ Applied migrations are never edited. Every schema change is a new migration.
 | `POST` | `/api/access/login` | `{password}` on the phone's HTTPS listener only: the vault's password; a new session cookie | 204 | `wrong-password`, `too-many-attempts`, `lan-only` |
 | `GET` | `/api/access/session` | `{authenticated, lan}`: whether this browser needs to log in | 200 | — |
 | `PUT` | `/api/vault/settings` | `{idleLockMinutes}` (1 to 240) while unlocked: saved in `app_setting`, in force at once | 204 | `setting-invalid` |
-| `PUT` | `/api/settings/ai` | `{path, selfhostName, selfhostRegion}` while unlocked: switch where Corgi runs, without a restart. A path that isn't available (Cloud without the `aws` profile), Self-hosted without a valid Tailscale name, or a malformed region is a 400; the name and region are kept across switches. Waits up to 60 s for a running categorization or chat answer | 200 (the `ai` block, as in `/api/status`) | `ai-busy` |
+| `PUT` | `/api/settings/ai` | `{path, selfhostName, selfhostRegion}` while unlocked: switch where Corgi runs, without a restart. A path that isn't available (Cloud without the `aws` profile, `SPRING_PROFILES_ACTIVE=aws`), Self-hosted without a valid Tailscale name, or a malformed region is a 400; the name and region are kept across switches. Waits up to 60 s for a running categorization or chat answer | 200 (the `ai` block, as in `/api/status`) | `ai-busy` |
 | `GET` | `/api/selfhost` | The Self-hosted server found by its tag in the saved region: `controls` and `reason` (why Start and Stop can't be used), `state`, `progress` while starting (naming the host it tried), `instanceType`, `minutesRunning`, `hourlyRate`, `estimatedCost`, `line`, `storageNote`, `note`. Never fails: what can't be read is the `reason` | 200 | — |
-| `POST` | `/api/selfhost/start` | Start the server when it's stopped (needs the `aws` profile); a no-op while starting or running | 202 (the status) | `selfhost-unavailable` |
+| `POST` | `/api/selfhost/start` | Start the server when it's stopped (needs the `aws` profile, `SPRING_PROFILES_ACTIVE=aws`); a no-op while starting or running | 202 (the status) | `selfhost-unavailable` |
 | `POST` | `/api/selfhost/stop` | Stop it when it's starting or running; a no-op otherwise | 202 (the status) | `selfhost-unavailable` |
 | `POST` | `/api/selfhost/test` | `{name}`: Ollama's version on that Tailscale name. A status check the watchdog doesn't count; the message names the host tried | 200 `{reachable, version, message}` | — |
 | `POST` | `/api/accounts` | Register an account (DAT-01); one per institution, type and last four | 201, `Location` | `account-exists` |
@@ -720,7 +737,9 @@ Applied migrations are never edited. Every schema change is a new migration.
 | `POST` | `/api/transactions/{id}/not-transfer` | Mark a txn not a transfer: removes its link (rejecting a MATCHED pair), excludes it from detection, and clears a rule or AI category of Transfer kind (a category you set stays) | 200 `{txnId, transferExcluded, removedLinkId}` | — |
 | `DELETE` | `/api/transactions/{id}/not-transfer` | Undo it; the next detection run may link the txn, and the next rules pass may categorize it | 204 | — |
 | `GET` | `/api/review-queue` | Everything waiting for the user, across accounts; `?kind=`, `?accountId=` filter. See [Review queue](#review-queue) | 200 | — |
-| `GET` | `/api/transactions` | List txns, newest first, paged (`?page=`, `?size=` up to 200); filters `accountId`, `statementId`, `categoryId`, `uncategorized`, `source=RULE\|AI\|USER`, `isTransfer`, `from`, `to`, `merchant` | 200 `{items, page, size, total}` | — |
+| `GET` | `/api/transactions` | List txns, newest first, paged (`?page=`, `?size=` up to 200); filters `accountId`, `statementId`, `categoryId`, `uncategorized`, `source=RULE\|AI\|USER`, `isTransfer`, `from`, `to`, `merchant`, `noMerchant` (only txns without a merchant) | 200 `{items, page, size, total}` | — |
+| `GET` | `/api/transactions/uncategorized-merchants` | The txns without a category, one row per merchant (`merchant`, null for those without one; `count`, `firstDate`, `lastDate`), most txns first, paged (`?page=`, `?size=` up to 200): the review list on years of data | 200 `{items, page, size, total, transactions}` | — |
+| `PUT` | `/api/transactions/merchant-category` | `{merchant, categoryId}`: one category for every uncategorized txn of a merchant. It is the correction below, once for each direction the merchant has uncategorized txns in: your category on the newest one, the merchant's correction rule, and the rules run, so the rest and future ones follow. The rule is never made from a txn marked not a transfer | 200 `{merchant, categoryId, categorized, left}` | `category-invalid` |
 | `GET` | `/api/transactions/{id}` | One txn: merchant, category (`id`, `name`, `kind`), `categorySource`, the rule behind a RULE category, the model and confidence behind an AI one, `aiReviewReason`, `isTransfer`, `transferExcluded`, its `statement` (`{id, periodStart, periodEnd}`) and `sourceLine` (`{number, text}`) | 200 | — |
 | `PUT` | `/api/transactions/{id}/category` | `{categoryId, applyToMerchant}`: set your category (USER). By default also creates or updates a correction rule for the merchant and direction, so its other txns follow (CAT-04) | 200 `{txn, ruleId, ruleAction, otherTxnsUpdated, otherTxnsKeptUser, otherTxnsKeptOtherRule}` | `category-invalid` |
 | `DELETE` | `/api/transactions/{id}/category` | Clear your category; the rules run for the txn. `?removeRule=true` also deletes the merchant's correction rule and re-runs its rules | 200 `{txn, ruleId, ruleAction, otherTxnsUpdated}` | — |
@@ -729,6 +748,7 @@ Applied migrations are never edited. Every schema change is a new migration.
 | `POST` | `/api/categorization/rules` | Create a USER rule, applied at once; `matchCount`, `winCount` and `shadowedBy` say what it does | 201, `Location` | `rule-invalid`, `category-invalid`, `rule-exists` |
 | `PATCH` | `/api/categorization/rules/{id}` | Change a user rule; a seeded rule accepts only `active` | 200 | `rule-invalid`, `category-invalid`, `rule-exists`, `rule-seeded` |
 | `DELETE` | `/api/categorization/rules/{id}` | Delete a user rule; its txns are re-evaluated | 204 | `rule-seeded` |
+| `GET` | `/api/categorization/pending` | Counts only, nothing runs: `uncategorized` (txns without a category) and `waitingForAi` (those the next AI run would send: a merchant, not a transfer, not already left for review, not a person-to-person payment or held back by redaction). The Overview's notice reads it | 200 `{uncategorized, waitingForAi}` | — |
 | `POST` | `/api/categorization/run` | Run every stage now. `?reclean=true` re-cleans merchants first, `?ai=false` skips the AI, `?force=true` asks the AI again for txns it answered or left for review | 200: rules-stage counts, an `ai` block (`status` `OFF` when AI is off), the chat search index refresh (`searchIndex`) and a `summary` counted in Java: `{categorized, toReview, heldBack, modelCalls, merchantsIndexed}` | — |
 | `PUT` | `/api/accounts/{id}/closure` | `{closedOn}`: the account's last open day; coverage expects no statement after it (idempotent) | 200 | — |
 | `DELETE` | `/api/accounts/{id}/closure` | Reopen the account (idempotent) | 200 | — |
@@ -739,6 +759,7 @@ Applied migrations are never edited. Every schema change is a new migration.
 | `GET` | `/api/analytics/trends` | Month over month, trailing 3 and 6 complete months, year over year; `?month=&accountId=&categoryId=` | 200 | — |
 | `GET` | `/api/analytics/transactions` | The txns behind any total, newest first, paged (`?size=` up to 200); `?month=` or `?from=&to=`, `bucket`, `measure=SPENT\|RECEIVED`, `accountId`, `categoryId`, `merchant`, `noMerchant` | 200 | — |
 | `GET` | `/api/analytics/coverage` | Covered spans, gaps and flagged statements per account | 200 | — |
+| `GET` | `/api/analytics/coverage/months` | Every month from the first covered day to the last with its coverage (`COMPLETE`, `PARTIAL`, `NONE`), oldest first; no totals, so it is not under the 24-month range limit. The month picker's list | 200 `{latestMonth, latestCompleteMonth, months}` | — |
 | `GET` | `/api/analytics/recurring` | Monthly recurring charges; `?status=ACTIVE\|ENDED\|ALL&accountId=&limit=` (50, at most 100) | 200 | — |
 | `GET` | `/api/dashboard` | The Overview in one read: `?month=` (default the latest); totals, changes from last month, six months of cash flow, spending slices (Other and Uncategorized included), newest alerts, recurring charges. Every figure equals its own endpoint's | 200 | — |
 | `GET` | `/api/dashboard/details` | One Overview figure's panel: `?month=` with `categoryId`, `uncategorized=true` or `line=INCOME`; total, share, trailing average, six-month trend, top merchants, and the drill-down whose rows add up to it | 200 | — |
@@ -803,7 +824,7 @@ returned.
 | 409 | `file-mismatch` | The file sent to keep isn't the one the statement was imported from; nothing is stored | Choose the statement's own file |
 | 409 | `no-vault` | Keeping a copy with the vault off (the plain dev database): there is no encrypted volume | Turn the vault on, or leave the file |
 | 409 | `ai-busy` | Switching paths while a categorization run or a chat answer is still running after 60 s; nothing changed | Try again when it has finished |
-| 409 | `selfhost-unavailable` | Start or Stop can't be done; `detail` says why: no `aws` profile, no region, no server or two tagged, still stopping, the zone has no free capacity of its type (a stopped instance stays in its zone), or an IAM refusal | Follow the detail: wait and retry, recreate the server in another zone, or fix the IAM statements |
+| 409 | `selfhost-unavailable` | Start or Stop can't be done; `detail` says why: no `aws` profile (`SPRING_PROFILES_ACTIVE=aws`), no region, no server or two tagged, still stopping, the zone has no free capacity of its type (a stopped instance stays in its zone), or an IAM refusal | Follow the detail: wait and retry, recreate the server in another zone, or fix the IAM statements |
 | 422 | `setting-invalid` | An auto-lock setting outside 1 to 240 minutes | Send a value in range |
 | 422 | `password-rejected` | A new vault password under 12 or over 256 characters; one of the 1,000 most common passwords, once or repeated, with only digits or symbols added before or after (`dragondragon`, `!!monkey2024`); or, at password change, one containing an account's name or institution (four letters or more, ignoring case, spaces and punctuation). Never quotes the password | Choose another password |
 | 409 | `vault-state` | Setup on a vault that exists, unlock or recovery on one that isn't locked, password change while locked, or anything with the vault off | Read `GET /api/status` for the state |
@@ -1346,7 +1367,7 @@ Categorization also feeds the review queue with Transfer-kind txns that have no 
 ### Turning on cloud AI
 
 Cloud is one of [Corgi's three paths](#corgis-three-paths), and the only one that sends anything to a third party.
-It can be chosen in Settings → Corgi only when the backend runs with the `aws` profile; without it, Settings offers
+It can be chosen in Settings → Corgi only when the backend runs with the `aws` profile (`SPRING_PROFILES_ACTIVE=aws`); without it, Settings offers
 Self-hosted and Local, and `GET /api/status`'s `ai.available` doesn't list `CLOUD`:
 
 ```sh
@@ -1443,6 +1464,7 @@ drill-down cells, exactly the five expected alerts and exactly the eight recurri
 | `GET /api/analytics/trends` | Is this month unusual? Per category and in total: the previous month, the change, the trailing 3 and 6 complete months, the same month last year |
 | `GET /api/analytics/transactions` | Which txns make up this number? The drill-down behind any cell, each txn with its bucket; `total` equals the cell |
 | `GET /api/analytics/coverage` | Which days do my statements cover? Covered spans, gaps and flagged statements per account |
+| `GET /api/analytics/coverage/months` | Which months can I look at? Every month with its coverage, however many years; the totals stay limited to 24 months a request |
 | `GET /api/analytics/recurring` | What am I subscribed to? Monthly charges per account and merchant |
 | `GET /api/alerts` | What looks wrong? Rule-based alerts, each with the numbers that triggered it |
 
@@ -1581,7 +1603,7 @@ query, which brought a 24-month alert list from about 550 ms to about 220 ms the
 
 Ask questions about your own data in plain English ("how much did I spend on groceries last month?", "any coffee
 shops showing up a lot?"). Requirements CHT-01 to CHT-06 and ANA-05; design in
-[docs/plans/phase-6.md](docs/plans/phase-6.md). Chat needs cloud AI (`aws` profile, see
+[docs/plans/phase-6.md](docs/plans/phase-6.md). Chat needs cloud AI (the `aws` profile, `SPRING_PROFILES_ACTIVE=aws`, see
 [Turning on cloud AI](#turning-on-cloud-ai)); with AI off a question returns 503 `ai-off`, and the monthly summary
 falls back to its Java template.
 
@@ -1646,7 +1668,7 @@ Java fallback was shown). The dev-to-holdout gap was zero. Details and every run
 
 Where Corgi runs is its **path**, chosen in Settings → Corgi and switched without a restart: **Cloud** (Amazon
 Bedrock), **Self-hosted** (Ollama on a GPU server in your own AWS account, reached only through Tailscale) or **Local**
-(Ollama on this computer), or **Off**. A fresh vault selects Local. When the selected path can't run (no aws profile,
+(Ollama on this computer), or **Off**. A fresh vault selects Local. When the selected path can't run (no `aws` profile, `SPRING_PROFILES_ACTIVE=aws`,
 the server stopped, Ollama not running), Corgi is off and the rest of the app works. The badge in Chat and the banner
 name the path; the banner says what leaves the machine. The measurements are compared in
 [docs/eval/tiers.md](docs/eval/tiers.md); the design is `docs/plans/phase-9.md`.
@@ -1654,7 +1676,7 @@ name the path; the banner says what leaves the machine. The measurements are com
 | | Cloud | Self-hosted | Local |
 |---|---|---|---|
 | Where | Amazon Bedrock | your GPU server, over Tailscale | this computer |
-| What it needs | the `aws` profile and Bedrock access ([Turning on cloud AI](#turning-on-cloud-ai)) | an AWS account with a GPU quota, Tailscale, and `create.sh` ([Self-hosted](#self-hosted)) | Ollama, the two models, and a GPU Ollama can use ([Local](#local)) |
+| What it needs | the `aws` profile (`SPRING_PROFILES_ACTIVE=aws`) and Bedrock access ([Turning on cloud AI](#turning-on-cloud-ai)) | an AWS account with a GPU quota, Tailscale, and `create.sh` ([Self-hosted](#self-hosted)) | Ollama, the two models, and a GPU Ollama can use ([Local](#local)) |
 | What leaves the machine | redacted merchant text and amounts, and chat questions with the figures they need, to Bedrock ([SEC-01](#what-leaves-the-machine)) | the same, to your own server, through Tailscale's encrypted tunnel | nothing |
 | Chat and categorization | Sonnet 4.6 (chat), Haiku 4.5 (categorization) | `ministral-3:14b` | `ministral-3:14b` |
 | Embeddings | Titan Text Embeddings V2 | `nomic-embed-text` | `nomic-embed-text` |

@@ -88,7 +88,12 @@ the requirements by their own steps:
    **Added 2026-12-04 (roadmap version 8), after 10-8 and before 10-9: step 10-10, seeing past 24 months**
    (CHT-01, CHT-04, CHT-05, ANA-01, ANA-07; `docs/plans/phase-10.md` §15). **Built and measured 2026-12-04** (`docs/eval/tiers.md`, "Edition 2": Sonnet
    4.6 71 of 75 on ten years, Ministral 3 14B 59). An account's closed date in the UI became step 10-11 (§16), and grounding of dates with
-   three other turn fixes step 10-12 (§17), both planned. The first
+   three other turn fixes step 10-12 (§17). **Step 10-11 was renamed "The UI for ten years" and built 2026-12-07**
+   (UI-01, UI-02, CAT-02, CAT-04, DAT-01 notes), after the owner loaded edition 2 into a real vault: every month with
+   data reachable through a year-then-month picker (the 24-month cap was the shell's own), years on dates in lists
+   that span them, the review list grouped by merchant with one action per merchant, a notice on the Overview while
+   transactions wait for Corgi, and the closed date; three Corgi findings of that check went to 10-12, which is
+   planned. The first
    edition 2 run showed a model taking a tool's 24-month default range for the start of the data. The limit stays;
    the context block and the results say what lies before it, a yearly-totals tool covers any range in one row a
    year, merchants carry first and last seen dates, and an account's closed date can be set in the UI. Built after

@@ -42,10 +42,32 @@ public class TransactionController {
                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                 @RequestParam(required = false) String merchant,
+                                @RequestParam(defaultValue = "false") boolean noMerchant,
                                 @RequestParam(defaultValue = "0") int page,
                                 @RequestParam(defaultValue = "" + TransactionFilter.DEFAULT_SIZE) int size) {
         return transactions.list(new TransactionFilter(accountId, statementId, categoryId, uncategorized, source, isTransfer, from, to,
-                merchant, page, size));
+                merchant, noMerchant, page, size));
+    }
+
+    /**
+     * The txns without a category, one row per merchant with its count and its first and last date, most txns first
+     * (docs/plans/phase-10.md §16.1): the review list on years of data.
+     */
+    @GetMapping("/uncategorized-merchants")
+    public UncategorizedMerchantsPage uncategorizedMerchants(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "" + TransactionFilter.DEFAULT_SIZE) int size) {
+        return transactions.uncategorizedMerchants(page, size);
+    }
+
+    /**
+     * Sets a category for every uncategorized txn of a merchant in one action: the correction of
+     * {@code PUT /{id}/category} with {@code applyToMerchant}, once for each direction the merchant has uncategorized
+     * txns in, so the rest follow by the merchant's rule, and future ones do.
+     */
+    @PutMapping("/merchant-category")
+    public MerchantCategoryResponse correctMerchant(@Valid @RequestBody MerchantCategoryRequest request) {
+        return transactions.correctMerchant(request);
     }
 
     @GetMapping("/{id:\\d+}")

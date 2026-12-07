@@ -56,6 +56,20 @@ public class CoverageService {
                 map.latestCompleteMonth().orElse(null), accounts);
     }
 
+    /**
+     * Every month with its household coverage, from the first covered day to the last (docs/plans/phase-10.md
+     * §16.1): what the UI can browse, however many years that is.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public CoverageMonthsResponse months() {
+        CoverageMap map = coverage.load();
+        List<CoverageMonthsResponse.Month> months = map.months().entrySet().stream()
+                .map(month -> new CoverageMonthsResponse.Month(month.getKey(), month.getValue()))
+                .toList();
+        return new CoverageMonthsResponse(map.latestMonth().orElse(null), map.latestCompleteMonth().orElse(null),
+                months);
+    }
+
     /** The month of the last covered day; empty without statements. The alerts' default range ends there. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<YearMonth> latestMonth() {

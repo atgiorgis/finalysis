@@ -480,4 +480,88 @@ class CorrectionTest {
         assertThat(rows.source(cafe)).as("nothing changed").isEqualTo("RULE");
         assertThat(userRules()).isEmpty();
     }
+
+    // ------------------------------------------------------------------ one action per merchant (phase-10 §16.1)
+
+    private ResultActions correctMerchant(String merchant, String category) throws Exception {
+        return mockMvc.perform(put("/api/transactions/merchant-category").contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(Map.of("merchant", merchant, "categoryId",
+                        rows.categoryId(category)))));
+    }
+
+    @Test
+    void oneActionCategorizesEveryUncategorizedTxnOfAMerchantInBothDirections() throws Exception {
+        long old = rows.txn("ZZYZX QUILLWORKS 4471", "-12.00", "2019-03-31");
+        long newest = rows.txn("ZZYZX QUILLWORKS 4471", "-14.00", "2026-05-02");
+        long refund = rows.txn("ZZYZX QUILLWORKS 4471", "3.00", "2021-07-09");
+        long mine = rows.txn("ZZYZX QUILLWORKS 4471", "-9.00", "2020-01-01");
+        long other = rows.txn("QUORVEX HOLLOW", "-5.00");
+        categorization.categorizeAll();
+        rows.categorize(mine, "Dining", "USER");
+
+        JsonNode body = json(correctMerchant("  zzyzx  quillworks ", "Shopping"));
+
+        assertThat(body.get("merchant").asString()).as("normalized as merchants are").isEqualTo("ZZYZX QUILLWORKS");
+        assertThat(body.get("categoryId").asLong()).isEqualTo(rows.categoryId("Shopping"));
+        assertThat(body.get("categorized").asInt()).isEqualTo(3);
+        assertThat(body.get("left").asInt()).isZero();
+        assertThat(rows.category(old)).isEqualTo("Shopping");
+        assertThat(rows.source(old)).as("the rest follow the merchant's rule").isEqualTo("RULE");
+        assertThat(rows.source(newest)).as("the newest of a direction carries your category").isEqualTo("USER");
+        assertThat(rows.category(refund)).isEqualTo("Shopping");
+        assertThat(rows.category(mine)).as("a category you set is kept").isEqualTo("Dining");
+        assertThat(rows.category(other)).as("another merchant is untouched").isNull();
+        assertThat(userRules()).as("a correction rule per direction, as CAT-04 makes them")
+                .extracting(rule -> rule.get("pattern") + " " + rule.get("direction") + " " + rule.get("name"))
+                .containsExactlyInAnyOrder("ZZYZX QUILLWORKS OUT Shopping", "ZZYZX QUILLWORKS IN Shopping");
+
+        long later = rows.txn("ZZYZX QUILLWORKS 9981", "-20.00", "2026-06-01");
+        categorization.categorizeAll();
+        assertThat(rows.category(later)).as("future ones follow").isEqualTo("Shopping");
+    }
+
+    @Test
+    void noRuleIsMadeFromATxnMarkedNotATransfer() throws Exception {
+        long plain = rows.txn("ZZYZX QUILLWORKS 4471", "-12.00");
+        long excluded = rows.txn("ZZYZX QUILLWORKS 4471", "-30.00", "2026-05-20");
+        long alone = rows.txn("QUORVEX HOLLOW", "-70.00");
+        jdbc.update("UPDATE txn SET transfer_excluded = true WHERE id IN (?, ?)", excluded, alone);
+
+        JsonNode both = json(correctMerchant("ZZYZX QUILLWORKS", "Shopping"));
+
+        assertThat(both.get("categorized").asInt()).as("it follows the rule made from the other txn").isEqualTo(2);
+        assertThat(both.get("left").asInt()).isZero();
+        assertThat(rows.source(plain)).as("the rule is made from the txn that isn't marked, though it is older")
+                .isEqualTo("USER");
+        assertThat(rows.source(excluded)).isEqualTo("RULE");
+
+        JsonNode only = json(correctMerchant("QUORVEX HOLLOW", "Shopping"));
+
+        assertThat(only.get("categorized").asInt()).isZero();
+        assertThat(only.get("left").asInt()).as("a correction makes no merchant rule for it: it is set by hand")
+                .isEqualTo(1);
+        assertThat(rows.category(alone)).isNull();
+        assertThat(userRules()).extracting(rule -> rule.get("pattern")).containsExactly("ZZYZX QUILLWORKS");
+    }
+
+    @Test
+    void aMerchantWithNothingUncategorizedChangesNothingAndABadRequestIsRefused() throws Exception {
+        long cafe = rows.txn("SQ *BLUE BEAN CAFE 4412", "-6.25");
+        categorization.categorizeAll();
+
+        JsonNode body = json(correctMerchant("BLUE BEAN CAFE", "Shopping"));
+
+        assertThat(body.get("categorized").asInt()).isZero();
+        assertThat(body.get("left").asInt()).isZero();
+        assertThat(rows.category(cafe)).as("a categorized txn is not this action's").isEqualTo("Dining");
+        assertThat(userRules()).isEmpty();
+
+        mockMvc.perform(put("/api/transactions/merchant-category").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"merchant\": \"BLUE BEAN CAFE\", \"categoryId\": 999999999}"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.type").value(PROBLEM + "category-invalid"));
+        mockMvc.perform(put("/api/transactions/merchant-category").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"merchant\": \"  \", \"categoryId\": 1}"))
+                .andExpect(status().isBadRequest());
+    }
 }

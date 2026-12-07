@@ -3,7 +3,7 @@ import { cleanup, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { CategorizationRun, Transaction } from '../../api'
-import { fixtures } from '../../test/fixtures'
+import { fixtures, merchantGroupsFixture } from '../../test/fixtures'
 import { renderApp } from '../../test/renderApp'
 import { indexedText, runSummaryText, stoppedText } from './runText'
 
@@ -12,12 +12,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const UNCATEGORIZED = '/api/transactions?uncategorized=true&page=0&size=50'
+const UNCATEGORIZED = '/api/transactions/uncategorized-merchants?page=0&size=50'
 const waiting: Transaction[] = [
   { ...fixtures.transactionDetail, category: null, categorySource: null, aiReviewReason: 'LOW_CONFIDENCE' },
 ]
 const ROUTES: Record<string, unknown> = {
-  [UNCATEGORIZED]: { items: waiting, page: 0, size: 50, total: 1 },
+  [UNCATEGORIZED]: merchantGroupsFixture([{ merchant: 'TRADER JOE S', count: 1 }]),
   '/api/review-queue': fixtures.reviewQueue,
 }
 

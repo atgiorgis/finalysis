@@ -257,6 +257,21 @@ public class AiCategorizer {
         }
     }
 
+    /**
+     * Txns the next run would send to the model: this stage's own selection without {@code force} (a merchant, not a
+     * transfer, no category, not already left for review), less the items no run sends (a person-to-person payment,
+     * or one redaction or the guard holds back). A read with local work only: no call is made, with AI on or off. So
+     * after a run it is 0, while txns the AI wasn't sure of still need a category (docs/plans/phase-10.md §16.1).
+     */
+    public long waiting() {
+        Selection selection = readOnly.execute(status -> select(false));
+        return selection.groups().stream()
+                .filter(group -> promptBuilder.skip(new Candidate(group.merchant(), group.counterparty(),
+                        group.latestAmount(), List.of()), selection.context()).isEmpty())
+                .mapToLong(group -> group.txnIds().size())
+                .sum();
+    }
+
     private AiRunResult categorize(boolean force, AiRunObserver observer) {
         Selection selection = readOnly.execute(status -> select(force));
         Set<String> allowed = Set.copyOf(selection.categories());

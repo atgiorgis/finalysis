@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { fixtures, usageFixture } from '../src/test/fixtures'
+import { fixtures, merchantGroupsFixture, usageFixture } from '../src/test/fixtures'
 import { mockApi, withStatus } from './mockApi'
 import { NAME_REST, PRODUCT_NAME, SHORT_NAME } from '../src/brand'
 
@@ -366,7 +366,7 @@ test('transactions: Categorize now and its summary fit', async ({ page }, info) 
     summary: { categorized: 97, toReview: 34, heldBack: 1, modelCalls: 4, merchantsIndexed: 126 },
   }
   await mockApi(page, {
-    '/api/transactions': { ...fixtures.transactionsUncategorized, total: 34 },
+    '/api/transactions/uncategorized-merchants': merchantGroupsFixture([{ merchant: 'TRADER JOE S', count: 34 }]),
     '/api/review-queue': fixtures.reviewQueue,
     '/api/categorization/run': run,
   })
@@ -867,3 +867,92 @@ for (const theme of ['dark', 'light'] as const) {
     await fitsTheWidth(page)
   })
 }
+
+// ---------------------------------------------------------------------------- step 10-11: the UI for ten years
+
+/** October 2016 to October 2026, as edition 2 has it; March 2019 has no statements. */
+const TEN_YEARS = {
+  latestMonth: '2026-10',
+  latestCompleteMonth: '2026-09',
+  months: Array.from({ length: 121 }, (_, i) => {
+    const index = 2016 * 12 + 9 + i
+    const month = `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`
+    return { month, coverage: month === '2019-03' ? 'NONE' : month === '2026-10' ? 'PARTIAL' : 'COMPLETE' }
+  }),
+}
+
+test('the month picker with ten years fits: a year list and that year’s months, reachable back to 2016', async ({ page }, info) => {
+  await mockApi(page, { '/api/analytics/coverage/months': TEN_YEARS })
+  await page.goto('/overview?month=2026-09')
+  const year = page.getByRole('combobox', { name: 'Year' })
+  const month = page.getByRole('combobox', { name: 'Month' })
+  await expect(year).toHaveValue('2026')
+  await expect(year.getByRole('option')).toHaveCount(11)
+  await expect(month.getByRole('option')).toHaveCount(12)
+  await fitsAt375(page, info.project.name === 'phone')
+
+  // The longest labels: a year whose month has no statements, then the first month of all.
+  await year.selectOption('2019')
+  await expect(month).toHaveValue('2019-09')
+  await expect(month.getByRole('option', { name: 'March (no statements)' })).toHaveJSProperty('disabled', true)
+  await year.selectOption('2016')
+  await month.selectOption('2016-10')
+  await expect(page).toHaveURL(/month=2016-10/)
+  await expect(page.getByRole('button', { name: 'Previous month' })).toBeDisabled()
+  await fitsAt375(page, info.project.name === 'phone')
+})
+
+test('to review: the merchant groups, one open with its transactions, and the result of an assignment fit', async ({ page }, info) => {
+  const kiosk = [
+    { ...fixtures.transactionDetail, id: 9001, category: null, categorySource: null, aiReviewReason: 'LOW_CONFIDENCE' },
+    { ...fixtures.transactionDetail, id: 9002, category: null, categorySource: null, transferExcluded: true },
+  ]
+  await mockApi(page, {
+    '/api/transactions/uncategorized-merchants': merchantGroupsFixture([
+      { merchant: 'PAYPAL', count: 256, firstDate: '2016-11-03', lastDate: '2026-09-28' },
+      {
+        merchant: 'A VERY LONG MERCHANT NAME THAT WRAPS ON A PHONE AND STILL FITS ITS ROW',
+        count: 1204,
+        firstDate: '2016-10-01',
+        lastDate: '2026-10-14',
+      },
+      { merchant: null, count: 3, firstDate: '2021-07-09', lastDate: '2024-01-15' },
+    ]),
+    '/api/transactions': { items: kiosk, page: 0, size: 50, total: 2 },
+    '/api/review-queue': fixtures.reviewQueue,
+    '/api/transactions/merchant-category': { merchant: 'PAYPAL', categoryId: 2, categorized: 255, left: 1 },
+  })
+  await page.goto('/transactions?view=review')
+  await expect(page.getByText('1,463 transactions from 3 merchants, every month')).toBeVisible()
+  await page.getByRole('button', { name: 'Show the transactions of PAYPAL' }).click()
+  await expect(page.getByText('Sep 30, 2026').first()).toBeVisible()
+  await page.getByRole('combobox', { name: 'Category for PAYPAL' }).selectOption({ label: 'Groceries' })
+  await page.getByRole('button', { name: 'Assign to all 256' }).click()
+  await expect(page.getByText('255 transactions of PAYPAL saved as Groceries')).toBeVisible()
+  await fitsAt375(page, info.project.name === 'phone')
+})
+
+test('overview: the notice that transactions wait for Corgi fits', async ({ page }, info) => {
+  await mockApi(page, {
+    '/api/status': CLOUD_STATUS,
+    '/api/categorization/pending': { uncategorized: 2385, waitingForAi: 2385 },
+  })
+  await page.goto('/overview?month=2026-09')
+  await expect(page.getByText('2,385 transactions are waiting for Corgi')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'go to Categorize now' })).toHaveAttribute(
+    'href',
+    '/transactions?month=2026-09&view=review',
+  )
+  await fitsAt375(page, info.project.name === 'phone')
+})
+
+test('import: an account’s closing date, set and shown, fits', async ({ page }, info) => {
+  await mockApi(page)
+  await page.goto('/import')
+  const closed = page.getByRole('region', { name: /Northfield Checking \(imported twice\)/ })
+  await expect(closed.getByText('Closed on Apr 30, 2026.')).toBeVisible()
+  const checking = page.getByRole('region', { name: 'Northfield Bank Checking ···1001' })
+  await checking.getByRole('button', { name: /Mark .* as closed/ }).click()
+  await expect(checking.getByLabel('Last day it was open')).toHaveValue('2026-09-30')
+  await fitsAt375(page, info.project.name === 'phone')
+})

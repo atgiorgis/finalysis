@@ -154,7 +154,7 @@ export function RecurringSummary({ dashboard }: { dashboard: DashboardResponse }
                   {r.merchant}
                 </Link>
                 <span className="muted">
-                  {r.category ? `${r.category.name} · ` : ''}next {formatDate(r.nextExpectedDate)}
+                  {r.category ? `${r.category.name} · ` : ''}next {formatDate(r.nextExpectedDate, true)}
                 </span>
               </span>
               <span className="recurring-amount">{formatMoney(r.typicalAmount, { sign: 'magnitude' })}</span>

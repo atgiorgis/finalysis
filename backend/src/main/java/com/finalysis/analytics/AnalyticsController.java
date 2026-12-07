@@ -83,6 +83,15 @@ public class AnalyticsController {
         return coverage.coverage();
     }
 
+    /**
+     * Every month with data and its coverage, for the month picker (docs/plans/phase-10.md §16.1): not under the
+     * {@code max-months} bound, since it is one small row a month and no totals.
+     */
+    @GetMapping("/coverage/months")
+    public CoverageMonthsResponse coverageMonths() {
+        return coverage.months();
+    }
+
     @GetMapping("/merchants")
     public MerchantTotalsResponse merchants(@RequestParam(required = false) YearMonth from,
                                             @RequestParam(required = false) YearMonth to,

@@ -59,6 +59,28 @@ class TransactionQuery {
         return new TransactionPage(items, filter.page(), filter.size(), total);
     }
 
+    /**
+     * The txns without a category, grouped by merchant: most txns first, then by name, the txns without a merchant as
+     * one group (a null merchant). Call in one transaction, so the totals and the page come from the same snapshot.
+     */
+    UncategorizedMerchantsPage uncategorizedMerchants(int page, int size) {
+        long merchants = jdbc.getJdbcOperations().queryForObject(
+                "SELECT count(*) FROM (SELECT 1 FROM txn WHERE category_id IS NULL GROUP BY merchant) g", Long.class);
+        long transactions = jdbc.getJdbcOperations().queryForObject(
+                "SELECT count(*) FROM txn WHERE category_id IS NULL", Long.class);
+        MapSqlParameterSource params = new MapSqlParameterSource("limit", size).addValue("offset", (long) page * size);
+        List<UncategorizedMerchantsPage.Group> items = jdbc.query("""
+                SELECT t.merchant, count(*) AS txns, min(t.txn_date) AS first_date, max(t.txn_date) AS last_date
+                FROM txn t
+                WHERE t.category_id IS NULL
+                GROUP BY t.merchant
+                ORDER BY count(*) DESC, t.merchant NULLS LAST
+                LIMIT :limit OFFSET :offset""", params,
+                (rs, rowNum) -> new UncategorizedMerchantsPage.Group(rs.getString("merchant"), rs.getLong("txns"),
+                        rs.getObject("first_date", LocalDate.class), rs.getObject("last_date", LocalDate.class)));
+        return new UncategorizedMerchantsPage(items, page, size, merchants, transactions);
+    }
+
     private static String where(TransactionFilter filter, MapSqlParameterSource params) {
         List<String> conditions = new ArrayList<>();
         if (filter.accountId() != null) {
@@ -95,6 +117,9 @@ class TransactionQuery {
         if (filter.merchant() != null) {
             conditions.add("t.merchant = :merchant");
             params.addValue("merchant", filter.merchant());
+        }
+        if (filter.noMerchant()) {
+            conditions.add("t.merchant IS NULL");
         }
         return conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
     }

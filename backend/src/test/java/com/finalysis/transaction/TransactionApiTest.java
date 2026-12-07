@@ -309,4 +309,93 @@ class TransactionApiTest {
                 .andExpect(jsonPath("$.errors[0].message").value("must be true or false"));
         mockMvc.perform(get(TRANSACTIONS).param("size", "200")).andExpect(status().isOk());
     }
+
+    // ------------------------------------------------------------------ the review list by merchant (phase-10 §16.1)
+
+    /** The group of a merchant (null: the txns without one) on the first page, or null. */
+    private JsonNode group(JsonNode page, String merchant) {
+        for (JsonNode item : page.get("items")) {
+            if (merchant == null ? item.get("merchant").isNull() : merchant.equals(item.get("merchant").asString(null))) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void uncategorizedTxnsAreGroupedByMerchantWithTheirCountAndDates() throws Exception {
+        rows.account("Txn Api Groups", "CHECKING", "7111");
+        rows.txn("ZZYZX QUILLWORKS 4471", "-12.00", "2019-03-31");
+        rows.txn("ZZYZX QUILLWORKS 4471", "-14.00", "2026-05-02");
+        rows.txn("ZZYZX QUILLWORKS 4471", "3.00", "2021-07-09");
+        rows.txn("QUORVEX HOLLOW", "-5.00", "2024-01-15");
+        long cafe = rows.txn("SQ *BLUE BEAN CAFE 4412", "-6.25", "2026-04-12");
+        long bare = rows.txn("ZZ NO MERCHANT ROW", "-1.00", "2020-02-02");
+        jdbc.update("UPDATE txn SET merchant = NULL WHERE id = ?", bare);
+        categorization.categorizeAll();
+        assertThat(rows.category(cafe)).as("a categorized txn is in no group").isNotNull();
+
+        JsonNode page = json(mockMvc.perform(get(TRANSACTIONS + "/uncategorized-merchants").param("size", "200")));
+
+        JsonNode quillworks = group(page, "ZZYZX QUILLWORKS");
+        assertThat(quillworks.get("count").asLong()).as("both directions are one merchant").isEqualTo(3);
+        assertThat(quillworks.get("firstDate").asString()).isEqualTo("2019-03-31");
+        assertThat(quillworks.get("lastDate").asString()).isEqualTo("2026-05-02");
+        JsonNode hollow = group(page, "QUORVEX HOLLOW");
+        assertThat(hollow.get("count").asLong()).isEqualTo(1);
+        assertThat(hollow.get("firstDate").asString()).isEqualTo(hollow.get("lastDate").asString())
+                .isEqualTo("2024-01-15");
+        assertThat(group(page, "BLUE BEAN CAFE")).isNull();
+        assertThat(group(page, null).get("count").asLong()).as("the txns without a merchant are one group")
+                .isGreaterThanOrEqualTo(1);
+
+        List<String> merchants = new ArrayList<>();
+        page.get("items").forEach(item -> merchants.add(item.get("merchant").asString(null)));
+        assertThat(merchants.indexOf("ZZYZX QUILLWORKS")).as("most txns first")
+                .isLessThan(merchants.indexOf("QUORVEX HOLLOW"));
+        assertThat(page.get("total").asLong()).as("groups in all").isEqualTo(page.get("items").size());
+        long listed = json(mockMvc.perform(get(TRANSACTIONS).param("uncategorized", "true").param("size", "1")))
+                .get("total").asLong();
+        assertThat(page.get("transactions").asLong()).as("the same txns as ?uncategorized=true").isEqualTo(listed);
+        long counted = 0;
+        for (JsonNode item : page.get("items")) {
+            counted += item.get("count").asLong();
+        }
+        assertThat(counted).as("the groups' counts are every uncategorized txn").isEqualTo(listed);
+    }
+
+    @Test
+    void theMerchantGroupsArePagedAndABadPageIsA400() throws Exception {
+        rows.account("Txn Api Group Pages", "CHECKING", "7112");
+        rows.txn("ZZYZX QUILLWORKS 4471", "-12.00");
+        rows.txn("ZZYZX QUILLWORKS 4471", "-13.00");
+        rows.txn("QUORVEX HOLLOW", "-5.00");
+        categorization.categorizeAll();
+
+        JsonNode first = json(mockMvc.perform(get(TRANSACTIONS + "/uncategorized-merchants").param("size", "1")));
+        JsonNode second = json(mockMvc.perform(get(TRANSACTIONS + "/uncategorized-merchants").param("size", "1")
+                .param("page", "1")));
+
+        assertThat(first.get("items")).hasSize(1);
+        assertThat(second.get("items")).hasSize(1);
+        assertThat(first.get("total").asLong()).isGreaterThanOrEqualTo(2).isEqualTo(second.get("total").asLong());
+        assertThat(first.get("items").get(0).get("merchant")).isNotEqualTo(second.get("items").get(0).get("merchant"));
+        mockMvc.perform(get(TRANSACTIONS + "/uncategorized-merchants").param("page", "-1").param("size", "201"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", containsInAnyOrder("page", "size")));
+    }
+
+    @Test
+    void noMerchantListsOnlyTheTxnsWithoutOne() throws Exception {
+        long account = rows.account("Txn Api No Merchant", "CHECKING", "7113");
+        rows.txn("ZZYZX QUILLWORKS 4471", "-12.00");
+        long bare = rows.txn("ZZ NO MERCHANT ROW", "-1.00");
+        jdbc.update("UPDATE txn SET merchant = NULL WHERE id = ?", bare);
+
+        assertThat(ids(list(account).param("noMerchant", "true"))).containsExactly(bare);
+        assertThat(ids(list(account).param("noMerchant", "false"))).hasSize(2);
+        mockMvc.perform(list(account).param("noMerchant", "true").param("merchant", "ZZYZX QUILLWORKS"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("noMerchant"));
+    }
 }

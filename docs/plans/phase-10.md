@@ -556,8 +556,8 @@ Recorded so they aren't lost; none is in Phase 10.
 | **10-7** | The product's display name becomes "Finalysis Ledger"; the repo, packages, config and infra names unchanged; Corgi stays | `frontend/src/brand.ts`, `config.Brand`, the strings that read them, docs (**done**, §13) | none | $0 | UI-09 new; v1.84 |
 | **10-8** | Benchmark edition 2, one step (§14): `scripts/gen-sample-data.py` and its lock (ten years, six accounts, 10,012 transactions, the last six months edition 1 byte for byte); the loader's `--edition 2` with import times; chat dev set version 7 (12 MULTI_YEAR questions, `-Deval.edition=2`); the categorization run on edition 2 | `scripts/`, `sample-data/`, eval harness (**built**, §13) | five Bedrock runs on the commit (§14), the readings on the loaded vault, then the `tiers.md` section | about $2.50 to $3.10 | QA-01, QA-04, CAT-05 notes; v1.85 |
 | **10-10** | Seeing past 24 months (§15): the context block's first month, clamped results that say so, `get_yearly_totals`, merchant first and last seen, a merchant filter on recurring charges; the eval's index check and the refusal scorer; prompt `chat-11`, dev set version 8 | `chat`, `analytics`, `account`, frontend, eval | the four chat runs again, as the "after" columns | about $2.80 | CHT-01, CHT-04, CHT-05, ANA-01, ANA-07, DAT-01, UI-02 notes |
-| **10-11** | An account's closed date in the UI, with the zero-balance suggestion offered, never applied (§16, planned) | `account`, frontend | none | $0 | DAT-01, UI-02, ANA-01 notes |
-| **10-12** | Grounding and turn hardening (§17, planned): dates grounded, the prompt-leak guard, marker ranges and the degrading retry, an invented tool call as a correctable error | `chat.grounding`, `chat` | the four chat runs again | about $2.90 | CHT-04, CHT-06, SEC-03 notes |
+| **10-11** | The UI for ten years (§16, rescoped 2026-12-07): every month with data reachable through a year-then-month picker, years on dates in lists that span them, the review list grouped by merchant with one action per merchant, a notice on the Overview while transactions wait for Corgi, an account's closed date on the Import tab, the README's `aws` profile commands | `analytics` (coverage months), `transaction`, `categorize`, frontend, README | none | $0 | UI-01, UI-02, CAT-02, CAT-04, DAT-01 notes |
+| **10-12** | Grounding and turn hardening (§17, planned): dates grounded, the prompt-leak guard, marker ranges and the degrading retry, an invented tool call as a correctable error; added 2026-12-07: several merchants in one yearly total, the raw-figures card's all-zero rows, guessed reasons in a "nothing found" answer | `chat.grounding`, `chat` | the four chat runs again | about $2.90 | CHT-04, CHT-06, SEC-03 notes |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -732,6 +732,10 @@ into `docs/requirements.md` by its own step, the first at 10-7:
 4. 10-4, recovery-key rotation (§5).
 5. 10-5, a second region (§6).
 6. 10-6, gpt-oss-120b, on quota approval (§7).
+
+**Changed 2026-12-07: step 10-11 is renamed "The UI for ten years" and rescoped (§16),** after the owner's check of
+edition 2 in a real vault; the closed date stays in it, its suggestion does not. Three Corgi findings of that check
+are added to 10-12 (§17).
 
 **Added 2026-12-04: steps 10-11 (an account's closed date in the UI, §16) and 10-12 (grounding and turn hardening,
 §17),** after 10-10, split from its first plan by the owner on the same day.
@@ -1058,6 +1062,87 @@ had made.
   / 5.47) and passed in 32 s. Starting Vitest within minutes of a Maven build is the common factor in every bad run
   so far; a low 1-minute average right after the build does not mean the machine is idle.
 
+### Step 10-11 notes: the UI for ten years (UI-01, UI-02, CAT-02, CAT-04, DAT-01)
+
+No AWS or model call, and nothing a model reads changed. The scope and what was built are §16. This is how it was
+checked, and what was decided on the way.
+
+**The root cause of the 24-month cap** is §16.1, part 1: `MAX_MONTHS = 24` in `frontend/src/shell/ShellData.tsx`,
+there because the shell listed its months through `GET /api/analytics/months`, a totals read under `max-months`.
+**Which screens had it:** every screen that shows the picked month, since all of them read `useMonth`: the Overview
+(and so its cash-flow chart, donut and details panel, which follow the month), Transactions → All, Alerts (the three
+months ending at the month), and the menu's "Showing" line with the month the tab links carry. No screen and no chart
+had a cap of its own, and no endpoint a screen reads for one month had one. Recurring, Transactions → To review, the
+drill-down, Import, Chat, Goals and Settings pick no month and were not capped.
+
+**Decisions made while building.**
+- **Two lists, not a calendar popover,** for "year first, then month": native selects work with a keyboard, a screen
+  reader and a phone's own picker, and fit the top bar at 375 px. The Month list is in calendar order, January first.
+- **The picker's read is a new endpoint, not a field on `GET /api/analytics/coverage`:** that response is what
+  `get_data_coverage` returns, so a new field would have changed a tool result.
+- **"Waiting for Corgi" is not "uncategorized".** After a run, the transactions Corgi wasn't sure of are still
+  uncategorized (503 on edition 2), and a notice counting them would never go away. `waitingForAi` is the AI stage's
+  own selection without `force`, less the items no run sends (a person-to-person payment, an item redaction or the
+  guard holds back), which leave no mark on the row. `CategorizationPromptBuilder.skip` now holds those two checks
+  and `build` calls it, so the count and the run can't drift apart; the prompts built are the same
+  (`PromptBuilderTest`, `OutboundPayloadTest` and `AiCategorizerTest` pass unchanged).
+- **"A path is available" is read as: a path is selected (not Off).** The notice shows on a selected path that can't
+  run right now (the Self-hosted server stopped), since those transactions wait all the same.
+- **The merchant action reuses CAT-04's correction** and adds no new kind of write: one transaction per direction
+  becomes `USER`, the rest follow the merchant's rule. So "Undo my category" on that transaction undoes the whole
+  assignment, as it does today.
+- **The year on dates:** added to the review lists (both), a merchant's rows, a statement's rows, the drill-down, an
+  alert's transactions, the Import tab's review rows, chat's transaction rows and conversation list, and a recurring
+  charge's next date on the Overview. Left without: Transactions → All for a month and the details panel's rows (one
+  chosen month, named in the heading), and an alert's sentence (its card names the month and year).
+
+**New tests.** Backend (13): `CoverageMapTest` (`everyMonthFromTheFirstToTheLastIsListedHoweverManyYears`,
+`aMonthNoStatementCoversIsListedAsNone`, `withoutStatementsThereAreNoMonths`); `CoverageTest`
+(`theMonthsEndpointListsEveryMonthWithItsCoverage`, `theMonthsEndpointIsEmptyWithoutStatements`);
+`TransactionApiTest` (`uncategorizedTxnsAreGroupedByMerchantWithTheirCountAndDates`,
+`theMerchantGroupsArePagedAndABadPageIsA400`, `noMerchantListsOnlyTheTxnsWithoutOne`); `CorrectionTest`
+(`oneActionCategorizesEveryUncategorizedTxnOfAMerchantInBothDirections`, `noRuleIsMadeFromATxnMarkedNotATransfer`,
+`aMerchantWithNothingUncategorizedChangesNothingAndABadRequestIsRefused`); `CategorizationPendingTest`, new
+(`countsTheTxnsTheNextAiRunWouldSendAndNoOthers`, `afterTheAiLeftThemForReviewNothingWaits`).
+Frontend (16 more than before; two older tests were rewritten in place): `Shell.test.tsx` (the picker is year
+first; ten years of statements with a month from 2016 in the URL; ‹ past 24 months and across a year; choosing a
+year; ‹ and › skip a month without statements), `TransactionsPage.test.tsx` (one row per merchant; Show
+transactions; one action; a refused assignment and the group without a merchant; `merchantCategoryText`; a
+statement's rows show the year), `OverviewPage.test.tsx` (the notice and its link, with no write sent; the singular;
+none when Corgi has tried them all; none and no read while Corgi is off), `ImportPage.test.tsx` (mark as closed; a
+closed account's date, Change date and Reopen; a refused date). Layout (4 checks, each on phone and desktop): the
+picker with ten years, the merchant groups with one open and an assignment's result, the Overview's notice, the
+closing date.
+
+**Counts, each command run alone with the load average under 6 at its start:**
+
+| | Result | Before this step |
+|---|---|---|
+| `caffeinate -i ./mvnw clean verify` | exit 0, BUILD SUCCESS: 3,901 tests, 0 failures, 0 errors, 1 skipped (14:36 min) | 3,888 |
+| `npm test` | exit 0: 378 of 378 in 35 files | 362 |
+| `npm run test:layout` | exit 0: 185 passed, 1 skipped | 177 passed |
+
+`Edition1ToolResultsTest` passed with `PINNED` and `HISTORY` untouched.
+
+**One run was discarded.** The first `npm test` was started without `caffeinate`; the machine slept during it (the
+clock went from 7:11 to 7:40) and it resumed at a load average near 50. npm's exit code was 1, with three 5-second
+timeouts in tests this step did not touch: `VaultGate.test.tsx` "setup: two sentences, the password twice, then the key
+once; the app opens only after the last group" and "setup shows the backend's refusal in its own words", and
+`CategoryDetails.test.tsx` "a legend row opens its panel: total, share, the month against its average, in the URL". Its report
+is kept as `frontend/test-reports/vitest-2026-12-07-10-11-sleep-timeouts.json` (git-ignored). The rerun under
+`caffeinate -i`, started at a load of 5.18, is the row above. During the build, one earlier full Vitest run (not a
+counted one, right after the layout suite) had one failure of the same kind in `VaultSettings.test.tsx` "statement files: the
+default after an import, saved with PUT", which passed alone.
+
+**Not done, on purpose.**
+- The closed-date suggestion (§16.2).
+- The fixtures for the new reads are hand-written (`coverage-months.json`, and the pending and merchant-group
+  fixtures in `fixtures.ts`), not captured: `npm run capture-fixtures` needs a backend on the plain dev database,
+  which I don't start. `capture-fixtures.mjs` now saves `coverage-months` at the next capture.
+- The Postman collection has no requests for the four new endpoints, and the README's screenshots are not retaken.
+- The notice counts with the AI stage's selection on every Overview load (one query and local redaction per
+  uncategorized merchant). It is not measured on a vault with thousands of uncategorized transactions.
+- After an assignment the review list reads its first page again, so groups loaded with "Show more" fold back.
 
 ---
 
@@ -1927,36 +2012,95 @@ changes what the 14B's numbers support: its three runs on one commit are 51, 58 
 
 ---
 
-## 16. 10-11: an account's closed date in the UI (planned 2026-12-04; not built)
+## 16. 10-11: the UI for ten years (rescoped and built 2026-12-07; was "an account's closed date in the UI")
 
-Was §15.2 f. Its own step, after the 10-10 runs: it changes nothing a model reads, so it needs no run. Text as
-planned:
+**Why it was rescoped.** On 2026-12-07 the owner loaded edition 2 into a real vault (`vault-edition-2`) and checked
+the UI by hand. Categorization matched the eval exactly (1,882 categorized, 503 to review, 4 model calls; the search
+index has 220 merchants), and the Recurring tab reaches 2016. The screens did not keep up with ten years: the faults
+below. The closed date (the original 10-11, was §15.2 f) stays in the step as part 5, without its suggestion.
 
-**f. An account's closed date in the UI.** On the Import tab's account row: "Mark as closed", a date (default the
-end of its last statement), and "Reopen" on a closed one, through the closure endpoints that exist. **The
-suggestion is offered, never applied:** `AccountResponse` gains `suggestedClosedOn`, computed in Java, when the
-account's last statement ended at a zero closing balance and more than 60 days before the household's last covered
-day (open question 4). The row then reads "No statement since June 2024, and the balance was 0.00. Closed on June
-30, 2024?" with "Yes, closed then", "Pick another date" and "No, still open"; the last is remembered so it is not
-asked again. Until the user answers, nothing about coverage changes. The Overview's partial-month note names the
-account it is waiting for and links there. The frontend computes none of it.
+It changes nothing a model reads: no prompt, no tool, no tool result. So it needs no run, and
+`Edition1ToolResultsTest` passes unchanged. `finalysis.analytics.max-months` stays 24: that is the window of Corgi's
+tools and of every totals read. This step changes what the UI can browse, not the tool window.
 
-Tests, requirements and effect, from §15.3's table:
+### 16.1 The faults, and what is built for each
+
+**1. Month navigation stops at 24 months.** On Overview and Transactions the month list ran November 2024 to
+October 2026 and ‹ was disabled at November 2024; the data starts in October 2016 and the Statements list shows it all.
+- **Root cause.** One place, the shell (`frontend/src/shell/ShellData.tsx`). To mark each month complete or partial,
+  it read `GET /api/analytics/months` over the household's whole span, and since that read is under `max-months` it
+  cut the span itself: `MAX_MONTHS = 24`, "the analytics endpoints' range limit". A month outside that list is no
+  month to `useMonth`, so `?month=2019-03` fell back to the latest complete month on every screen. No endpoint a
+  screen reads for one month had the limit: the dashboard, the alerts and the transaction list take any month.
+- **The fix, at that source.** A new read, `GET /api/analytics/coverage/months`: every month from the first covered
+  day to the last, with its coverage (`COMPLETE`, `PARTIAL`, `NONE`) and nothing else, computed by `CoverageMap`. One
+  small row a month and no totals, so it is not under `max-months`. `GET /api/analytics/coverage` is not changed,
+  because `get_data_coverage` returns it to the model.
+- **The picker is year first, then month:** a Year list (the years with data, newest first) and a Month list (that
+  year's twelve months). A month with no statements is listed and can't be chosen ("(no statements)"); "(partial)"
+  stays as it is. ‹ and › step through the months with data, across years, and stop at either end. Choosing a year
+  keeps the month's name when that year has it, else that year's latest month with data.
+- **Every screen that picks a month** reads it from the same `useMonth`, so the fix reaches them all; which had the
+  cap is in §16.3.
+
+**2. Dates without a year.** The "To review" list ("every month") showed "Mar 31". Rule: a list that can span more
+than one year shows the year; a list of one chosen month does not.
+
+**3. The review list is one row per transaction** (503 rows for 11 merchants, 256 of them one merchant). It is
+grouped by merchant: `GET /api/transactions/uncategorized-merchants` (the merchant, its count, its first and last
+date; most transactions first; paged), and one action per merchant, `PUT /api/transactions/merchant-category`, which
+is CAT-04's correction once for each direction the merchant has uncategorized transactions in: your category on the
+newest one, the merchant's correction rule, and the rules run for the merchant. So the rest follow as `RULE`, as they
+do today from the sheet's "Also for this merchant's other transactions", and future ones follow. The response counts
+what was categorized and what is left (the rule is never made from a transaction marked not a transfer, so when a
+direction has only those they stay, to be set by hand). "Show transactions" opens a merchant's individual rows (`GET /api/transactions` gains `noMerchant`
+for the rows without one), each opening its sheet as before. Transactions without a merchant are one group with no
+bulk action.
+
+**4. Nothing says that transactions are waiting for Corgi.** After the path was switched to Cloud, 2,385
+uncategorized transactions sat until the owner found "Categorize now" under Transactions → To review. A notice on the
+Overview when a path is selected (not Off) and transactions wait: `GET /api/categorization/pending` counts them with
+the AI stage's own selection (a merchant, not a transfer, no category, not already left for review), so the notice
+goes away after a run even though the 503 Corgi wasn't sure of still need a category. It links to
+Transactions → To review, where "Categorize now" is. **No model call starts by itself.**
+
+**5. An account's closed date** (the original 10-11). On the Import tab's Statements list, beside the account's name:
+"Mark as closed" with a date (offered: the end of its latest statement, as the API returns it), and on a closed one
+its date with "Change date" and "Reopen", through `PUT` and `DELETE /api/accounts/{id}/closure`, which exist.
+
+**6. README.** Where it says "the `aws` profile", the command is beside it (`SPRING_PROFILES_ACTIVE=aws`); the
+edition 2 section has the full start command with that profile and says a new vault selects Local, so Cloud has to be
+chosen in Settings.
+
+### 16.2 Not in this step
+
+- **The closed-date suggestion** of the first plan (`suggestedClosedOn`: a zero closing balance and no statement for
+  more than 60 days, offered and never applied, with the Overview's partial-month note naming the account). Not
+  asked for in the rescoped step, and its open question stands (is 60 days right for quarterly statements; should an
+  emptied account that is still open ever be asked). Kept here for a later step.
+- **Three Corgi findings of the same check** are step 10-12's (§17, parts 5 to 7).
+- **A longer window for the tools or the charts.** The cash-flow chart and the trends stay six months ending at the
+  month shown; `max-months` stays 24.
+
+### 16.3 Tests, requirements, effect
 
 | | Tests | Requirements | Prompt or tool list | Changes edition 1's prompts or results? |
 |---|---|---|---|---|
-| f | `AccountControllerTest` (suggestion: zero balance and 60 days; not for a balance, not when declined); `ImportPage.test.tsx`; layout checks for the row and its question on phone and desktop; `CoverageTest` unchanged | DAT-01, UI-02, ANA-01 notes | none | no |
+| 1 | `CoverageMapTest` (ten years of months, a hole is `NONE`), `CoverageTest` (the endpoint), `Shell.test.tsx` (year then month, a month without statements, stepping across years, more than 24 months), layout checks for the picker | UI-01, ANA-01 note | none | no |
+| 2 | page tests for each list | UI-01, UI-04 notes | none | no |
+| 3 | `TransactionApiTest`, `CorrectionTest`, `TransactionsPage.test.tsx`, a layout check | CAT-04, ING-07 notes | none | no |
+| 4 | `CategorizationPendingTest`, `OverviewPage.test.tsx`, a layout check | CAT-02, UI-01 notes | none | no |
+| 5 | `ImportPage.test.tsx`, a layout check; `AccountControllerTest` and `CoverageTest` unchanged | DAT-01, UI-02 notes | none | no |
 
-**Open (was §15.6, question 4):** a zero closing balance and no statement for more than 60 days. Is 60 days right
-for an account whose statements are quarterly, and should a bank account that was emptied but is still open ever be
-asked?
+`Edition1ToolResultsTest` is the proof for the last column: `PINNED` and `HISTORY` are not touched.
 
 ---
 
-## 17. 10-12: grounding and turn hardening (planned 2026-12-04; not built)
+## 17. 10-12: grounding and turn hardening (planned 2026-12-04, three findings added 2026-12-07; not built)
 
 One later step with its own before and after runs, because each part can change which answer a user is shown. Four
-parts, each from a finding of the edition 2 runs. None is built in 10-10.
+parts, each from a finding of the edition 2 runs, and three more (5 to 7) from the owner's check of 2026-12-07. None
+is built in 10-10 or 10-11.
 
 **1. Ground the dates an answer gives** (was §15.2 g). Text as planned:
 
@@ -2003,5 +2147,23 @@ with a `ValidationException`, so the turn ends "ai-unavailable". The invented ca
 use: the round is answered as text naming the tools that exist, or the call is dropped with a note, so the model can
 try again within the turn's limits. To be designed against Converse's rules and tested on the real Bedrock model
 class with a stubbed client, as `BedrockToolCallsTest` does.
+
+**Added 2026-12-07, from the owner's check of edition 2 in a real vault (§16). Planned only; nothing here is built
+in 10-11.**
+
+**5. A total for several merchants over several years has no combined row.** `get_yearly_totals` takes one merchant.
+"How much did I spend on rideshares in the last 5 years?" needs a call per merchant and per result a row a year, the
+model then has no row that is the answer, and the turn ran out of tokens before one. To be designed: several
+merchants in one call with a combined row computed in Java (the AI adds nothing up), or a category where one fits.
+It adds to the per-turn token limit finding of 10-10 (§11).
+
+**6. The raw-figures card printed 12 all-zero rows, each with two "0 transactions" links.** The fallback card lists
+every row of a result. Rows whose figures are all zero should be left out or folded into one line ("no spending in
+the other 12 months"), and a count of zero should not be a link: there is nothing behind it.
+
+**7. A "nothing found" answer added guessed reasons** ("paid through an account not linked here"). When the tools
+find nothing, the answer should say what was searched (the words, the months, the accounts) and stop; a reason no
+tool returned is a guess. A prompt line, so a new prompt version and the pin in `SystemPromptRulesTest`, measured by
+this step's runs; whether the grounding check can catch an ungrounded reason at all is an open question.
 
 **The measurement:** the four chat runs again, with 10-10's after runs as this step's before.

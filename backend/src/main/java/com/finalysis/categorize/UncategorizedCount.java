@@ -21,4 +21,5 @@ class UncategorizedCount {
     long count() {
         return jdbc.queryForObject("SELECT count(*) FROM txn WHERE category_id IS NULL", Long.class);
     }
+
 }

@@ -58,6 +58,7 @@ if (!month || !completeMonth) {
   throw new Error('no data: import the sample data first')
 }
 
+save('coverage-months', await get('/api/analytics/coverage/months'))
 save('accounts', await get('/api/accounts'))
 save('categories', await get('/api/categories'))
 save('analytics-months', await get('/api/analytics/months'))

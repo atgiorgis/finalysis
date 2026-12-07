@@ -1,6 +1,12 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { imports, type Account, type StatementDeleteResult, type StatementListItem } from '../../api'
+import {
+  accountWrites,
+  imports,
+  type Account,
+  type StatementDeleteResult,
+  type StatementListItem,
+} from '../../api'
 import { formatDate, formatPeriod } from '../../format'
 import { useDataVersion } from '../../shell/ShellData'
 import { BALANCE_TEXT, STATUS_TEXT, accountLabel, plural } from './importText'
@@ -123,11 +129,113 @@ function StatementRow({
   )
 }
 
+/**
+ * An account's closing date (DAT-01, docs/plans/phase-10.md §16.1): set, changed or cleared through
+ * `PUT` and `DELETE /api/accounts/{id}/closure`. The date offered for an open account is the end of its latest
+ * statement, as the API returned it; the user can type another. After a write the shell reads again, since the
+ * months' coverage follows the date.
+ */
+function AccountClosure({ account, latestEnd }: { account: Account; latestEnd: string | null }) {
+  const { dataChanged } = useDataVersion()
+  const [editing, setEditing] = useState(false)
+  const [date, setDate] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const label = accountLabel(account)
+
+  const edit = () => {
+    setDate(account.closedOn ?? latestEnd ?? '')
+    setError(null)
+    setEditing(true)
+  }
+
+  async function write(action: () => Promise<unknown>) {
+    setBusy(true)
+    setError(null)
+    try {
+      await action()
+      setEditing(false)
+      dataChanged({ shell: true })
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    if (date) {
+      void write(() => accountWrites.close(account.id, date))
+    }
+  }
+
+  return (
+    <div className="account-closure">
+      {!editing && account.closedOn && (
+        <div className="account-closure-row">
+          <span className="muted">
+            Closed on {formatDate(account.closedOn, true)}. Later months don’t wait for its statements.
+          </span>
+          <button
+            type="button"
+            className="button-secondary"
+            aria-label={`Change the closing date of ${label}`}
+            disabled={busy}
+            onClick={edit}
+          >
+            Change date
+          </button>
+          <button
+            type="button"
+            className="button-secondary"
+            aria-label={`Reopen ${label}`}
+            disabled={busy}
+            onClick={() => void write(() => accountWrites.reopen(account.id))}
+          >
+            {busy ? 'Reopening…' : 'Reopen'}
+          </button>
+        </div>
+      )}
+      {!editing && !account.closedOn && (
+        <div className="account-closure-row">
+          <button type="button" className="button-secondary" aria-label={`Mark ${label} as closed`} onClick={edit}>
+            Mark as closed
+          </button>
+        </div>
+      )}
+      {editing && (
+        <form onSubmit={save} aria-label={`Closing date of ${label}`}>
+          <label>
+            Last day it was open
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} disabled={busy} required />
+          </label>
+          <button type="submit" className="button-primary" disabled={busy || !date}>
+            {busy ? 'Saving…' : 'Save closing date'}
+          </button>
+          <button type="button" className="button-secondary" disabled={busy} onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+          <p className="muted">
+            Months after this date won’t wait for this account’s statements. Its transactions stay as they are.
+          </p>
+        </form>
+      )}
+      {error && (
+        <p role="alert" className="error">
+          Couldn’t save the closing date: {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export type StatementsByAccount = Map<number, StatementListItem[] | { error: string }>
 
 /**
  * Every statement, grouped by account, each group newest period first as the API returns it (one read per account,
- * `GET /api/accounts/{id}/statements`). A statement opens the Transactions tab filtered to it.
+ * `GET /api/accounts/{id}/statements`). A statement opens the Transactions tab filtered to it. Under each account's
+ * name: its closing date, to set or clear.
  */
 export default function StatementsList({
   accounts,
@@ -159,6 +267,10 @@ export default function StatementsList({
                 {accountLabel(account)}
                 {account.closedOn && <span className="muted"> · closed</span>}
               </h3>
+              <AccountClosure
+                account={account}
+                latestEnd={Array.isArray(list) && list.length > 0 ? list[0].periodEnd : null}
+              />
               {list === undefined && <p className="muted">Loading…</p>}
               {list !== undefined && 'error' in list && (
                 <p className="error">Couldn’t load its statements: {list.error}</p>

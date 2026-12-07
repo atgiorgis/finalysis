@@ -149,6 +149,9 @@
   min-width: 0;
 }
 
+.month-picker .month-picker-year {
+  flex: 0 0 5.75rem;
+}
 .month-picker select {
   width: 100%;
   min-height: var(--touch-target);
@@ -2661,4 +2664,97 @@
   display: inline-flex;
   align-items: center;
   text-decoration: none;
+}
+
+/* The review list by merchant (Phase 10 step 10-11): a merchant, its count and dates, one action for all of them. */
+.merchant-groups {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.merchant-group {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.merchant-group-head,
+.merchant-group-assign {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.merchant-group-name {
+  display: grid;
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.merchant-group-name .txn-meta {
+  font-weight: 400;
+}
+.merchant-group-assign label {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.merchant-group-assign select,
+.account-closure input {
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.merchant-group > p {
+  margin: 0;
+}
+.merchant-group-txns {
+  min-width: 0;
+}
+
+/* Transactions waiting for Corgi, on the Overview (step 10-11): a notice with a link, never a run by itself. */
+.corgi-waiting {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.corgi-waiting a {
+  color: inherit;
+  font-weight: 700;
+}
+
+/* An account's closing date, under its name in the Statements list (step 10-11). */
+.account-closure {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+.account-closure-row,
+.account-closure form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.account-closure form label {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+.account-closure p {
+  margin: 0;
 }

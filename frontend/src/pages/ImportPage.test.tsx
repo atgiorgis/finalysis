@@ -446,6 +446,72 @@ test('statements by account, newest first as returned, each opening Transactions
   expect(within(list).getByRole('region', { name: /Northfield Checking \(imported twice\)/ })).toHaveTextContent('closed')
 })
 
+test('an open account can be marked closed: the date offered is its latest statement’s end, and the shell reads again', async () => {
+  const user = userEvent.setup()
+  const { writes, requests } = renderApp('/import', ROUTES, (w) =>
+    w.url === '/api/accounts/1/closure' ? Response.json({ ...fixtures.accounts[1], closedOn: '2026-08-15' }) : undefined,
+  )
+
+  const list = await screen.findByRole('region', { name: 'Statements' })
+  const checking = await within(list).findByRole('region', { name: 'Northfield Bank Checking ···1001' })
+  await within(checking).findAllByRole('link')
+  await user.click(within(checking).getByRole('button', { name: 'Mark Northfield Bank Checking ···1001 as closed' }))
+
+  const form = within(checking).getByRole('form', { name: 'Closing date of Northfield Bank Checking ···1001' })
+  const date = within(form).getByLabelText('Last day it was open')
+  expect(date).toHaveValue(fixtures.statementsByAccount[1][0].periodEnd)
+  expect(form).toHaveTextContent('Months after this date won’t wait for this account’s statements.')
+  await user.clear(date)
+  await user.type(date, '2026-08-15')
+  const monthReads = requests.filter((r) => r === '/api/analytics/coverage/months').length
+  await user.click(within(form).getByRole('button', { name: 'Save closing date' }))
+
+  expect(writes).toEqual([{ method: 'PUT', url: '/api/accounts/1/closure', body: { closedOn: '2026-08-15' } }])
+  await waitFor(() =>
+    expect(requests.filter((r) => r === '/api/analytics/coverage/months').length).toBeGreaterThan(monthReads),
+  )
+  expect(within(checking).queryByRole('form')).not.toBeInTheDocument()
+})
+
+test('a closed account shows its date, which can be changed, and Reopen clears it', async () => {
+  const user = userEvent.setup()
+  const { writes } = renderApp('/import', ROUTES, (w) =>
+    w.url === '/api/accounts/5/closure' ? Response.json({ ...fixtures.accounts[3], closedOn: null }) : undefined,
+  )
+
+  const list = await screen.findByRole('region', { name: 'Statements' })
+  const closed = await within(list).findByRole('region', { name: /Northfield Checking \(imported twice\)/ })
+  expect(closed).toHaveTextContent('Closed on Apr 30, 2026. Later months don’t wait for its statements.')
+  expect(within(closed).queryByRole('button', { name: /Mark .* as closed/ })).not.toBeInTheDocument()
+
+  await user.click(within(closed).getByRole('button', { name: /Change the closing date of/ }))
+  expect(within(closed).getByLabelText('Last day it was open')).toHaveValue('2026-04-30')
+  await user.click(within(closed).getByRole('button', { name: 'Cancel' }))
+  expect(writes).toEqual([])
+
+  await user.click(within(closed).getByRole('button', { name: /^Reopen Northfield Checking/ }))
+  expect(writes).toEqual([{ method: 'DELETE', url: '/api/accounts/5/closure', body: undefined }])
+})
+
+test('a refused closing date is said, and the form stays', async () => {
+  const user = userEvent.setup()
+  renderApp('/import', ROUTES, (w) =>
+    w.url === '/api/accounts/1/closure'
+      ? Response.json({ type: 'x', title: 'Invalid', status: 400, detail: 'closedOn is not a date.' }, { status: 400 })
+      : undefined,
+  )
+
+  const checking = await screen.findByRole('region', { name: 'Northfield Bank Checking ···1001' })
+  await within(checking).findAllByRole('link')
+  await user.click(within(checking).getByRole('button', { name: /Mark .* as closed/ }))
+  await user.click(within(checking).getByRole('button', { name: 'Save closing date' }))
+
+  expect(await within(checking).findByRole('alert')).toHaveTextContent(
+    'Couldn’t save the closing date: closedOn is not a date.',
+  )
+  expect(within(checking).getByRole('form')).toBeInTheDocument()
+})
+
 test('a statement opens the Transactions tab filtered to it', async () => {
   const user = userEvent.setup()
   const { location } = renderApp('/import', ROUTES)

@@ -13,6 +13,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import org.springframework.stereotype.Component;
@@ -112,6 +113,22 @@ public class CategorizationPromptBuilder {
         }
     }
 
+    /**
+     * Why a candidate is never sent, or empty when it would be: the checks {@link #build} applies, in its order.
+     * Local work only (redaction and the guard), so a count of what waits for the AI can leave out what no run will
+     * send (docs/plans/phase-10.md §16.1).
+     */
+    public Optional<Skip> skip(Candidate candidate, RedactionContext context) {
+        if (redactor.isPersonToPerson(candidate.merchant(), candidate.counterparty())) {
+            return Optional.of(Skip.PERSON_TO_PERSON);
+        }
+        String merchant = outboundMerchant(candidate.merchant(), candidate.counterparty(), context);
+        if (merchant == null || !guard.allowsAmount(amount(candidate.amount()))) {
+            return Optional.of(Skip.REDACTION_BLOCKED);
+        }
+        return Optional.empty();
+    }
+
     /** {@link #build(List, List, RedactionContext, int)} with no cap on the examples block beyond each item's. */
     public CategorizationPrompt build(List<String> categories, List<Candidate> candidates, RedactionContext context) {
         return build(categories, candidates, context, Integer.MAX_VALUE);
@@ -136,16 +153,13 @@ public class CategorizationPromptBuilder {
         Map<Integer, Skip> skipped = new LinkedHashMap<>();
         for (int i = 0; i < candidates.size(); i++) {
             Candidate candidate = candidates.get(i);
-            if (redactor.isPersonToPerson(candidate.merchant(), candidate.counterparty())) {
-                skipped.put(i, Skip.PERSON_TO_PERSON);
+            Optional<Skip> skip = skip(candidate, context);
+            if (skip.isPresent()) {
+                skipped.put(i, skip.get());
                 continue;
             }
             String merchant = outboundMerchant(candidate.merchant(), candidate.counterparty(), context);
             String amount = amount(candidate.amount());
-            if (merchant == null || !guard.allowsAmount(amount)) {
-                skipped.put(i, Skip.REDACTION_BLOCKED);
-                continue;
-            }
             String key = "i" + (items.size() + 1);
             if (!guard.allowsKey(key)) {
                 throw new IllegalStateException("Too many items for one request");

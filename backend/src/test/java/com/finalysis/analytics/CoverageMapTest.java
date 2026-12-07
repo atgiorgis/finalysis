@@ -158,4 +158,45 @@ class CoverageMapTest {
     private static DateSpan span(String start, String end) {
         return new DateSpan(LocalDate.parse(start), LocalDate.parse(end));
     }
+
+    /**
+     * Ten years are ten years of months (docs/plans/phase-10.md §16.1): the list the month picker reads has no
+     * 24-month limit, and a month between two statements that none covers is listed as {@code NONE}.
+     */
+    @Test
+    void everyMonthFromTheFirstToTheLastIsListedHoweverManyYears() {
+        CoverageMap map = new CoverageMap(Map.of(
+                CHECKING, List.of(span("2016-10-01", "2019-02-28"), span("2019-05-01", "2026-09-30")),
+                APEX, List.of(span("2016-10-15", "2026-10-14"))));
+
+        Map<YearMonth, Coverage> months = map.months();
+
+        assertThat(months).hasSize(121);
+        assertThat(months.keySet()).first().isEqualTo(YearMonth.of(2016, 10));
+        assertThat(months.keySet()).last().isEqualTo(YearMonth.of(2026, 10));
+        assertThat(List.copyOf(months.keySet())).as("oldest first, none left out").isSorted().doesNotHaveDuplicates();
+        assertThat(months).containsEntry(YearMonth.of(2016, 10), Coverage.PARTIAL)
+                .containsEntry(YearMonth.of(2016, 11), Coverage.COMPLETE)
+                .containsEntry(YearMonth.of(2019, 3), Coverage.PARTIAL)
+                .containsEntry(YearMonth.of(2024, 10), Coverage.COMPLETE)
+                .containsEntry(YearMonth.of(2026, 10), Coverage.PARTIAL);
+        months.forEach((month, coverage) -> assertThat(coverage).as("%s", month).isEqualTo(map.status(month)));
+    }
+
+    @Test
+    void aMonthNoStatementCoversIsListedAsNone() {
+        CoverageMap map = new CoverageMap(Map.of(
+                CHECKING, List.of(span("2020-01-01", "2020-01-31"), span("2020-04-01", "2020-04-30"))));
+
+        assertThat(map.months()).containsExactly(
+                Map.entry(YearMonth.of(2020, 1), Coverage.COMPLETE),
+                Map.entry(YearMonth.of(2020, 2), Coverage.NONE),
+                Map.entry(YearMonth.of(2020, 3), Coverage.NONE),
+                Map.entry(YearMonth.of(2020, 4), Coverage.COMPLETE));
+    }
+
+    @Test
+    void withoutStatementsThereAreNoMonths() {
+        assertThat(new CoverageMap(Map.of()).months()).isEmpty();
+    }
 }

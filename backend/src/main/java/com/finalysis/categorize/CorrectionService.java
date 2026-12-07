@@ -3,6 +3,7 @@ package com.finalysis.categorize;
 import com.finalysis.api.NotFoundException;
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -136,6 +137,48 @@ public class CorrectionService {
             }
         }
         return new Correction(txnId, ruleId, action, updated, keptUser, keptOtherRule);
+    }
+
+    /**
+     * What a merchant-wide correction changed.
+     *
+     * @param merchant    normalized, as stored
+     * @param categorized its txns that had no category and now have one
+     * @param left        its txns still without one
+     */
+    public record MerchantCorrection(String merchant, long categoryId, int categorized, int left) {}
+
+    /**
+     * One category for every uncategorized txn of a merchant (docs/plans/phase-10.md §16.1): {@link #correct} with
+     * {@code applyToMerchant}, on the newest uncategorized txn of each direction the merchant has them in (a
+     * correction rule is per direction). So one txn per direction becomes {@code USER}, the rule is made or updated,
+     * and the rules run for the merchant: the rest follow as {@code RULE}, and future ones will. The rule is never
+     * made from a txn marked not a transfer ({@link #correct} makes none for it): such a txn follows the rule like the
+     * rest, and when a direction has only such txns they stay, counted in {@code left}.
+     *
+     * @throws CategoryInvalidException for an unknown category
+     */
+    @Transactional
+    public MerchantCorrection correctMerchant(String merchant, long categoryId) {
+        lock.acquire();
+        String normalized = MerchantCleaner.normalize(merchant);
+        categories.findById(categoryId).orElseThrow(() -> new CategoryInvalidException(categoryId));
+        int before = uncategorized(normalized);
+        List<Long> newestPerDirection = jdbc.queryForList("""
+                SELECT DISTINCT ON (sign(amount)) id
+                FROM txn
+                WHERE merchant = ? AND category_id IS NULL AND NOT transfer_excluded
+                ORDER BY sign(amount), txn_date DESC, id DESC""", Long.class, normalized);
+        for (long txnId : newestPerDirection) {
+            correct(txnId, categoryId, true);
+        }
+        int left = uncategorized(normalized);
+        return new MerchantCorrection(normalized, categoryId, before - left, left);
+    }
+
+    private int uncategorized(String merchant) {
+        return jdbc.queryForObject("SELECT count(*) FROM txn WHERE merchant = ? AND category_id IS NULL",
+                Integer.class, merchant);
     }
 
     /**

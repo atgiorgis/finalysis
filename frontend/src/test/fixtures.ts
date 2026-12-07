@@ -9,6 +9,7 @@ import type {
   AlertListResponse,
   Category,
   CategoryTotalsResponse,
+  CoverageMonthsResponse,
   CoverageResponse,
   DashboardDetails,
   DashboardResponse,
@@ -27,6 +28,7 @@ import type {
   Transaction,
   TransactionPage,
   TrendsResponse,
+  UncategorizedMerchantsPage,
   UnparsedUpload,
 } from '../api'
 import accounts from './fixtures/accounts.json' with { type: 'json' }
@@ -66,6 +68,7 @@ import trendsTopCategory from './fixtures/analytics-trends-top-category.json' wi
 import categories from './fixtures/categories.json' with { type: 'json' }
 import chatConversations from './fixtures/chat-conversations.json' with { type: 'json' }
 import coverage from './fixtures/coverage.json' with { type: 'json' }
+import coverageMonths from './fixtures/coverage-months.json' with { type: 'json' }
 import dashboardCompleteMonth from './fixtures/dashboard-complete-month.json' with { type: 'json' }
 import dashboardLatest from './fixtures/dashboard-latest.json' with { type: 'json' }
 import detailsCategory from './fixtures/details-category.json' with { type: 'json' }
@@ -114,6 +117,8 @@ export interface ProblemBody {
 export const fixtures = {
   statusOff: typed<StatusResponse>(statusOff),
   coverage: typed<CoverageResponse>(coverage),
+  /** The month picker's read: April 2026 (partial: the travel card starts on the 4th) to October 2026 (partial). */
+  coverageMonths: typed<CoverageMonthsResponse>(coverageMonths),
   accounts: typed<Account[]>(accounts),
   categories: typed<Category[]>(categories),
   months: typed<MonthlyTotalsResponse>(months),
@@ -184,6 +189,30 @@ export const fixtures = {
   statementDetail: typed<StatementDetail>(statementDetail),
   /** `GET /api/transactions?statementId=` for the fixture checking statement. */
   transactionsStatement: typed<TransactionPage>(transactionsStatement),
+}
+
+/** `GET /api/categorization/pending` with nothing waiting (hand-written: the sample data is all categorized). */
+export const pendingFixture = { uncategorized: 0, waitingForAi: 0 }
+
+/** `GET /api/transactions/uncategorized-merchants` with nothing to review, as the sample data has it. */
+export const noMerchantGroupsFixture = { items: [], page: 0, size: 50, total: 0, transactions: 0 }
+
+/** `GET /api/transactions/uncategorized-merchants` for these groups, most transactions first as the API orders them. */
+export function merchantGroupsFixture(
+  groups: { merchant: string | null; count: number; firstDate?: string; lastDate?: string }[],
+): UncategorizedMerchantsPage {
+  return {
+    items: groups.map((g) => ({
+      merchant: g.merchant,
+      count: g.count,
+      firstDate: g.firstDate ?? '2026-09-30',
+      lastDate: g.lastDate ?? g.firstDate ?? '2026-09-30',
+    })),
+    page: 0,
+    size: 50,
+    total: groups.length,
+    transactions: groups.map((g) => g.count).reduce((a, b) => a + b, 0),
+  }
 }
 
 /** `GET /api/chat/usage` with nothing spent and the default caps (hand-written: the capture runs with AI off). */

@@ -1,0 +1,34 @@
+{
+  "latestMonth": "2026-10",
+  "latestCompleteMonth": "2026-09",
+  "months": [
+    {
+      "month": "2026-04",
+      "coverage": "PARTIAL"
+    },
+    {
+      "month": "2026-05",
+      "coverage": "COMPLETE"
+    },
+    {
+      "month": "2026-06",
+      "coverage": "COMPLETE"
+    },
+    {
+      "month": "2026-07",
+      "coverage": "COMPLETE"
+    },
+    {
+      "month": "2026-08",
+      "coverage": "COMPLETE"
+    },
+    {
+      "month": "2026-09",
+      "coverage": "COMPLETE"
+    },
+    {
+      "month": "2026-10",
+      "coverage": "PARTIAL"
+    }
+  ]
+}

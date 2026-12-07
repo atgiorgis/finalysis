@@ -86,7 +86,7 @@ test('the transactions an alert is about open their sheet; its months’ flags a
 
   const dining = await screen.findByRole('article', { name: 'Dining' })
   expect(dining.querySelectorAll('.txn-row')).toHaveLength(DINING.txns.length)
-  expect(dining.querySelectorAll('.txn-row')[0]).toHaveTextContent(`Aug 22NAKAMURA RAMEN${MINUS}$43.88`)
+  expect(dining.querySelectorAll('.txn-row')[0]).toHaveTextContent(`Aug 22, 2026NAKAMURA RAMEN${MINUS}$43.88`)
   expect(dining).toHaveTextContent(
     'Its figures use months with a flag, so they may be off:Northfield Bank Checking: a statement didn’t reconcile (reviewed)',
   )

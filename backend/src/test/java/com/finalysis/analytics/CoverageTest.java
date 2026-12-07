@@ -2,6 +2,7 @@ package com.finalysis.analytics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -70,6 +71,35 @@ class CoverageTest {
                 Optional.empty()).months()).extracting(MonthTotals::coverage).containsExactly(
                 Coverage.NONE, Coverage.PARTIAL, Coverage.COMPLETE, Coverage.COMPLETE, Coverage.COMPLETE,
                 Coverage.PARTIAL, Coverage.NONE);
+    }
+
+    /** The month picker's read (docs/plans/phase-10.md §16.1): every month, its coverage, and no totals. */
+    @Test
+    void theMonthsEndpointListsEveryMonthWithItsCoverage() throws Exception {
+        fixture.load();
+
+        mockMvc.perform(get("/api/analytics/coverage/months"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.latestMonth").value("2026-04"))
+                .andExpect(jsonPath("$.latestCompleteMonth").value("2026-03"))
+                .andExpect(jsonPath("$.months.length()").value(5))
+                .andExpect(jsonPath("$.months[0].month").value("2025-12"))
+                .andExpect(jsonPath("$.months[0].coverage").value("PARTIAL"))
+                .andExpect(jsonPath("$.months[1].coverage").value("COMPLETE"))
+                .andExpect(jsonPath("$.months[3].month").value("2026-03"))
+                .andExpect(jsonPath("$.months[3].coverage").value("COMPLETE"))
+                .andExpect(jsonPath("$.months[4].month").value("2026-04"))
+                .andExpect(jsonPath("$.months[4].coverage").value("PARTIAL"))
+                .andExpect(jsonPath("$.months[0].income").doesNotExist());
+    }
+
+    @Test
+    void theMonthsEndpointIsEmptyWithoutStatements() throws Exception {
+        mockMvc.perform(get("/api/analytics/coverage/months"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.latestMonth").isEmpty())
+                .andExpect(jsonPath("$.latestCompleteMonth").isEmpty())
+                .andExpect(jsonPath("$.months.length()").value(0));
     }
 
     @Test

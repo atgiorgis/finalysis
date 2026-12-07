@@ -16,12 +16,13 @@ import java.util.List;
  * @param from          first {@code txn_date}, inclusive
  * @param to            last {@code txn_date}, inclusive
  * @param merchant      the cleaned merchant, exactly; normalized as merchants are (case, accents, spaces)
+ * @param noMerchant    only txns without a merchant (the review list's last group, docs/plans/phase-10.md §16.1)
  * @param page          zero-based
  * @param size          1 to {@link #MAX_SIZE}
  */
 public record TransactionFilter(Long accountId, Long statementId, Long categoryId, Boolean uncategorized, CategorySource source,
-                                Boolean isTransfer, LocalDate from, LocalDate to, String merchant, int page,
-                                int size) {
+                                Boolean isTransfer, LocalDate from, LocalDate to, String merchant, boolean noMerchant,
+                                int page, int size) {
 
     public static final int DEFAULT_SIZE = 50;
     public static final int MAX_SIZE = 200;
@@ -47,6 +48,9 @@ public record TransactionFilter(Long accountId, Long statementId, Long categoryI
         }
         if (Boolean.TRUE.equals(uncategorized) && source != null) {
             errors.add(new InvalidField("uncategorized", "can't be combined with source"));
+        }
+        if (noMerchant && merchant != null) {
+            errors.add(new InvalidField("noMerchant", "can't be combined with merchant"));
         }
         if (merchant != null) {
             merchant = MerchantCleaner.normalize(merchant);

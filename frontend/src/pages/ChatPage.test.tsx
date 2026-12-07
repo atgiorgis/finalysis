@@ -71,8 +71,8 @@ test('the conversation list: titles, turn counts with the backend’s total cost
   const nav = await screen.findByRole('navigation', { name: 'Conversations' })
   const groceries = await within(nav).findByRole('link', { name: /Groceries in September/ })
   expect(groceries).toHaveAttribute('href', '/chat/7')
-  expect(groceries).toHaveTextContent('2 turns · $0.01 · Oct 23')
-  expect(within(nav).getByRole('link', { name: /Untitled conversation/ })).toHaveTextContent('1 turn · Oct 20')
+  expect(groceries).toHaveTextContent('2 turns · $0.01 · Oct 23, 2026')
+  expect(within(nav).getByRole('link', { name: /Untitled conversation/ })).toHaveTextContent('1 turn · Oct 20, 2026')
   expect(within(nav).getByRole('link', { name: 'New conversation' })).toHaveAttribute('href', '/chat')
 })
 
@@ -119,7 +119,7 @@ test('each citation kind opens its target', async () => {
 
   const citations = await within(await screen.findByRole('list', { name: 'Citations' })).findAllByRole('listitem')
   expect(citations.map((c) => c.textContent)).toEqual([
-    `Sep 30 · TRADER JOE S · ${MINUS}$74.09 · Apex Visa (travel card)`,
+    `Sep 30, 2026 · TRADER JOE S · ${MINUS}$74.09 · Apex Visa (travel card)`,
     'Groceries spending · September 2026 · its 8 transactions',
     'Possible duplicate alert · June 2026',
     'SPOTIFY USA: recurring charges · its charges',

@@ -74,6 +74,15 @@ public class CategorizationController {
     }
 
     /**
+     * How many txns wait for a category, and how many of them the AI stage hasn't tried yet. The Overview's notice
+     * reads it (docs/plans/phase-10.md §16.1); nothing runs.
+     */
+    @GetMapping("/pending")
+    public PendingResponse pending() {
+        return new PendingResponse(uncategorized.count(), aiCategorizer.waiting());
+    }
+
+    /**
      * Runs every stage now (§1.2): with {@code reclean}, re-cleans every merchant first; then rules and memory, in
      * one transaction; then, when AI is on and {@code ai} isn't false, the AI stage, with no transaction held across
      * its calls. {@code force} also asks again for txns the AI already categorized or left for review; USER and RULE

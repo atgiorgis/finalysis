@@ -102,7 +102,7 @@ export default function AlertCard({
             {alert.txns.map((t) => (
               <li key={t.id}>
                 <button type="button" className="txn-row row-button" onClick={() => open(t.id)}>
-                  <span className="txn-date">{formatDate(t.txnDate)}</span>
+                  <span className="txn-date">{formatDate(t.txnDate, true)}</span>
                   <span className="txn-merchant">{t.merchant ?? '(no merchant)'}</span>
                   <span className="txn-amount">{formatMoney(t.amount)}</span>
                 </button>

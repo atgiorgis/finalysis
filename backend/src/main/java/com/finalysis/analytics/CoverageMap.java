@@ -6,6 +6,7 @@ import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -83,6 +84,22 @@ final class CoverageMap {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Every month from the earliest to the latest, oldest first, with the household's coverage of it; empty without
+     * statements. A month between two statements that none covers is in it, as {@code NONE}.
+     */
+    Map<YearMonth, Coverage> months() {
+        Map<YearMonth, Coverage> months = new LinkedHashMap<>();
+        if (isEmpty()) {
+            return months;
+        }
+        YearMonth last = latestMonth().orElseThrow();
+        for (YearMonth month = earliestMonth().orElseThrow(); !month.isAfter(last); month = month.plusMonths(1)) {
+            months.put(month, status(month));
+        }
+        return months;
     }
 
     /** The household's coverage of the month. */

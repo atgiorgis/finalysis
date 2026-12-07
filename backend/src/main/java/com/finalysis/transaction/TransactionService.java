@@ -1,5 +1,7 @@
 package com.finalysis.transaction;
 
+import com.finalysis.api.InvalidField;
+import com.finalysis.api.InvalidRequestException;
 import com.finalysis.api.NotFoundException;
 import com.finalysis.categorize.CategorizationLock;
 import com.finalysis.categorize.CategorizationService;
@@ -9,6 +11,8 @@ import com.finalysis.categorize.CorrectionService.Undo;
 import com.finalysis.transfer.NotTransferResponse;
 import com.finalysis.transfer.TransferLock;
 import com.finalysis.transfer.TransferService;
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,6 +64,28 @@ public class TransactionService {
     public CorrectionResponse correct(long id, CorrectCategoryRequest request) {
         Correction correction = corrections.correct(id, request.categoryId(), request.appliesToMerchant());
         return CorrectionResponse.of(get(id), correction);
+    }
+
+    /** The txns without a category, grouped by merchant (docs/plans/phase-10.md §16.1). */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public UncategorizedMerchantsPage uncategorizedMerchants(int page, int size) {
+        List<InvalidField> errors = new ArrayList<>();
+        if (page < 0) {
+            errors.add(new InvalidField("page", "must be 0 or more"));
+        }
+        if (size < 1 || size > TransactionFilter.MAX_SIZE) {
+            errors.add(new InvalidField("size", "must be 1 to " + TransactionFilter.MAX_SIZE));
+        }
+        if (!errors.isEmpty()) {
+            throw new InvalidRequestException(errors);
+        }
+        return query.uncategorizedMerchants(page, size);
+    }
+
+    /** One category for every uncategorized txn of a merchant: CAT-04's correction, once per direction. */
+    @Transactional
+    public MerchantCategoryResponse correctMerchant(MerchantCategoryRequest request) {
+        return MerchantCategoryResponse.of(corrections.correctMerchant(request.merchant(), request.categoryId()));
     }
 
     /** Clears a USER category; with {@code removeRule} also deletes the merchant's correction rule (full undo). */

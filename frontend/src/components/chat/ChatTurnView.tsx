@@ -64,7 +64,7 @@ function CitationItem({ citation }: { citation: Citation }) {
       const id = t.id
       return (
         <button type="button" className="link-button" onClick={() => open(id)}>
-          {[formatDate(t.txnDate), t.merchant ?? '(no merchant)', formatMoney(t.amount), t.accountName]
+          {[formatDate(t.txnDate, true), t.merchant ?? '(no merchant)', formatMoney(t.amount), t.accountName]
             .filter(Boolean)
             .join(' · ')}
         </button>
