@@ -33,7 +33,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * Run 3 of step 10-8, and with it the edition 2 after runs of step 10-10 (the same command lines on a later commit;
  * §15.4), without a model (docs/plans/phase-10.md §14): the command's own properties through the guards,
- * then the whole run they ask for, the dev set as {@code -Deval.edition=2} selects it (81 questions, the ten generated
+ * then the whole run they ask for, the dev set as {@code -Deval.edition=2} selects it (86 questions, the ten generated
  * years seeded once, then the fixture and the injection data), through the runner to a written report. The scripted
  * model does the same thing in every turn: it calls tools with no period, so each covers all it may (one tool a turn in rotation, then all seven at
  * once), and answers by citing every ref the results carry. No answer is right, and none has to be: the walk is about everything around
@@ -121,9 +121,9 @@ class ChatEvalEdition2WalkTest {
                 guarded.target().withSubset(guarded.subset()));
 
         assertThat(run.stopped()).isNull();
-        assertThat(run.promptVersion()).as("step 10-12's runs are on chat-12").isEqualTo("chat-12");
-        assertThat(run.setVersion()).isEqualTo(9);
-        assertThat(run.questions()).hasSize(81);
+        assertThat(run.promptVersion()).as("step 10-13a's runs are on chat-13").isEqualTo("chat-13");
+        assertThat(run.setVersion()).isEqualTo(10);
+        assertThat(run.questions()).hasSize(86);
         assertThat(run.index()).extracting(ChatEvalResults.IndexBuild::dataset)
                 .containsExactlyInAnyOrder(ChatEvalEdition.EDITION_2, "FIXTURE", "INJECTION");
         List<Observation> observed = run.questions().stream().flatMap(q -> q.turns().stream())
@@ -153,7 +153,7 @@ class ChatEvalEdition2WalkTest {
                 Instant.parse("2026-12-03T00:00:00Z"), set, run);
         List<Path> files = report.write(results);
         assertThat(files.get(1).getFileName().toString()).isEqualTo("chat-dev-0123456789ab-20261203T000000Z.md");
-        assertThat(Files.readString(files.get(1))).contains("81 questions run").contains("### d-y12");
+        assertThat(Files.readString(files.get(1))).contains("86 questions run").contains("### d-y12");
         assertThat(report.consoleSummary()).contains("Chat eval: dev");
         assertThat(run.questions()).extracting(QuestionResult::id).contains("d-y01", "d-m03", "d-a02");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM txn", Integer.class)).as("left empty").isZero();

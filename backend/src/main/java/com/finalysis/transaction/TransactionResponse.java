@@ -5,6 +5,8 @@ import com.finalysis.api.ApiMoney;
 import com.finalysis.categorize.CategoryResponse;
 import com.finalysis.categorize.CategorySource;
 import com.finalysis.ingestion.SourceSection;
+import com.finalysis.tax.TaxMarkSource;
+import com.finalysis.tax.TaxType;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -26,6 +28,12 @@ import java.time.OffsetDateTime;
  * @param isTransfer       on a transfer link (kept by the V9 trigger)
  * @param transferExcluded the user said it is not a transfer
  * @param statement        the statement it was imported from, with its period (Phase 7, UI-04)
+ * @param taxDeductible    the user marked it tax deductible (docs/plans/phase-10.md §18): their own judgment, never
+ *                         the app's
+ * @param taxType          the mark's type; null while unmarked
+ * @param taxNote          the user's note on the mark; null without one. Local only: never sent to a model
+ * @param taxSource        who set the mark or cleared it: the user on this txn, or their merchant rule; null when
+ *                         nothing ever did
  * @param sourceLine       the line it was imported from, as printed (DAT-07); null when the import kept none. Local
  *                         statement text, like {@code rawDescription}: never logged, never sent to a model
  */
@@ -36,7 +44,8 @@ public record TransactionResponse(long id, long accountId, String accountName, A
                                   CategorySource categorySource, Long ruleId, OffsetDateTime categorizedAt,
                                   String categoryModel, BigDecimal categoryConfidence, String categoryPromptVersion,
                                   String aiReviewReason, boolean isTransfer, boolean transferExcluded,
-                                  Statement statement, SourceLine sourceLine) {
+                                  Statement statement, SourceLine sourceLine, boolean taxDeductible,
+                                  TaxType taxType, String taxNote, TaxMarkSource taxSource) {
 
     /** A statement by its id and period. */
     public record Statement(long id, LocalDate periodStart, LocalDate periodEnd) {

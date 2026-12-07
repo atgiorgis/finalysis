@@ -19,6 +19,7 @@ import com.finalysis.analytics.ComparisonResponse;
 import com.finalysis.analytics.CoverageResponse;
 import com.finalysis.analytics.DataQuality;
 import com.finalysis.analytics.DrillDownFilter;
+import com.finalysis.tax.TaxFilter;
 import com.finalysis.analytics.DrillDownResponse;
 import com.finalysis.analytics.MerchantTotalsResponse;
 import com.finalysis.analytics.MoneyFlow;
@@ -101,7 +102,7 @@ public class OutboundProjector {
             case ToolRead.Comparison r -> comparison(r.response(), turn);
             case ToolRead.Transactions r -> transactions(r.response(), r.filter(), r.limit(), r.earlierDataFrom(), turn);
             case ToolRead.Recurring r -> recurring(r.response(), turn);
-            case ToolRead.YearlyTotals r -> yearlyTotals(r.response(), turn);
+            case ToolRead.YearlyTotals r -> yearlyTotals(r.response(), r.tax(), turn);
             case ToolRead.Alerts r -> alerts(r.response(), r.earlierDataFrom(), turn);
             case ToolRead.Coverage r -> coverage(r.response(), turn);
             case ToolRead.Search r -> search(r, turn);
@@ -425,14 +426,15 @@ public class OutboundProjector {
                             "measure", filter.measure().map(Enum::name).orElse(null),
                             "accountId", id(filter.accountId().orElse(null)),
                             "categoryId", id(filter.categoryId().orElse(null)),
-                            "merchant", filter.merchant().orElse(null)),
+                            "merchant", filter.merchant().orElse(null),
+                            "taxDeductible", taxDeductible(filter.tax()), "taxType", taxType(filter.tax())),
                     "month", filter.month().map(YearMonth::toString).orElse(null),
                     "from", filter.month().isPresent() ? null : r.range().from().toString(),
                     "to", filter.month().isPresent() ? null : r.range().to().toString());
             Map<String, FigureBasis> figures = new HashMap<>();
             flowFigures(figures, "total.", drill);
             ref = turn.refs().ref(new RefRegistry.Cell("Transactions · " + span(r.range())
-                    + scope(filter.accountId().orElse(null), turn), List.of(drill), figures));
+                    + scope(filter.accountId().orElse(null), turn) + taxLabel(filter.tax()), List.of(drill), figures));
         }
         List<TxnView> items = r.items().stream().limit(limit)
                 .map(i -> txn(i.id(), i.accountId(), i.txnDate(), i.amount(), i.merchant(), i.category(),
@@ -440,7 +442,8 @@ public class OutboundProjector {
                 .toList();
         return new TransactionsView(ref, month(r.range() == null ? null : r.range().from()),
                 month(r.range() == null ? null : r.range().to()), flow(r.total()), items,
-                r.total().count() > items.size(), month(earlierDataFrom));
+                r.total().count() > items.size(), month(earlierDataFrom),
+                filter.tax().deductible().orElse(null), taxType(filter.tax()));
     }
 
     // ------------------------------------------------------------------ search_transactions
@@ -531,15 +534,23 @@ public class OutboundProjector {
      * service's one sum over all of them (step 10-12a).
      */
     public YearlyTotalsView yearlyTotals(YearlyTotalsResponse r, OutboundTurn turn) {
+        return yearlyTotals(r, TaxFilter.NONE, turn);
+    }
+
+    /**
+     * The same with the tax-mark filter the totals were read with (step 10-13a, §18.4): every cell's drill-downs
+     * carry it, so a cited figure lists exactly the marked rows it is the sum of, and the result echoes it.
+     */
+    public YearlyTotalsView yearlyTotals(YearlyTotalsResponse r, TaxFilter tax, OutboundTurn turn) {
         List<String> texts = r.merchants().stream().map(m -> turn.merchant(m.names().getFirst())).toList();
         String what = (r.category() != null ? r.category().name() : texts.isEmpty() ? "All spending and income"
                 : texts.size() <= 3 ? String.join(", ", texts)
                 : texts.get(0) + ", " + texts.get(1) + " and " + (texts.size() - 2) + " more merchants")
-                + scope(r.accountId(), turn);
+                + scope(r.accountId(), turn) + taxLabel(tax);
         Optional<Long> account = Optional.ofNullable(r.accountId());
         YearlyTotalsService.Parts parts = YearlyTotalsService.parts(account,
                 Optional.ofNullable(r.category()).map(CategoryRef::id),
-                r.merchants().stream().flatMap(m -> m.names().stream()).toList());
+                r.merchants().stream().flatMap(m -> m.names().stream()).toList(), tax);
         List<YearlyTotalsView.Row> years = r.years().stream().map(y -> {
             String ref = turn.refs().ref(yearCell(what + " · " + y.year(), parts,
                     YearMonth.of(y.year(), 1), YearMonth.of(y.year(), 12)));
@@ -561,8 +572,8 @@ public class OutboundProjector {
                 merchants = new ArrayList<>();
                 for (int i = 0; i < texts.size(); i++) {
                     YearlyTotalsResponse.Merchant m = r.merchants().get(i);
-                    String own = turn.refs().ref(yearCell(texts.get(i) + scope(r.accountId(), turn) + span,
-                            YearlyTotalsService.parts(account, Optional.empty(), m.names()), from, to));
+                    String own = turn.refs().ref(yearCell(texts.get(i) + scope(r.accountId(), turn) + taxLabel(tax)
+                            + span, YearlyTotalsService.parts(account, Optional.empty(), m.names(), tax), from, to));
                     merchants.add(new YearlyTotalsView.Merchant(own, texts.get(i), money(m.total().spent()),
                             m.total().spentCount(), money(m.total().received()), m.total().receivedCount(),
                             money(m.total().net()), m.total().count()));
@@ -571,7 +582,8 @@ public class OutboundProjector {
         }
         return new YearlyTotalsView(r.fromYear(), r.toYear(), turn.aliases().aliasOrNull(r.accountId()),
                 category(r.category()), texts.size() == 1 ? texts.getFirst() : null, years, total,
-                r.highestSpentYear(), r.highestReceivedYear(), r.partialYears(), merchants);
+                r.highestSpentYear(), r.highestReceivedYear(), r.partialYears(), merchants,
+                tax.deductible().orElse(null), taxType(tax));
     }
 
     /** A cell over {@code from} to {@code to}: spent is its spending rows' net negated, received its income rows'. */
@@ -599,7 +611,29 @@ public class OutboundProjector {
                 "bucket", f.bucket().map(Enum::name).orElse(null),
                 "measure", f.measure().map(Enum::name).orElse(null),
                 "accountId", id(f.accountId().orElse(null)), "categoryId", id(f.categoryId().orElse(null)),
-                "merchant", f.merchant().orElse(null));
+                "merchant", f.merchant().orElse(null),
+                "taxDeductible", taxDeductible(f.tax()), "taxType", taxType(f.tax()));
+    }
+
+    // ------------------------------------------------------------------ the tax-mark filter (§18.4)
+
+    private static String taxDeductible(TaxFilter tax) {
+        return tax.deductible().map(String::valueOf).orElse(null);
+    }
+
+    private static String taxType(TaxFilter tax) {
+        return tax.type().map(Enum::name).orElse(null);
+    }
+
+    /** A citation's words for the filter. Local: a cell's label is never sent. */
+    private static String taxLabel(TaxFilter tax) {
+        if (tax.isEmpty()) {
+            return "";
+        }
+        if (!tax.deductible().get()) {
+            return " · Not marked tax deductible";
+        }
+        return " · Tax deductible (marked by you)" + tax.type().map(t -> ": " + t.label()).orElse("");
     }
 
     // ------------------------------------------------------------------ get_recurring_charges

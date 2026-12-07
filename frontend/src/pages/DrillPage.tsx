@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { reads, type Category, type DrillDownResponse, type TxnBucket } from '../api'
 import { formatDate, formatMoney, formatMonth } from '../format'
 import { useShellData } from '../shell/ShellData'
+import { TAX_LABEL, taxTypeLabel } from '../tax'
 import { useTxnSheet } from '../shell/TxnSheet'
 
 /** The drill-down's own filters (`GET /api/analytics/transactions`); nothing else in the URL is sent. */
@@ -16,6 +17,8 @@ export const DRILL_PARAMS = [
   'categoryId',
   'merchant',
   'noMerchant',
+  'taxDeductible',
+  'taxType',
 ] as const
 
 const PAGE_SIZE = 50
@@ -57,6 +60,11 @@ function describe(
   }
   if (params.noMerchant === 'true') {
     parts.push('No merchant')
+  }
+  if (params.taxDeductible === 'true') {
+    parts.push(params.taxType ? `${TAX_LABEL}: ${taxTypeLabel(params.taxType)}` : TAX_LABEL)
+  } else if (params.taxDeductible === 'false') {
+    parts.push('Not marked tax deductible')
   }
   return parts
 }

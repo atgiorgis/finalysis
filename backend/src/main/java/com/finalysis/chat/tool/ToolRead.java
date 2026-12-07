@@ -13,6 +13,7 @@ import com.finalysis.analytics.MonthlyTotalsResponse;
 import com.finalysis.analytics.RecurringChargesResponse;
 import com.finalysis.analytics.TrendsResponse;
 import com.finalysis.analytics.YearlyTotalsResponse;
+import com.finalysis.tax.TaxFilter;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.List;
@@ -63,7 +64,12 @@ public sealed interface ToolRead {
     }
 
     /** {@code get_yearly_totals} (docs/plans/phase-10.md §15.2 c): one row a year, and the range's total. */
-    record YearlyTotals(YearlyTotalsResponse response) implements ToolRead {
+    /** @param tax the tax-mark filter the totals were read with (§18.4); {@link TaxFilter#NONE} without one */
+    record YearlyTotals(YearlyTotalsResponse response, TaxFilter tax) implements ToolRead {
+
+        public YearlyTotals(YearlyTotalsResponse response) {
+            this(response, TaxFilter.NONE);
+        }
     }
 
     /**

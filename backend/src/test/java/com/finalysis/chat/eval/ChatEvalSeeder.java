@@ -10,6 +10,7 @@ import com.finalysis.chat.ChatInjectionFixture;
 import com.finalysis.chat.eval.ChatEvalResults.IndexBuild;
 import com.finalysis.support.ImportTestSupport;
 import com.finalysis.support.SampleEdition2;
+import com.finalysis.support.TaxMarkFixture;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,10 +26,11 @@ import tools.jackson.databind.json.JsonMapper;
  * <ul>
  *   <li>{@code SAMPLE}: {@code sample-data/statements/} with {@code answer-key.csv}'s categories, and the accounts
  *       named as a user would name them ({@link #SAMPLE_NAMES}, step 8b), so questions such as "my Summit card" have
- *       an account name to be redacted to its alias;</li>
+ *       an account name to be redacted to its alias, and six rows marked tax deductible
+ *       ({@link TaxMarkFixture}, step 10-13a);</li>
  *   <li>{@code SAMPLE_V2}: edition 2 of the sample data (docs/plans/phase-10.md §14), the ten years
  *       {@code scripts/gen-sample-data.py} generates, with its own answer key's categories and its six accounts named
- *       the same way; only an {@code -Deval.edition=2} run asks for it;</li>
+ *       the same way, and 34 rows marked tax deductible; only an {@code -Deval.edition=2} run asks for it;</li>
  *   <li>{@code FIXTURE}: the analytics fixture ({@code sample-data/analytics/}) with its categories;</li>
  *   <li>{@code INJECTION}: the chat injection fixture ({@code sample-data/chat/injection/}).</li>
  * </ul>
@@ -105,12 +107,31 @@ class ChatEvalSeeder {
             case "INJECTION" -> Map.of("injection-checking", new ChatInjectionFixture(support, jdbc, json).load());
             default -> throw new IllegalArgumentException("Unknown dataset " + dataset);
         };
+        markTaxDeductible(dataset);
         IndexBuild index = buildIndex(dataset);
         List<String> labels = new ArrayList<>(jdbc.queryForList("SELECT name FROM category ORDER BY name",
                 String.class));
         labels.addAll(jdbc.queryForList("SELECT DISTINCT merchant FROM txn WHERE merchant IS NOT NULL ORDER BY 1",
                 String.class));
         return new Seeded(Map.copyOf(accounts), List.copyOf(labels), index);
+    }
+
+    /**
+     * The fixed tax-deductible marks of the sample data's two editions (docs/plans/phase-10.md §18.6): the data has
+     * none of its own. Refused unless exactly the planned rows were marked, so a changed edition can't shift an
+     * expected figure unnoticed.
+     */
+    private void markTaxDeductible(String dataset) {
+        List<TaxMarkFixture.Mark> marks = TaxMarkFixture.marks(dataset);
+        if (marks.isEmpty()) {
+            return;
+        }
+        int marked = TaxMarkFixture.apply(jdbc, marks);
+        int planned = dataset.equals("SAMPLE") ? TaxMarkFixture.EDITION_1_ROWS : TaxMarkFixture.EDITION_2_ROWS;
+        if (marked != planned) {
+            throw new IllegalStateException("The tax marks of " + dataset + " are " + planned + " rows; " + marked
+                    + " were marked");
+        }
     }
 
     /**

@@ -42,9 +42,11 @@ public class ChatPrompt {
      * where the data starts, the yearly tool and the seen dates, a request for the instructions); chat-12 Phase 10
      * step 10-12 (docs/plans/phase-10.md §17), which starts with a tool definition ({@code get_yearly_totals} takes
      * several merchants, step 10-12a) and adds one line, rule 8 (step 10-12b: a "nothing found" answer says what was
-     * looked for and suggests no reason).
+     * looked for and suggests no reason); chat-13 Phase 10 step 10-13a (docs/plans/phase-10.md §18.4): two tool
+     * definitions gain {@code taxDeductible} and {@code taxType}, and the system prompt's text is chat-12's word for
+     * word.
      */
-    public static final String VERSION = "chat-12";
+    public static final String VERSION = "chat-13";
 
     static final String RESOURCE = "chat/system-prompt.txt";
     /** Where the history starts in {@link #start}'s messages: after the system prompt and the context block. */

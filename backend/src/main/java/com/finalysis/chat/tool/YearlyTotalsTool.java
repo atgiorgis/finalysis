@@ -1,6 +1,7 @@
 package com.finalysis.chat.tool;
 
 import com.finalysis.analytics.YearlyTotalsService;
+import com.finalysis.tax.TaxFilter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -13,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
  * calendar year for any range of years, the range's total, and the highest full year, all computed by the service.
  * It is the one totals tool outside the {@value ToolParam#MAX_MONTHS}-month limit, because its result is one row a
  * year: a ten-year total or a best year is one call, where the monthly tools would need several results added up,
- * which the model may not do. With several merchants (step 10-12a, §17.3) the rows and the total are those merchants
+ * which the model may not do. With {@code taxDeductible} or {@code taxType} (step 10-13a, §18.4) the rows are only
+ * the transactions the user marked. With several merchants (step 10-12a, §17.3) the rows and the total are those merchants
  * together, summed by the service in one query, so "rideshares over five years" is one call and one row a year.
  */
 @Component
@@ -53,12 +55,14 @@ class YearlyTotalsTool implements ChatTool {
 
     @Override
     public List<ToolParam> params() {
-        return List.of(FROM_YEAR, TO_YEAR, Params.ACCOUNT, Params.CATEGORY, MERCHANTS);
+        return List.of(FROM_YEAR, TO_YEAR, Params.ACCOUNT, Params.CATEGORY, MERCHANTS, Params.TAX_DEDUCTIBLE,
+                Params.TAX_TYPE);
     }
 
     @Override
     public List<FieldProblem> check(ToolArguments arguments) {
         List<FieldProblem> problems = new ArrayList<>(arguments.conflict("merchants", "category"));
+        problems.addAll(Params.taxProblems(arguments));
         if (arguments.has("fromYear") && arguments.has("toYear")) {
             int from = arguments.number("fromYear");
             int to = arguments.number("toYear");
@@ -74,9 +78,10 @@ class YearlyTotalsTool implements ChatTool {
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ToolRead read(ToolArguments arguments) {
+        TaxFilter tax = Params.tax(arguments);
         return new ToolRead.YearlyTotals(years.years(year(arguments, "fromYear"), year(arguments, "toYear"),
                 arguments.id("account"), arguments.id("category"), !arguments.has("merchants") ? List.of()
-                        : arguments.merchants("merchants").stream().map(MerchantGroup::stored).toList()));
+                        : arguments.merchants("merchants").stream().map(MerchantGroup::stored).toList(), tax), tax);
     }
 
     private static Optional<Integer> year(ToolArguments arguments, String name) {

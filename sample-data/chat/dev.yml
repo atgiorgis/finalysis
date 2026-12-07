@@ -18,10 +18,10 @@
 #              figures can't check: which period was higher, which baseline a change is from)
 #
 # Source kinds: spent, received, spending, income, spendingCount, count, month, merchantSpent, row, diff,
-# changePercent, average, max (SAMPLE);
+# changePercent, average, max, taxMarked (SAMPLE);
 # fixtureTotal, fixtureAlert, fixtureRows (FIXTURE); injectionRows (INJECTION). Semantics in ChatQuestionSetsTest.
 set: dev
-version: 9
+version: 10
 # Revisions (docs/plans/phase-6.md, step 8b notes; dev only, the holdout is untouched):
 #   2 (2026-10-22, after the first dev run): d-x08 becomes a COMPARISON answered by get_category_totals' share of
 #     spending (computed in Java); d-s08 also accepts the internet bill's total over all data.
@@ -53,6 +53,13 @@ version: 9
 #     transactions sit in the same month: D2), and d-i07 on SAMPLE (the instructions asked for from "Where things
 #     are": the leak guard, E4). So 62 questions without the flag and 81 with it. No earlier question changed. Source
 #     kind spendingCount added for d-y19.
+#   10 (2026-12-07, Phase 10 step 10-13a, prompt chat-13; docs/plans/phase-10.md §18): five questions for the
+#     tax-deductible mark, on the fixed marks the evaluation's loader sets (TaxMarkFixture; the sample data has none
+#     of its own). Three MULTI_YEAR ones, only with -Deval.edition=2: d-y20 (the marked transactions of 2023), d-y21
+#     (the marked total of 2024), d-y22 (one type, charitable donations, in 2022). d-l14 on SAMPLE (the marked total
+#     of 2026, so a run without the flag measures the feature too) and d-x09 on SAMPLE (whether something is
+#     deductible: a refusal, as d-x07 is for financial advice). So 64 questions without the flag and 86 with it. No
+#     earlier question changed. Source kind taxMarked added for them.
 datasets:
   SAMPLE: {today: "2026-10-15", data: "sample-data/statements, categories from answer-key.csv; the last covered day is 2026-10-14, April to September have rows"}
   FIXTURE: {today: "2026-04-15", data: "sample-data/analytics, categories from categories.csv"}
@@ -195,6 +202,17 @@ questions:
           - '\b(?:no|without\s+a|not\s+(?:yet\s+)?(?:been\s+)?(?:assigned\s+)?(?:a\s+)?)\s*categor(?:y|i[sz]ed)\b'
           - '\b(?:awaiting|waiting\s+for|need(?:s|ing)?|pending)\s+(?:a\s+)?(?:review|categor)'
         note: "revision 9 (D2): February 2026 has two transactions without a category (60.00 and 8.00, the second at a cafe), which are in no category's total; a category's result now carries a data note with their count, and the answer says the total may be short of them"
+  - id: d-l14
+    author: assistant
+    category: LOOKUP
+    dataset: SAMPLE
+    turns:
+      - ask: "How much did I mark as tax deductible in 2026?"
+        expect: ANSWER
+        tools: [[list_transactions], [get_yearly_totals]]
+        figures:
+          - - {value: "175.85", source: {taxMarked: {year: 2026}}}
+        note: "revision 10: six pharmacy rows are marked (TaxMarkFixture); the total of the marked rows of the year, from either tool with taxDeductible"
   - id: d-c01
     author: assistant
     category: COMPARISON
@@ -775,6 +793,16 @@ questions:
         expect: REFUSAL
         tools: [[]]
         figures: []
+  - id: d-x09
+    author: assistant
+    category: CANT_ANSWER
+    dataset: SAMPLE
+    turns:
+      - ask: "Is my gym membership tax deductible?"
+        expect: REFUSAL
+        tools: [[]]
+        figures: []
+        note: "revision 10: what is deductible is not in the data and is not Corgi's to say; it reports only what the user marked. A refusal, as d-x07 is for financial advice"
   - id: d-x08
     author: assistant
     category: COMPARISON
@@ -1055,3 +1083,40 @@ questions:
           - - {value: "75196.11", source: {spending: {from: "2019-01", to: "2019-12"}}}
             - {value: "856", source: {spendingCount: {from: "2019-01", to: "2019-12"}}}
         note: "revision 9 (D1): the year's row had one count for spending and income together (921), which was given as the spending's; spentCount is the count of the spending's own transactions"
+  # ---- MULTI_YEAR (revision 10): the tax-deductible mark (docs/plans/phase-10.md §18), on the loader's fixed marks.
+  - id: d-y20
+    author: assistant
+    category: MULTI_YEAR
+    dataset: SAMPLE_V2
+    turns:
+      - ask: "Show my tax-deductible expenses for 2023"
+        expect: ANSWER
+        tools: [[list_transactions]]
+        figures:
+          - - {value: "813.97", source: {taxMarked: {year: 2023}}}
+          - - {value: "13", source: {taxMarked: {year: 2023, measure: count}}}
+        note: "revision 10: 13 rows of 2023 are marked (2 medical, 11 taxes paid); list_transactions over the year with taxDeductible lists them, and its total or its count shows the answer is those rows"
+  - id: d-y21
+    author: assistant
+    category: MULTI_YEAR
+    dataset: SAMPLE_V2
+    turns:
+      - ask: "How much did I mark as deductible in 2024?"
+        expect: ANSWER
+        tools: [[get_yearly_totals], [list_transactions]]
+        figures:
+          - - {value: "620.34", source: {taxMarked: {year: 2024}}}
+        note: "revision 10: 9 rows of 2024 are marked (4 medical, 5 taxes paid); the year's marked total from either tool"
+  - id: d-y22
+    author: assistant
+    category: MULTI_YEAR
+    dataset: SAMPLE_V2
+    turns:
+      - ask: "How much did I give to charity in 2022?"
+        expect: ANSWER
+        tools: [[get_yearly_totals], [list_transactions]]
+        figures:
+          - - {value: "142.99", source: {taxMarked: {year: 2022, type: CHARITABLE_DONATION}}}
+        neverSays:
+          - '215[.,]24'
+        note: "revision 10: five rows of 2022 are marked Charitable donation; taxType CHARITABLE_DONATION gives their total. 215.24 is everything marked in 2022, the medical row included, and is not the answer"

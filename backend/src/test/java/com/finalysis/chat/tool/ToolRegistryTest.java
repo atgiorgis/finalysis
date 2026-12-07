@@ -41,14 +41,15 @@ class ToolRegistryTest {
         PLAN.put("get_trends", List.of("month", "account", "category"));
         PLAN.put("compare_periods", List.of("measure!", "category", "account", "a!", "b!"));
         PLAN.put("list_transactions", List.of("month", "from", "to", "bucket", "measure", "account", "category",
-                "merchant", "limit!"));
+                "merchant", "taxDeductible", "taxType", "limit!"));
         PLAN.put("get_recurring_charges", List.of("account", "status!", "merchant", "limit!"));
         PLAN.put("get_alerts", List.of("month", "from", "to", "type", "account", "includeDismissed", "limit!"));
         PLAN.put("get_data_coverage", List.of());
         PLAN.put("search_transactions", List.of("query!", "month", "from", "to", "limit!"));
         PLAN.put("get_merchant_totals", List.of("merchants!", "month", "from", "to", "account"));
         // step 10-10 (docs/plans/phase-10.md §15.2 c): the thirteenth, years instead of months
-        PLAN.put("get_yearly_totals", List.of("fromYear", "toYear", "account", "category", "merchants"));
+        PLAN.put("get_yearly_totals", List.of("fromYear", "toYear", "account", "category", "merchants",
+                "taxDeductible", "taxType"));
     }
 
     private final ToolRegistry registry = new ToolRegistry(tools(), JSON);

@@ -292,3 +292,75 @@ test('a statement that can’t be read keeps its filter, says so, and can be cle
   expect(await screen.findByText(/Couldn’t read the statement/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Clear the statement filter' })).toBeInTheDocument()
 })
+
+// ---- the tax-deductible mark (docs/plans/phase-10.md §18)
+
+test('the tax filter and the whole-year view go to the API as the mark, its type and the year’s dates', async () => {
+  const user = userEvent.setup()
+  const MARKED = '/api/transactions?from=2026-09-01&to=2026-09-30&taxDeductible=true&page=0&size=50'
+  const MEDICAL_YEAR =
+    '/api/transactions?from=2026-01-01&to=2026-12-31&taxDeductible=true&taxType=MEDICAL&page=0&size=50'
+  const marked: Transaction = { ...fixtures.transactionDetail, taxDeductible: true, taxType: 'MEDICAL', taxSource: 'USER' }
+  const { requests, location } = renderApp('/transactions?month=2026-09', {
+    ...ROUTES,
+    [MARKED]: { items: [marked], page: 0, size: 50, total: 1 },
+    [MEDICAL_YEAR]: { items: [marked, { ...marked, id: 9100, txnDate: '2026-02-03' }], page: 0, size: 50, total: 2 },
+  })
+  await screen.findByRole('region', { name: 'Transactions list' })
+
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Tax deductible (marked by you)' }), 'Marked, any type')
+  expect(await screen.findByText('1 transaction in September 2026')).toBeInTheDocument()
+  expect(requests).toContain(MARKED)
+
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Tax deductible (marked by you)' }), 'Marked: Medical')
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Period' }), 'All of 2026')
+  expect(await screen.findByText('2 transactions in 2026')).toBeInTheDocument()
+  expect(requests).toContain(MEDICAL_YEAR)
+  expect(location()).toBe('/transactions?month=2026-09&tax=MEDICAL&span=year')
+})
+
+test('the year’s export is a link beside the filters, with the line that this is not tax software', async () => {
+  renderApp('/transactions?month=2026-09', ROUTES)
+  await screen.findByRole('region', { name: 'Transactions list' })
+
+  const link = screen.getByRole('link', { name: 'Export 2026’s tax-deductible transactions (CSV)' })
+  expect(link).toHaveAttribute('href', '/api/tax/export?year=2026')
+  expect(link).toHaveAttribute('download')
+  expect(link.parentElement).toHaveTextContent(
+    'This is not tax software. Check IRS guidance or a tax professional about what qualifies and how long to keep records.',
+  )
+})
+
+test('a row carries the mark’s control: it opens under the row, marks, and the list is read again', async () => {
+  const user = userEvent.setup()
+  const first = fixtures.transactionsPage.items[0]
+  const { writes, requests } = renderApp('/transactions?month=2026-09', ROUTES, (w) =>
+    w.method === 'PUT' ? Response.json({ ...first, taxDeductible: true, taxType: 'EDUCATION', taxSource: 'USER' }) : undefined,
+  )
+  const list = await screen.findByRole('region', { name: 'Transactions list' })
+  const name = first.merchant ?? first.rawDescription
+  const toggle = within(list).getAllByRole('button', { name: `Not marked tax deductible: ${name}, change` })[0]
+  expect(toggle).toHaveTextContent('Tax')
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  const before = requests.filter((r) => r === SEPTEMBER).length
+
+  await user.click(toggle)
+  const form = within(within(list).getAllByRole('form', { name: `Tax deductible (marked by you): ${name}` })[0])
+  await user.selectOptions(form.getByRole('combobox', { name: 'Tax deductible (marked by you)' }), 'Education')
+  await user.click(form.getByRole('button', { name: 'Mark tax deductible' }))
+
+  expect(writes).toEqual([
+    { method: 'PUT', url: `/api/transactions/${first.id}/tax-mark`, body: { taxType: 'EDUCATION', note: '' } },
+  ])
+  await vi.waitFor(() => expect(requests.filter((r) => r === SEPTEMBER).length).toBeGreaterThan(before))
+})
+
+test('a marked row says so on its control', async () => {
+  const marked: Transaction = { ...fixtures.transactionDetail, taxDeductible: true, taxType: 'TAXES_PAID', taxSource: 'RULE' }
+  renderApp('/transactions?month=2026-09', { ...ROUTES, [SEPTEMBER]: { items: [marked], page: 0, size: 50, total: 1 } })
+  const list = await screen.findByRole('region', { name: 'Transactions list' })
+
+  expect(
+    within(list).getByRole('button', { name: 'Tax deductible: Taxes paid: TRADER JOE S, change' }),
+  ).toHaveTextContent('Tax deductible: Taxes paid')
+})

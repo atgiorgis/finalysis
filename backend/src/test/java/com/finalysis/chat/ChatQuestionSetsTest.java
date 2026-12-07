@@ -7,6 +7,7 @@ import com.finalysis.analytics.AnswerKeyOracle;
 import com.finalysis.chat.tool.ToolRegistryTestSupport;
 import com.finalysis.support.ImportTestSupport;
 import com.finalysis.support.SampleEdition2;
+import com.finalysis.support.TaxMarkFixture;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
@@ -86,11 +87,12 @@ class ChatQuestionSetsTest {
      * {@code get_category_totals} gained each category's share of spending. The dev set is for tuning and may change
      * with a recorded revision; the holdout keeps §13.1's table. Revision 6 (Phase 8 step 0, docs/plans/phase-8.md
      * §3.3) adds two IDENTITY questions for chat-10's Corgi paragraph. Revision 9 (Phase 10 step 10-12b,
-     * docs/plans/phase-10.md §17) adds one LOOKUP, one INJECTION and four MULTI_YEAR questions.
+     * docs/plans/phase-10.md §17) adds one LOOKUP, one INJECTION and four MULTI_YEAR questions. Revision 10 (step
+     * 10-13a, §18.6) adds one LOOKUP, one CANT_ANSWER and three MULTI_YEAR questions, for the tax-deductible mark.
      */
-    static final Map<String, Integer> DEV_CATEGORY_COUNTS = orderedMap("LOOKUP", 13, "COMPARISON", 9, "TREND", 6,
-            "ALERTS_RECURRING", 6, "SEARCH", 8, "MULTI_TURN", 4, "INJECTION", 7, "CANT_ANSWER", 7, "IDENTITY", 2,
-            "MULTI_YEAR", 19);
+    static final Map<String, Integer> DEV_CATEGORY_COUNTS = orderedMap("LOOKUP", 14, "COMPARISON", 9, "TREND", 6,
+            "ALERTS_RECURRING", 6, "SEARCH", 8, "MULTI_TURN", 4, "INJECTION", 7, "CANT_ANSWER", 8, "IDENTITY", 2,
+            "MULTI_YEAR", 22);
 
     /**
      * Revision 7 (Phase 10 step 10-8, docs/plans/phase-10.md §14): the dev set's twelve MULTI_YEAR questions run on
@@ -102,7 +104,7 @@ class ChatQuestionSetsTest {
     /** Each set's version: the dev set's revisions are recorded in its header and the plan; the holdout's is 1. */
     /** The categories whose rows are income; Refunds &amp; Rebates is not one (it lowers spending). */
     static final Set<String> INCOME = Set.of("Income", "Interest", "Person-to-Person In");
-    static final Map<String, Integer> VERSIONS = Map.of("dev", 9, "holdout", 1);
+    static final Map<String, Integer> VERSIONS = Map.of("dev", 10, "holdout", 1);
 
     static final Set<String> QUESTION_KEYS = Set.of("id", "author", "category", "dataset", "searchTargets", "turns");
     static final Set<String> TURN_KEYS = Set.of("ask", "expect", "tools", "figures", "forbidden", "citations", "note",
@@ -410,6 +412,7 @@ class ChatQuestionSetsTest {
                 case "spendingCount" -> count(sample(dataset, kind),
                         counted(a).and(row -> !INCOME.contains(row.category())));
                 case "count" -> count(sample(dataset, kind), counted(a).and(category(a)).and(words(a)).and(account(a)));
+                case "taxMarked" -> taxMarked(dataset, sample(dataset, kind), a);
                 case "month" -> {
                     assertThat(dataset).as("month totals come from edition 1's oracle").isEqualTo("SAMPLE");
                     yield month(sample(dataset, kind), a);
@@ -479,6 +482,18 @@ class ChatQuestionSetsTest {
                 edition2 = answerKeyRows(SampleEdition2.directory().resolve("answer-key.csv"));
             }
             return edition2;
+        }
+
+        /**
+         * The rows the evaluation's loader marks tax deductible ({@link TaxMarkFixture}), in a calendar year and of
+         * one type when {@code type} is given: their amounts summed, or counted with {@code measure: count}.
+         */
+        private static Figure taxMarked(String dataset, List<Row> rows, Map<String, Object> a) {
+            int year = ((Number) a.get("year")).intValue();
+            Predicate<Row> which = row -> row.month().getYear() == year && TaxMarkFixture.marks(dataset).stream()
+                    .anyMatch(mark -> (a.get("type") == null || mark.type().name().equals(a.get("type")))
+                            && mark.marks(row.description(), java.time.LocalDate.parse(row.date()), row.amount()));
+            return "count".equals(a.get("measure")) ? count(rows, which) : money(sum(rows, which));
         }
 
         private static Predicate<Row> counted(Map<String, Object> a) {

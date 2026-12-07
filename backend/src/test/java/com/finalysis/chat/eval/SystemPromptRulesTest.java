@@ -31,8 +31,19 @@ class SystemPromptRulesTest {
     }
 
     @Test
-    void theVersionIsChat12() {
-        assertThat(ChatPrompt.VERSION).isEqualTo("chat-12");
+    void theVersionIsChat13() {
+        assertThat(ChatPrompt.VERSION).isEqualTo("chat-13");
+    }
+
+    /**
+     * Phase 10 step 10-13a (docs/plans/phase-10.md §18.4): chat-13 is chat-12's text, frozen as a test resource,
+     * word for word. The version changed because two tool definitions gained the tax-mark parameters; no prompt line
+     * was added for them, since rule 7 already declines what is not the user's own data and the parameter's
+     * description says the marks are the user's.
+     */
+    @Test
+    void chat13IsChat12WordForWord() throws IOException {
+        assertThat(prompt().lines().toList()).isEqualTo(frozen("chat/system-prompt-chat-12.txt"));
     }
 
     /**
@@ -44,7 +55,7 @@ class SystemPromptRulesTest {
     @Test
     void chat12KeepsEveryChat11LineAndAddsRule8() throws IOException {
         List<String> chat11 = frozen("chat/system-prompt-chat-11.txt");
-        List<String> chat12 = prompt().lines().toList();
+        List<String> chat12 = frozen("chat/system-prompt-chat-12.txt");
         assertThat(chat11).hasSizeGreaterThan(30);
 
         assertThat(chat12).containsSubsequence(chat11);

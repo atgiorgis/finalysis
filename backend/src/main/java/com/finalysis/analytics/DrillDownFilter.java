@@ -2,6 +2,7 @@ package com.finalysis.analytics;
 
 import com.finalysis.api.InvalidField;
 import com.finalysis.api.InvalidRequestException;
+import com.finalysis.tax.TaxFilter;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,16 +22,33 @@ import java.util.Optional;
  * @param merchant   only txns with exactly this cleaned merchant, as the merchants endpoint returns it
  * @param noMerchant true: only txns without a merchant (the merchants endpoint's null row); not with
  *                   {@code merchant}
+ * @param tax        only txns the user marked tax deductible (or only unmarked ones), and among the marked only one
+ *                   type (docs/plans/phase-10.md §18.4); {@link TaxFilter#NONE} for both
  * @param page       zero-based
  * @param size       1 to {@value #MAX_SIZE}
  */
 public record DrillDownFilter(Optional<YearMonth> month, Optional<YearMonth> from, Optional<YearMonth> to,
                               Optional<TxnBucket> bucket, Optional<TrendMeasure> measure, Optional<Long> accountId,
-                              Optional<Long> categoryId, Optional<String> merchant, boolean noMerchant, int page,
-                              int size) {
+                              Optional<Long> categoryId, Optional<String> merchant, boolean noMerchant,
+                              TaxFilter tax, int page, int size) {
 
     public static final int DEFAULT_SIZE = 50;
     public static final int MAX_SIZE = 200;
+
+    /** Without a tax filter: every caller there was before the mark. */
+    public DrillDownFilter(Optional<YearMonth> month, Optional<YearMonth> from, Optional<YearMonth> to,
+                           Optional<TxnBucket> bucket, Optional<TrendMeasure> measure, Optional<Long> accountId,
+                           Optional<Long> categoryId, Optional<String> merchant, boolean noMerchant, int page,
+                           int size) {
+        this(month, from, to, bucket, measure, accountId, categoryId, merchant, noMerchant, TaxFilter.NONE, page,
+                size);
+    }
+
+    /** The same filter over only the txns the tax filter keeps. */
+    public DrillDownFilter withTax(TaxFilter tax) {
+        return new DrillDownFilter(month, from, to, bucket, measure, accountId, categoryId, merchant, noMerchant, tax,
+                page, size);
+    }
 
     /** @throws InvalidRequestException naming every invalid parameter */
     public DrillDownFilter {
@@ -46,6 +64,9 @@ public record DrillDownFilter(Optional<YearMonth> month, Optional<YearMonth> fro
         }
         if (merchant.isPresent() && noMerchant) {
             errors.add(new InvalidField("noMerchant", "can't be combined with merchant"));
+        }
+        if (tax.contradicts()) {
+            errors.add(new InvalidField("taxType", "can't be combined with taxDeductible=false"));
         }
         if (page < 0) {
             errors.add(new InvalidField("page", "must be 0 or more"));

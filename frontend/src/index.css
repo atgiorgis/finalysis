@@ -2758,3 +2758,78 @@
 .account-closure p {
   margin: 0;
 }
+
+/* ---- the tax-deductible mark (step 10-13a) ---- */
+
+.txn-item {
+  border-bottom: 1px solid var(--border);
+}
+.txn-item > .txn-row {
+  border-bottom: 0;
+}
+.tax-mark-compact {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: 0 0 var(--space-2) calc(4.5rem + var(--space-3));
+}
+.tax-mark-toggle {
+  min-height: var(--touch-target);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.tax-mark-on {
+  background: var(--surface-muted);
+  color: var(--text);
+  font-weight: 600;
+}
+.tax-mark-form {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+}
+.tax-mark-form label {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.tax-mark-form select,
+.tax-mark-form input[type='text'] {
+  min-height: var(--touch-target);
+  width: 100%;
+  min-width: 0;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.tax-mark-form .checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+  overflow-wrap: anywhere;
+}
+.tax-mark-form .checkbox input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.tax-mark-form .txn-action-buttons {
+  margin-top: 0;
+}
+.tax-export {
+  margin: var(--space-3) 0;
+  overflow-wrap: anywhere;
+}

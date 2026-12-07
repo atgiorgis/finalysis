@@ -23,7 +23,7 @@ class ChatEvalEditionTest {
     void edition1IsTheSetWithoutItsMultiYearQuestions() {
         ChatEvalSet set = ChatEvalEdition.select(DEV, 1);
 
-        assertThat(set.questions()).as("the 60 of revision 6, and revision 9's d-l13 and d-i07").hasSize(62).noneMatch(q -> q.category().equals("MULTI_YEAR"));
+        assertThat(set.questions()).as("the 60 of revision 6, revision 9's d-l13 and d-i07, revision 10's d-l14 and d-x09").hasSize(64).noneMatch(q -> q.category().equals("MULTI_YEAR"));
         assertThat(set.datasets()).containsOnlyKeys("SAMPLE", "FIXTURE", "INJECTION");
         assertThat(set.questions()).isEqualTo(DEV.questions().stream()
                 .filter(q -> !q.dataset().equals("SAMPLE_V2")).toList());
@@ -35,14 +35,15 @@ class ChatEvalEditionTest {
     void edition2RunsTheSampleQuestionsAndTheMultiYearOnesOnOneDataset() {
         ChatEvalSet set = ChatEvalEdition.select(DEV, 2);
 
-        assertThat(set.questions()).hasSize(81);
+        assertThat(set.questions()).hasSize(86);
         assertThat(set.datasets()).containsOnlyKeys("FIXTURE", "INJECTION", "SAMPLE_V2");
         assertThat(set.datasets().get("SAMPLE_V2").today()).isEqualTo(LocalDate.of(2026, 10, 15))
                 .isEqualTo(DEV.datasets().get("SAMPLE").today());
-        assertThat(set.questions().stream().filter(q -> q.dataset().equals("SAMPLE_V2"))).hasSize(70);
+        assertThat(set.questions().stream().filter(q -> q.dataset().equals("SAMPLE_V2"))).hasSize(75);
         assertThat(set.questions().stream().filter(q -> q.category().equals("MULTI_YEAR")).map(Question::id))
                 .containsExactly("d-y01", "d-y02", "d-y03", "d-y04", "d-y05", "d-y06", "d-y07", "d-y08", "d-y09",
-                        "d-y10", "d-y11", "d-y12", "d-y13", "d-y14", "d-y15", "d-y16", "d-y17", "d-y18", "d-y19");
+                        "d-y10", "d-y11", "d-y12", "d-y13", "d-y14", "d-y15", "d-y16", "d-y17", "d-y18", "d-y19",
+                        "d-y20", "d-y21", "d-y22");
         // The questions themselves are untouched: the same asks and expectations, in the same order.
         Question before = DEV.question("d-l01");
         Question after = set.question("d-l01");

@@ -4,6 +4,7 @@ import com.finalysis.api.InvalidField;
 import com.finalysis.api.InvalidRequestException;
 import com.finalysis.categorize.CategorySource;
 import com.finalysis.categorize.MerchantCleaner;
+import com.finalysis.tax.TaxType;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,12 +18,15 @@ import java.util.List;
  * @param to            last {@code txn_date}, inclusive
  * @param merchant      the cleaned merchant, exactly; normalized as merchants are (case, accents, spaces)
  * @param noMerchant    only txns without a merchant (the review list's last group, docs/plans/phase-10.md §16.1)
+ * @param taxDeductible true: only txns the user marked tax deductible; false: only unmarked ones
+ *                      (docs/plans/phase-10.md §18.3)
+ * @param taxType       only marks of this type; not with {@code taxDeductible} false
  * @param page          zero-based
  * @param size          1 to {@link #MAX_SIZE}
  */
 public record TransactionFilter(Long accountId, Long statementId, Long categoryId, Boolean uncategorized, CategorySource source,
                                 Boolean isTransfer, LocalDate from, LocalDate to, String merchant, boolean noMerchant,
-                                int page, int size) {
+                                Boolean taxDeductible, TaxType taxType, int page, int size) {
 
     public static final int DEFAULT_SIZE = 50;
     public static final int MAX_SIZE = 200;
@@ -51,6 +55,9 @@ public record TransactionFilter(Long accountId, Long statementId, Long categoryI
         }
         if (noMerchant && merchant != null) {
             errors.add(new InvalidField("noMerchant", "can't be combined with merchant"));
+        }
+        if (taxType != null && Boolean.FALSE.equals(taxDeductible)) {
+            errors.add(new InvalidField("taxType", "can't be combined with taxDeductible=false"));
         }
         if (merchant != null) {
             merchant = MerchantCleaner.normalize(merchant);

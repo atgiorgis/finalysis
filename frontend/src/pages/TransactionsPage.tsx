@@ -17,7 +17,9 @@ import { formatCount, formatDate, formatMoney, formatMonth, formatPeriod } from 
 import { monthDays } from '../months'
 import { useDataVersion, useMonth, useShellData } from '../shell/ShellData'
 import { CATEGORY_GROUPS } from '../shell/TxnActions'
+import TaxMark from '../shell/TaxMark'
 import { useTxnSheet } from '../shell/TxnSheet'
+import { TAX_DISCLAIMER, TAX_LABEL, TAX_TYPES, taxExportHref } from '../tax'
 
 const PAGE_SIZE = 50
 
@@ -85,10 +87,11 @@ function TxnRows({
   withYear?: boolean
 }) {
   const { open } = useTxnSheet()
+  const { dataChanged } = useDataVersion()
   return (
     <ul className="txn-list">
       {items.map((t) => (
-        <li key={t.id}>
+        <li key={t.id} className="txn-item">
           <button type="button" className="txn-row txn-row-wide row-button" onClick={() => open(t.id)}>
             <span className="txn-date">{formatDate(t.txnDate, withYear)}</span>
             <span className="txn-merchant">
@@ -104,6 +107,7 @@ function TxnRows({
             </span>
             <span className="txn-amount">{formatMoney(t.amount)}</span>
           </button>
+          <TaxMark txn={t} onChanged={() => dataChanged()} compact />
         </li>
       ))}
     </ul>
@@ -137,8 +141,10 @@ function useStatement(id: string | null): { statement: StatementDetail | null; e
 }
 
 /**
- * All transactions of the month, filtered by category and account (docs/plans/phase-7.md §2.4); or, with
- * `?statement=` (the Import tab's link, step 7d), every row that statement imported, whatever its month.
+ * All transactions of the month, or of its whole year (`?span=year`), filtered by category, account and the
+ * tax-deductible mark (`?tax=`, docs/plans/phase-10.md §18.3), with the year's export beside the filters; or, with
+ * `?statement=` (the Import tab's link, step 7d), every row that statement imported, whatever its month
+ * (docs/plans/phase-7.md §2.4).
  */
 function AllTransactions({ month }: { month: string }) {
   const [params, setParams] = useSearchParams()
@@ -149,10 +155,16 @@ function AllTransactions({ month }: { month: string }) {
   const statementParam = params.get('statement')
   const statementId = statementParam && /^\d{1,18}$/.test(statementParam) ? statementParam : null
   const { statement, error: statementError } = useStatement(statementId)
+  const tax = params.get('tax') ?? ''
+  const wholeYear = params.get('span') === 'year'
+  const year = month.slice(0, 4)
   const { first, last } = monthDays(month)
+  const taxType = TAX_TYPES.find((t) => t.type === tax)?.type
   const query = {
-    from: statementId ? undefined : first,
-    to: statementId ? undefined : last,
+    from: statementId ? undefined : wholeYear ? `${year}-01-01` : first,
+    to: statementId ? undefined : wholeYear ? `${year}-12-31` : last,
+    taxDeductible: tax === 'marked' || taxType ? true : undefined,
+    taxType,
     statementId: statementId ?? undefined,
     categoryId: /^\d+$/.test(category) ? category : undefined,
     uncategorized: category === 'none' ? true : undefined,
@@ -219,13 +231,40 @@ function AllTransactions({ month }: { month: string }) {
             ))}
           </select>
         </label>
+        <label>
+          {TAX_LABEL}
+          <select value={tax} onChange={(e) => set('tax', e.target.value)}>
+            <option value="">All transactions</option>
+            <option value="marked">Marked, any type</option>
+            {TAX_TYPES.map((t) => (
+              <option key={t.type} value={t.type}>
+                Marked: {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {!statementId && (
+          <label>
+            Period
+            <select value={wholeYear ? 'year' : ''} onChange={(e) => set('span', e.target.value)}>
+              <option value="">{formatMonth(month)}</option>
+              <option value="year">All of {year}</option>
+            </select>
+          </label>
+        )}
       </div>
+      <p className="tax-export">
+        <a href={taxExportHref(year)} download>
+          Export {year}’s tax-deductible transactions (CSV)
+        </a>
+        <span className="muted"> {TAX_DISCLAIMER}</span>
+      </p>
       {list.error && <p className="error">Couldn’t load the transactions: {list.error}</p>}
       {!list.error && !list.loaded && <p className="muted">Loading…</p>}
       {list.loaded && (
         <section className="card" aria-label="Transactions list">
           <p className="muted">
-            {countText(list.total, 'transaction')} {statementId ? 'in this statement' : `in ${formatMonth(month)}`}
+            {countText(list.total, 'transaction')} {statementId ? 'in this statement' : wholeYear ? `in ${year}` : `in ${formatMonth(month)}`}
           </p>
           {list.items.length === 0 ? (
             <p>No transactions match.</p>

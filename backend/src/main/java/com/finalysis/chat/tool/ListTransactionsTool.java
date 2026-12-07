@@ -58,7 +58,7 @@ class ListTransactionsTool implements ChatTool {
     @Override
     public List<ToolParam> params() {
         return List.of(MONTH, Params.ALL_DATA_FROM, TO, BUCKET, MEASURE, ACCOUNT, CATEGORY, MERCHANT,
-                Params.limit(MAX_LIMIT));
+                Params.TAX_DEDUCTIBLE, Params.TAX_TYPE, Params.limit(MAX_LIMIT));
     }
 
     @Override
@@ -67,6 +67,7 @@ class ListTransactionsTool implements ChatTool {
         if (arguments.choice("bucket", TxnBucket.class).filter(b -> b == TxnBucket.UNCATEGORIZED).isPresent()) {
             problems.addAll(arguments.conflict("category", "bucket"));
         }
+        problems.addAll(Params.taxProblems(arguments));
         return problems;
     }
 
@@ -79,7 +80,7 @@ class ListTransactionsTool implements ChatTool {
         DrillDownFilter filter = new DrillDownFilter(month, month.isPresent() ? Optional.empty() : months.from(),
                 month.isPresent() ? Optional.empty() : months.to(), arguments.choice("bucket", TxnBucket.class),
                 arguments.choice("measure", TrendMeasure.class), arguments.id("account"), arguments.id("category"),
-                arguments.text("merchant"), false, 0, limit);
+                arguments.text("merchant"), false, Params.tax(arguments), 0, limit);
         return new ToolRead.Transactions(drillDown.transactions(filter), limit, filter,
                 months == null ? null : months.earlier());
     }

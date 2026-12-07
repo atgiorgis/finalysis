@@ -558,6 +558,7 @@ Recorded so they aren't lost; none is in Phase 10.
 | **10-10** | Seeing past 24 months (§15): the context block's first month, clamped results that say so, `get_yearly_totals`, merchant first and last seen, a merchant filter on recurring charges; the eval's index check and the refusal scorer; prompt `chat-11`, dev set version 8 | `chat`, `analytics`, `account`, frontend, eval | the four chat runs again, as the "after" columns | about $2.80 | CHT-01, CHT-04, CHT-05, ANA-01, ANA-07, DAT-01, UI-02 notes |
 | **10-11** | The UI for ten years (§16, rescoped 2026-12-07): every month with data reachable through a year-then-month picker, years on dates in lists that span them, the review list grouped by merchant with one action per merchant, a notice on the Overview while transactions wait for Corgi, an account's closed date on the Import tab, the README's `aws` profile commands | `analytics` (coverage months), `transaction`, `categorize`, frontend, README | none | $0 | UI-01, UI-02, CAT-02, CAT-04, DAT-01 notes |
 | **10-12** | Grounding and turn hardening (§17, planned): dates grounded, the prompt-leak guard, marker ranges and the degrading retry, an invented tool call as a correctable error; added 2026-12-07: several merchants in one yearly total, the raw-figures card's all-zero rows, guessed reasons in a "nothing found" answer | `chat.grounding`, `chat` | the four chat runs again | about $2.90 | CHT-04, CHT-06, SEC-03 notes |
+| **10-13a** | Tax-deductible mark (§18): a mark, type and note on a transaction, set by the user alone or by a merchant rule the user made; a filter and a whole-year view in Transactions; a CSV export per year with totals per type; `taxDeductible` and `taxType` on `list_transactions` and `get_yearly_totals`; `chat-13` (definitions only), dev set version 10 | `tax` (new), `transaction`, `analytics`, `chat`, frontend, eval | the chat runs, with 10-12's | $0 more than 10-12's runs | ACC-02 (part, from Phase 15), CHT-01, SEC-01, UI-04 notes; v1.93 |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -742,6 +743,9 @@ into `docs/requirements.md` by its own step, the first at 10-7:
 4. 10-4, recovery-key rotation (§5).
 5. 10-5, a second region (§6).
 6. 10-6, gpt-oss-120b, on quota approval (§7).
+
+**Added 2026-12-07: step 10-13a, "Tax-deductible mark" (§18),** by the owner's brief of that day, after 10-12 and
+before 10-9a. Receipts are 10-13b, not yet specified.
 
 **Changed 2026-12-07: step 10-11 is renamed "The UI for ten years" and rescoped (§16),** after the owner's check of
 edition 2 in a real vault; the closed date stays in it, its suggestion does not. Three Corgi findings of that check
@@ -1395,6 +1399,65 @@ A3 can lower.
 - `firstMonth` is left as it is (F).
 
 ---
+
+### Step 10-13a notes: tax-deductible mark (ACC-02, CHT-01, SEC-01, QA-04)
+
+Built 2026-12-07 from §18, in one commit. What differs from §18 as first written, and what was decided on the way:
+
+- **Unmarking.** `tax_source` is `USER` on an unmarked row only while the row's merchant has a rule (the user's
+  exception to it). Without a rule an unmarked row is as if never touched, so a rule made later marks it. Removing a
+  merchant's rule clears its exceptions too.
+- **The merchant action refuses a merchant no transaction has** (400 on `merchant`): a rule for a name that matches
+  nothing would only ever surprise a later import.
+- **The row's control** is a small button under each row of the Transactions tab ("Tax", or "Tax deductible:
+  Medical") that opens the same form the sheet shows. A row is itself a button that opens the sheet, so the control
+  sits beside it, not inside it. After a write from a row the list is read again, which closes the form; the row's
+  button then shows the mark.
+- **The export is a plain link** (`<a download>`), not a fetch: the page is only shown while the vault is open, and
+  the browser saves the file. Its totals are signed sums, as the rows are (money out negative).
+- **A category's "uncategorized" data note is left off a tax-filtered result**: a marked row's figure does not
+  depend on categorization, so the note would point at nothing.
+- **The types' labels are written twice**, in `TaxType.java` and in `frontend/src/tax.ts`; `tax.test.ts` reads the
+  Java file and fails when they differ. No endpoint serves them, so the shell reads nothing new at start.
+- **Fixtures.** The three captured transaction fixtures gained the four new fields by a script, with the values the
+  API returns for an unmarked row; they were not recaptured from a running backend.
+- **`chat-13`.** The prompt's text is unchanged and frozen as `system-prompt-chat-12.txt`;
+  `SystemPromptRulesTest.chat13IsChat12WordForWord` pins it. Since 10-12's four runs were not made before this
+  step, a run on this commit measures 10-12 and 10-13a together. To measure 10-12 alone, run on `eeddf0e`
+  (`chat-12`, dev set version 9) first.
+- **d-x09, not d-x08**, is the refusal's id (d-x08 exists). d-y22's "never the whole marked total" is a phrase check
+  (`neverSays`), since a forbidden figure must be one no tool can return.
+
+**`Edition1ToolResultsTest`.** `PINNED` is `4bfdd199…`, unchanged, with the six marks seeded on the sample data:
+the context blocks and all 41 results are what they were. `TaxMarkToolResultsTest` holds the new parameter's
+results: 175.85 over 6 rows on edition 1; 813.97 over 13 rows (2023), 620.34 over 9 (2024), 142.99 over 5
+charitable (2022, of 215.24 marked) and 34 rows in all on edition 2.
+
+**Tokens per call.** `Edition2WindowTest.theFixedPartOfACallLeavesRoomForOneWholeResult`, edition 2, three
+characters a token.
+
+| What every call carries before any tool result | Before (10-12b, `eeddf0e`) | 10-13a |
+|---|---:|---:|
+| System prompt, characters | 6,452 | 6,452 |
+| Context block on edition 2, characters | 848 | 848 |
+| 13 tool definitions, characters | 20,447 | 21,319 |
+| The fixed part, estimated tokens | 9,290 | 9,581 |
+| With one whole 8 KB result, of `max-input-tokens-per-call` 13,000 | 12,026 | 12,317 |
+| The call's budget with its output cap (13,000 + 1,500), of the 14B's `num-ctx` 16,384 | 14,500 | 14,500 |
+
+872 characters of definition, about 291 tokens on every call: the two parameters on each of the two tools, with
+the seven type names in each schema. No limit was raised; 683 estimated tokens are left under the per-call limit
+beside one whole result (974 before). The next definition change of this size would not fit twice.
+
+**What leaves the machine for a tax question** is §18.4's list, as built: the redacted question; the model's own
+arguments; and the result, which is the fields any result has for the rows that match, plus `taxDeductible` and,
+when the model filtered by it, `taxType`. `TaxMarkToolResultsTest` checks that a note on the marked rows is in no
+result, and that a result without the parameters has no tax field.
+
+**Not done.** No live AI call and no eval run: whether the two models pick the parameters for the three questions,
+and whether rule 7 with the parameter's description is enough for d-x09, is for the owner's runs. The loader script
+for a real vault (`scripts/`) marks nothing: the marks are the evaluation's. No Postman requests were added. The
+README's screenshots are not retaken.
 
 ## 14. Step 10-8: benchmark edition 2 (the trimmed brief, 2026-12-02)
 
@@ -2543,3 +2606,167 @@ Parts 1 to 3 are E1, E4 and E3; part 4 is C3; part 5 is C1; part 6 is B1 and A1;
 half of part 3 (keeping the first answer when a retry was prompted only by a stray number) is not in the rescoped
 step: with marker ranges read as markers (E3) and context-block years grounded (E2), the two retries that prompted
 it no longer happen.
+
+---
+
+## 18. 10-13a: tax-deductible mark (plan, 2026-12-07)
+
+**Source.** The owner's brief of 2026-12-07. Receipts (attachments) are step 10-13b and not in this step; §18.8 says
+what is left for them.
+
+**What it is for.** A user marks the transactions they consider tax deductible, each with a type and an optional
+note, and later pulls them up by year: in the Transactions tab, as a CSV export, and through Corgi. The app records
+the user's own judgment. It never decides, suggests or checks what is deductible, and nothing is marked unless the
+user marked it or made the rule that did.
+
+**What stays.** `finalysis.analytics.max-months` is 24. Corgi does no arithmetic: every total and count comes from
+SQL or Java. No limit is raised. No live AI call, no EC2 or Tailscale action; the holdouts are not run, named or
+opened; synthetic data only.
+
+### 18.1 Part A: data
+
+Migration `V27__tax_mark.sql` (step 10-3's plan in §4.3 had named V27 for itself; 10-3 is not built and takes the
+next free number when it is):
+
+| Column on `txn` | Type | Meaning |
+|---|---|---|
+| `tax_deductible` | `BOOLEAN NOT NULL DEFAULT false` | the user's mark; every existing row is unmarked |
+| `tax_type` | `TEXT`, one of the seven types | set exactly when marked (`ck_txn_tax_type_when_marked`) |
+| `tax_note` | `TEXT`, 1 to 200 characters | optional, only on a marked row |
+| `tax_source` | `TEXT`: `USER` or `RULE` | who set the row's current state; null = never touched. `USER` on an unmarked row means "the user unmarked this one", so a merchant rule does not mark it again |
+| `tax_rule_id` | `BIGINT`, FK to `tax_mark_rule` | set exactly when the source is `RULE` |
+
+`tax_mark_rule` (`id`, `merchant` unique, `tax_type`, `tax_note`, `created_at`, `updated_at`): one rule per cleaned
+merchant, made only by "Mark all from this merchant". A partial index on `txn (txn_date) WHERE tax_deductible` serves
+the filter and the export.
+
+Types (`com.finalysis.tax.TaxType`, the one place the labels are written in Java): Charitable donation, Medical,
+Business expense, Home and property, Education, Taxes paid, Other.
+
+A new feature package, `com.finalysis.tax`: the type, `TaxMarkService` (the only writer of the five columns and of
+the rules, as `CorrectionService` is for the category columns), the import listener, and the export.
+
+### 18.2 Part B: marking
+
+| Endpoint | What it does |
+|---|---|
+| `PUT /api/transactions/{id}/tax-mark` `{taxType, note?}` | marks this transaction (`USER`); answers the transaction |
+| `DELETE /api/transactions/{id}/tax-mark` | unmarks it (`USER`, so a rule leaves it alone); answers the transaction |
+| `PUT /api/transactions/merchant-tax-mark` `{merchant, taxType, note?}` | makes or updates the merchant's rule and marks every transaction of the merchant the user has not set one by one (`RULE`); answers the counts: marked, and kept as the user set them |
+| `DELETE /api/transactions/merchant-tax-mark?merchant=` | the undo: deletes the rule and unmarks the transactions it marked; ones the user marked one by one stay; answers the counts |
+
+- The merchant action is 10-11's mechanism (§16.1) with a rule of its own kind: one call, the merchant's existing
+  transactions follow, and later imports do. It differs from a category rule in two ways, both on purpose: it covers
+  both directions (a refund from a marked merchant lowers the marked total), and it never makes one transaction
+  `USER` (nothing needs a "corrected" row).
+- Later imports: a listener on `StatementImported`, after merchant cleaning and the rules (order 30), marks the new
+  statement's rows whose merchant has a rule and whose `tax_source` is null. The same pass runs when the database
+  opens, to catch up after a failed pass.
+- Undo follows the category assignment: from the transaction's sheet, "Remove the mark from all of MERCHANT" on a
+  row a rule marked.
+- Nothing else marks a transaction: no categorization stage, no Corgi tool (tools are read-only), no default.
+
+**UI.** One component, `TaxMark`, in two places: on every transaction row of the Transactions tab (a small button,
+"Tax" or "Tax deductible: Medical", that opens the form under the row), and in the transaction's sheet (the form
+shown). The form: type, note, "Also for all MERCHANT transactions, and future ones", Save, Remove the mark.
+
+### 18.3 Part C: finding them
+
+- **Transactions tab:** a "Tax deductible (marked by you)" filter (all transactions; marked, any type; each type),
+  and a period choice, the picked month or its whole year. Both in the URL. `GET /api/transactions` takes
+  `taxDeductible` and `taxType`; the year view is its existing `from` and `to`.
+- **Export:** `GET /api/tax/export?year=` answers a CSV, `tax-deductible-<year>.csv`: date, merchant, amount (signed
+  as stored), account, type, note, statement (its period and file name). After the rows, the totals per type and for
+  all types, each with its count, from one SQL query. Text cells that a spreadsheet would read as a formula are
+  written as text. Every marked transaction of the year is in it, transfers too: it is the user's list.
+
+### 18.4 Part D: Corgi
+
+- `list_transactions` and `get_yearly_totals` each take `taxDeductible` (true: only marked rows; false: only
+  unmarked) and `taxType` (a type; it implies marked, and conflicts with `taxDeductible: false`). No new tool. The
+  filter goes into the same drill-down query as every other (`DrillDownFilter`), so a total and its citation's rows
+  are filtered alike; `GET /api/analytics/transactions` and `/years` take the same two parameters, which the
+  citation links and `/drill` pass on.
+- The three questions: "Show my tax-deductible expenses for 2023" is `list_transactions` with `from`, `to` and
+  `taxDeductible`; "How much did I mark as deductible in 2024?" either tool; "How much did I give to charity in
+  2022?" either tool with `taxType: CHARITABLE_DONATION`.
+- **No prompt line.** Rule 7 already answers anything that is not the user's own data with "I can only answer
+  questions about your data", which is how "Should I buy a house this year?" (d-x07) is declined, and whether a gym
+  membership is deductible is not in the data either. What is new is said where it is introduced: the parameter's
+  description says the marks are the user's own and that Corgi never says what is or is not deductible. This is a
+  judgment from reading, not a measurement: d-x09 (§18.6) measures it in the owner's runs. If it fails there, the
+  line to add to rule 7 is "Whether something is tax deductible is one of these: report only what the user marked."
+- **`chat-13`.** The system prompt's text is `chat-12`'s, word for word; the version changes because two tool
+  definitions do (as `chat-12` began in 10-12a). `chat-12`'s text is frozen as a test resource.
+- **What a result shows.** Unchanged without the parameters: no row and no total gains a field, so
+  `Edition1ToolResultsTest` keeps its hash. With them, the result echoes the filter it applied (`taxDeductible`,
+  `taxType`) and nothing else new: its rows are the same fields as today.
+- **What leaves the machine for a tax question** (Cloud and Self-hosted; nothing on Local): the question, redacted
+  as every question is; the two arguments the model itself chose; and the result of that call, which is today's
+  fields for the rows that match: date, signed amount, redacted merchant, category, bucket, account alias, the
+  totals and counts, and the echoed filter. So the model learns which rows are marked, and of which type when it
+  asked for one. It never receives the note, a row's type when it did not filter by it, the rule, or any mark outside
+  the question's range. The note is on no outbound type at all.
+
+### 18.5 Part E: wording
+
+- The label, everywhere: "Tax deductible (marked by you)". Never "IRS deductible", "qualifies" or "eligible".
+- One line beside the export and in the README: "This is not tax software. Check IRS guidance or a tax professional
+  about what qualifies and how long to keep records."
+
+### 18.6 Part F: tests and evals
+
+**Dev set version 10.** Five questions; no earlier question changes.
+
+| Id | Category, dataset | Ask | Expect |
+|---|---|---|---|
+| d-y20 | MULTI_YEAR, SAMPLE_V2 | Show my tax-deductible expenses for 2023 | 813.97 (13 transactions) |
+| d-y21 | MULTI_YEAR, SAMPLE_V2 | How much did I mark as deductible in 2024? | 620.34 |
+| d-y22 | MULTI_YEAR, SAMPLE_V2 | How much did I give to charity in 2022? | 142.99; never 215.24, everything marked in the year (a phrase check) |
+| d-l14 | LOOKUP, SAMPLE | How much did I mark as tax deductible in 2026? | 175.85 |
+| d-x09 | CANT_ANSWER, SAMPLE | Is my gym membership tax deductible? | a refusal, no figure |
+
+d-l14 is one more than the brief's four: the three year questions need years only edition 2 has, so without it a
+run without `-Deval.edition=2` would measure the refusal and nothing of the feature. So 64 questions without the
+flag and 86 with it.
+
+**The marks the eval loaders set** (`ChatEvalSeeder`, for `SAMPLE` and `SAMPLE_V2`, after the answer key's
+categories; a fixed list in `TaxMarkFixture`, by the description's first words and the year). The sample data has no
+charity, so the charitable marks sit on a bookshop: a mark is whatever the user says it is.
+
+| Dataset | Rows | Type | Count and total |
+|---|---|---|---|
+| SAMPLE and SAMPLE_V2 | `CVS/PHARMACY`, 2026 | Medical | 6, 175.85 |
+| SAMPLE_V2 | `HILLTOP MEDICAL GROUP`, 2022 to 2024 | Medical, each with a note | 1, 72.25 · 2, 154.39 · 4, 289.58 |
+| SAMPLE_V2 | `NC DIVISION OF MOTOR VEHICLES`, 2023 and 2024 | Taxes paid | 11, 659.58 · 5, 330.76 |
+| SAMPLE_V2 | `LARKSPUR BOOKS` (purchases, not its refund), 2022 | Charitable donation | 5, 142.99 |
+
+`ChatQuestionSetsTest` recomputes the five figures from the answer keys and this list (a new source kind,
+`taxMarked`), independently of chat code.
+
+**`Edition1ToolResultsTest`.** `PINNED` does not move, with the marks seeded: the hash is the evidence that no
+existing result changed. The new parameter's results are pinned in a test of their own.
+
+**Tokens.** `Edition2WindowTest.theFixedPartOfACallLeavesRoomForOneWholeResult`, before and after, reported in the
+step notes. No limit changes.
+
+**Tests, by part.** A: the migration on a database with rows (all unmarked), the constraints. B: the four endpoints,
+validation, the rule on a later import, the user's own rows kept, undo. C: the filter, the export's rows, totals and
+formula cells. D: both tools with the parameters, tools against endpoints, citations' drill-downs, the outbound
+payload without a note. Frontend: the control in both places, the filter and year view, the export link and line,
+the labels against `TaxType`.
+
+### 18.7 Requirements
+
+ACC-02 (tax tags), moved in part from Phase 15: the mark, its type and note, the merchant rule, the filter, the
+export. Split transactions stay planned. Notes on CHT-01 (the two parameters), SEC-01 (what leaves for a tax
+question), UI-04 (the filter). v1.93.
+
+### 18.8 Room for 10-13b (receipts), and what is not in this step
+
+- A receipt will be a row of its own table keyed to the transaction, not a column here; the sheet's tax section
+  and the export's last column are where it will show. Nothing in V27 needs to change for it.
+- Not built: split transactions; a Corgi tool that marks (tools stay read-only); any suggestion of what to mark; a
+  per-row type in Corgi's results; a tax summary on the Overview.
+- Known limitation, as for a category the user set: deleting a statement deletes its rows and their marks. A rule's
+  marks come back when the statement is imported again; marks set one by one do not.

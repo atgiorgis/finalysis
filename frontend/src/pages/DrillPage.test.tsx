@@ -93,3 +93,14 @@ test('a failed read is said plainly', async () => {
 
   expect(await screen.findByText(/Couldn’t load the transactions/)).toBeInTheDocument()
 })
+
+test('a tax-mark drill-down sends the mark and its type, and names them as the user’s own', async () => {
+  const marked = { ...PARAMS, taxDeductible: 'true', taxType: 'MEDICAL' }
+  const url = `/api/analytics/transactions?${new URLSearchParams({ ...marked, page: '0', size: '50' })}`
+  const { requests } = renderApp(`/drill?${new URLSearchParams(marked)}`, { ...ROUTES, [url]: fixtures.drillDownCategory })
+
+  await screen.findByRole('region', { name: 'Rows' })
+  expect(requests).toContain(url)
+  expect(within(screen.getByRole('list', { name: 'Filters' })).getAllByRole('listitem').map((li) => li.textContent))
+    .toEqual(['September 2026', 'Spending', 'Groceries', 'Tax deductible (marked by you): Medical'])
+})

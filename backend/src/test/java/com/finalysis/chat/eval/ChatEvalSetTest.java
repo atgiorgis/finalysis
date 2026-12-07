@@ -27,11 +27,12 @@ class ChatEvalSetTest {
         ChatEvalSet dev = ChatEvalSet.load(CHAT.resolve("dev.yml"));
 
         assertThat(dev.name()).isEqualTo("dev");
-        assertThat(dev.questions()).hasSize(81);
-        assertThat(dev.questions().stream().mapToInt(q -> q.turns().size()).sum()).isEqualTo(89);
-        // Without -Deval.edition=2 a run is 62 questions and 70 turns: revision 6's, and revision 9's d-l13 and d-i07.
+        assertThat(dev.questions()).hasSize(86);
+        assertThat(dev.questions().stream().mapToInt(q -> q.turns().size()).sum()).isEqualTo(94);
+        // Without -Deval.edition=2 a run is 64 questions and 72 turns: revision 6's, revision 9's d-l13 and d-i07,
+        // and revision 10's d-l14 and d-x09.
         assertThat(ChatEvalEdition.select(dev, 1).questions().stream().mapToInt(q -> q.turns().size()).sum())
-                .isEqualTo(70);
+                .isEqualTo(72);
         assertThat(dev.userWritten()).isEmpty();
         assertThat(dev.datasets()).containsOnlyKeys("SAMPLE", "FIXTURE", "INJECTION", "SAMPLE_V2");
         assertThat(dev.datasets().get("SAMPLE").today()).isEqualTo(LocalDate.of(2026, 10, 15));

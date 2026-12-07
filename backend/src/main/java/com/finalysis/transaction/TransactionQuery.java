@@ -5,6 +5,8 @@ import com.finalysis.categorize.CategoryKind;
 import com.finalysis.categorize.CategoryResponse;
 import com.finalysis.categorize.CategorySource;
 import com.finalysis.ingestion.SourceSection;
+import com.finalysis.tax.TaxMarkSource;
+import com.finalysis.tax.TaxType;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -29,7 +31,8 @@ class TransactionQuery {
                    t.category_id, c.name AS category_name, c.kind AS category_kind, c.parent_id AS category_parent_id,
                    t.category_source, t.category_rule_id, t.categorized_at, t.category_model, t.category_confidence,
                    t.category_prompt_version, t.ai_review_reason, t.is_transfer, t.transfer_excluded,
-                   s.period_start, s.period_end, t.source_line_number, t.source_line_text
+                   s.period_start, s.period_end, t.source_line_number, t.source_line_text,
+                   t.tax_deductible, t.tax_type, t.tax_note, t.tax_source
             FROM txn t
             JOIN account a ON a.id = t.account_id
             JOIN statement s ON s.id = t.statement_id
@@ -121,6 +124,13 @@ class TransactionQuery {
         if (filter.noMerchant()) {
             conditions.add("t.merchant IS NULL");
         }
+        if (filter.taxDeductible() != null) {
+            conditions.add(filter.taxDeductible() ? "t.tax_deductible" : "NOT t.tax_deductible");
+        }
+        if (filter.taxType() != null) {
+            conditions.add("t.tax_type = :taxType");
+            params.addValue("taxType", filter.taxType().name());
+        }
         return conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
     }
 
@@ -130,6 +140,8 @@ class TransactionQuery {
                 rs.getString("category_name"), CategoryKind.valueOf(rs.getString("category_kind")),
                 rs.getObject("category_parent_id", Long.class));
         String source = rs.getString("category_source");
+        String taxType = rs.getString("tax_type");
+        String taxSource = rs.getString("tax_source");
         return new TransactionResponse(rs.getLong("id"), rs.getLong("account_id"), rs.getString("account_name"),
                 AccountType.valueOf(rs.getString("account_type")), rs.getLong("statement_id"),
                 rs.getObject("txn_date", LocalDate.class), rs.getObject("post_date", LocalDate.class),
@@ -142,6 +154,8 @@ class TransactionQuery {
                 new TransactionResponse.Statement(rs.getLong("statement_id"),
                         rs.getObject("period_start", LocalDate.class), rs.getObject("period_end", LocalDate.class)),
                 TransactionResponse.SourceLine.of(rs.getObject("source_line_number", Integer.class),
-                        rs.getString("source_line_text")));
+                        rs.getString("source_line_text")),
+                rs.getBoolean("tax_deductible"), taxType == null ? null : TaxType.valueOf(taxType),
+                rs.getString("tax_note"), taxSource == null ? null : TaxMarkSource.valueOf(taxSource));
     }
 }

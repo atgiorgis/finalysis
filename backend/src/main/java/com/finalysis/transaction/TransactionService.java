@@ -8,6 +8,7 @@ import com.finalysis.categorize.CategorizationService;
 import com.finalysis.categorize.CorrectionService;
 import com.finalysis.categorize.CorrectionService.Correction;
 import com.finalysis.categorize.CorrectionService.Undo;
+import com.finalysis.tax.TaxMarkService;
 import com.finalysis.transfer.NotTransferResponse;
 import com.finalysis.transfer.TransferLock;
 import com.finalysis.transfer.TransferService;
@@ -20,7 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The transaction API (docs/plans/phase-4.md §9.2): reads here, corrections through {@link CorrectionService},
  * which owns the category columns. Each correction and the txn it returns are one transaction, so the
- * response shows what was committed.
+ * response shows what was committed. The tax-deductible mark goes through {@link TaxMarkService}, which owns its
+ * columns the same way.
  *
  * <p>"Not a transfer" (ING-05) is here because it touches both features: {@link TransferService} removes the link and
  * sets the exclusion, then {@link CategorizationService} re-runs the rules for the txn, which clear a RULE or AI
@@ -38,16 +40,18 @@ public class TransactionService {
     private final CategorizationService categorization;
     private final TransferLock transferLock;
     private final CategorizationLock categorizationLock;
+    private final TaxMarkService taxMarks;
 
     public TransactionService(TransactionQuery query, CorrectionService corrections, TransferService transfers,
                               CategorizationService categorization, TransferLock transferLock,
-                              CategorizationLock categorizationLock) {
+                              CategorizationLock categorizationLock, TaxMarkService taxMarks) {
         this.query = query;
         this.corrections = corrections;
         this.transfers = transfers;
         this.categorization = categorization;
         this.transferLock = transferLock;
         this.categorizationLock = categorizationLock;
+        this.taxMarks = taxMarks;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -93,6 +97,30 @@ public class TransactionService {
     public UndoResponse clearCorrection(long id, boolean removeRule) {
         Undo undo = removeRule ? corrections.undo(id) : corrections.clear(id);
         return UndoResponse.of(get(id), undo);
+    }
+
+    /** The user's tax mark on one txn (docs/plans/phase-10.md §18.2); the response is the txn as committed. */
+    @Transactional
+    public TransactionResponse markTaxDeductible(long id, TaxMarkRequest request) {
+        taxMarks.mark(id, request.taxType(), request.note());
+        return get(id);
+    }
+
+    @Transactional
+    public TransactionResponse unmarkTaxDeductible(long id) {
+        taxMarks.unmark(id);
+        return get(id);
+    }
+
+    @Transactional
+    public MerchantTaxMarkResponse markMerchantTaxDeductible(MerchantTaxMarkRequest request) {
+        return MerchantTaxMarkResponse.of(taxMarks.markMerchant(request.merchant(), request.taxType(),
+                request.note()));
+    }
+
+    @Transactional
+    public MerchantTaxUnmarkResponse unmarkMerchantTaxDeductible(String merchant) {
+        return MerchantTaxUnmarkResponse.of(taxMarks.unmarkMerchant(merchant));
     }
 
     /**

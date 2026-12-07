@@ -298,6 +298,14 @@ waits. **Categorize now** runs the rules and Corgi over them. A row opens its
 sheet: the statement and the line it came from (UI-04), the category and who set it (a rule, you, or Corgi), and the
 corrections (set a category, undo, not a transfer).
 
+**Tax deductible (marked by you)** (ACC-02). You can mark a transaction you consider tax deductible, with a type
+(charitable donation, medical, business expense, home and property, education, taxes paid, other) and a note, from
+its row or its sheet; "Mark all from this merchant" marks the merchant's transactions and future imports, and can be
+undone the same way. The filter lists the marked ones for the month or the whole year, and the export link downloads a
+year as a CSV (date, merchant, amount, account, type, note, statement), with totals per type at the end. The app
+records your mark and never decides or suggests what is deductible; Corgi reports what you marked and nothing more.
+This is not tax software. Check IRS guidance or a tax professional about what qualifies and how long to keep records.
+
 ### Import
 
 ![Import](docs/screenshots/import.png)
@@ -587,6 +595,7 @@ erDiagram
 | `category` | Seeded spending and income categories, each with a kind. `TRANSFER` covers all movement between the user's own accounts. `spending_offset` (V18, set for Refunds & Rebates only) makes analytics count the category in spending, as money back, instead of as income. |
 | `txn` | One statement row: dates, raw description, cleaned merchant, signed amount, category and who set it, and where it came from in the source file. |
 | `csv_mapping` | How to read one account's CSV exports: delimiter, encoding, table start, which columns hold the date, description, amount (single or debit/credit), balance and check number, and the sign. `used_at` is set by the first import that uses it, which locks the fields that feed fingerprints. |
+| `tax_mark_rule` | One rule per merchant, made only by "Mark all from this merchant": its transactions are marked tax deductible with the rule's type and note, now and at later imports. The mark itself is on `txn` (`tax_deductible`, `tax_type`, `tax_note`, and `tax_source`: you on that row, or your rule). |
 | `categorization_rule` | Merchant pattern → category rules. Rules run before any AI, and user corrections become new rules. |
 | `transfer_link` | Pairs the outgoing and incoming side of a transfer between the user's own accounts, such as a card payment, or marks one side alone as a transfer to or from an account that isn't in the app. See [Transfers](#transfers-and-the-review-queue). |
 | `transfer_rejection` | A pair the user unlinked or dismissed: detection never proposes it again. |
@@ -675,6 +684,7 @@ erDiagram
 | V22 `chat_usage` | `chat_usage`: one row per chat turn, conversation summary and monthly summary with its tokens and estimated cost, no conversation id or text; backfilled from existing turns. The daily cost cap sums it. |
 | V23 `search_embedding` | `search_embedding`: chat's search index, one 1024-dimension vector per merchant document (redacted text plus category) or category name and embedding model, with the SHA-256 of what was embedded; HNSW cosine index. Categorization's `merchant_embedding` is unchanged. |
 | V24 `chat_cache_tokens` | `cache_read_tokens` and `cache_write_tokens` on `chat_turn` and `chat_usage`, for prompt caching; null on older rows. |
+| V27 `tax_mark` | The tax-deductible mark on `txn` (`tax_deductible`, default false; `tax_type`, set exactly when marked; `tax_note`, 1–200 characters; `tax_source` USER or RULE; `tax_rule_id`), `tax_mark_rule` (one per merchant), and a partial index on marked rows by date. Every existing row is unmarked. |
 
 Applied migrations are never edited. Every schema change is a new migration.
 
@@ -740,6 +750,11 @@ Applied migrations are never edited. Every schema change is a new migration.
 | `GET` | `/api/transactions` | List txns, newest first, paged (`?page=`, `?size=` up to 200); filters `accountId`, `statementId`, `categoryId`, `uncategorized`, `source=RULE\|AI\|USER`, `isTransfer`, `from`, `to`, `merchant`, `noMerchant` (only txns without a merchant) | 200 `{items, page, size, total}` | — |
 | `GET` | `/api/transactions/uncategorized-merchants` | The txns without a category, one row per merchant (`merchant`, null for those without one; `count`, `firstDate`, `lastDate`), most txns first, paged (`?page=`, `?size=` up to 200): the review list on years of data | 200 `{items, page, size, total, transactions}` | — |
 | `PUT` | `/api/transactions/merchant-category` | `{merchant, categoryId}`: one category for every uncategorized txn of a merchant. It is the correction below, once for each direction the merchant has uncategorized txns in: your category on the newest one, the merchant's correction rule, and the rules run, so the rest and future ones follow. The rule is never made from a txn marked not a transfer | 200 `{merchant, categoryId, categorized, left}` | `category-invalid` |
+| `PUT` | `/api/transactions/{id}/tax-mark` | `{taxType, note?}`: mark the txn tax deductible (ACC-02), your own judgment; answers the txn. `taxType` is one of `CHARITABLE_DONATION`, `MEDICAL`, `BUSINESS_EXPENSE`, `HOME_AND_PROPERTY`, `EDUCATION`, `TAXES_PAID`, `OTHER`; the note is at most 200 characters. |
+| `DELETE` | `/api/transactions/{id}/tax-mark` | Remove the txn's mark; under a rule for its merchant it stays unmarked. Answers the txn. |
+| `PUT` | `/api/transactions/merchant-tax-mark` | `{merchant, taxType, note?}`: mark every txn of the merchant, in both directions, and make the rule that marks its future imports. Txns you set one by one are kept. Answers `ruleAction`, `marked`, `keptYours`. |
+| `DELETE` | `/api/transactions/merchant-tax-mark?merchant=` | The undo: deletes the merchant's rule and the marks it made; marks you set one by one stay. Answers `ruleRemoved`, `unmarked`, `keptYours`. |
+| `GET` | `/api/tax/export?year=` | The year's marked txns as `tax-deductible-<year>.csv`: date, merchant, amount (signed), account, type, note, statement; then the totals per type and for all types, summed in SQL. |
 | `GET` | `/api/transactions/{id}` | One txn: merchant, category (`id`, `name`, `kind`), `categorySource`, the rule behind a RULE category, the model and confidence behind an AI one, `aiReviewReason`, `isTransfer`, `transferExcluded`, its `statement` (`{id, periodStart, periodEnd}`) and `sourceLine` (`{number, text}`) | 200 | — |
 | `PUT` | `/api/transactions/{id}/category` | `{categoryId, applyToMerchant}`: set your category (USER). By default also creates or updates a correction rule for the merchant and direction, so its other txns follow (CAT-04) | 200 `{txn, ruleId, ruleAction, otherTxnsUpdated, otherTxnsKeptUser, otherTxnsKeptOtherRule}` | `category-invalid` |
 | `DELETE` | `/api/transactions/{id}/category` | Clear your category; the rules run for the txn. `?removeRule=true` also deletes the merchant's correction rule and re-runs its rules | 200 `{txn, ruleId, ruleAction, otherTxnsUpdated}` | — |
@@ -1409,6 +1424,10 @@ counterparties, dates, balances or file contents.
   names that read like instructions or carry an amount, are sent as `MERCHANT WITHHELD`; the list is
   `backend/src/main/resources/chat/instruction-words.yml`);
 - for meaning-based search, the redacted search words to the embedding model.
+
+A tax question ("how much did I mark as deductible in 2024?") sends the same fields for the rows you marked, and
+the filter the model asked for (`taxDeductible`, `taxType`). The note on a mark is never sent, and neither is a row's
+type unless the question filtered by it.
 
 Chat never sends account balances, account names, institutions, numbers or last fours, person names
 the app knows, raw descriptions, statement line text, counterparties, check numbers, external ids,

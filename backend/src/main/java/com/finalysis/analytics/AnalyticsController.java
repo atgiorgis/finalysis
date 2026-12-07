@@ -1,5 +1,7 @@
 package com.finalysis.analytics;
 
+import com.finalysis.tax.TaxFilter;
+import com.finalysis.tax.TaxType;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
@@ -51,17 +53,21 @@ public class AnalyticsController {
     /**
      * Totals by calendar year over any range of years, and the range's total (docs/plans/phase-10.md §15.2 c): not
      * under the {@code max-months} bound, since the result is one row a year. {@code merchant} may be given more than
-     * once: the rows are then those merchants together, and each one's own total is listed (§17.3).
+     * once: the rows are then those merchants together, and each one's own total is listed (§17.3). With
+     * {@code taxDeductible} or {@code taxType}, only the rows the user marked that way count (§18.4).
      */
     @GetMapping("/years")
     public YearlyTotalsResponse years(@RequestParam(required = false) Integer fromYear,
                                       @RequestParam(required = false) Integer toYear,
                                       @RequestParam(required = false) Long accountId,
                                       @RequestParam(required = false) Long categoryId,
-                                      @RequestParam(required = false) List<String> merchant) {
+                                      @RequestParam(required = false) List<String> merchant,
+                                      @RequestParam(required = false) Boolean taxDeductible,
+                                      @RequestParam(required = false) TaxType taxType) {
         return years.years(Optional.ofNullable(fromYear), Optional.ofNullable(toYear), Optional.ofNullable(accountId),
                 Optional.ofNullable(categoryId),
-                merchant == null ? List.of() : merchant.stream().map(List::of).toList());
+                merchant == null ? List.of() : merchant.stream().map(List::of).toList(),
+                TaxFilter.of(taxDeductible, taxType));
     }
 
     @GetMapping("/categories")
@@ -127,12 +133,14 @@ public class AnalyticsController {
                                           @RequestParam(required = false) Long categoryId,
                                           @RequestParam(required = false) String merchant,
                                           @RequestParam(defaultValue = "false") boolean noMerchant,
+                                          @RequestParam(required = false) Boolean taxDeductible,
+                                          @RequestParam(required = false) TaxType taxType,
                                           @RequestParam(defaultValue = "0") int page,
                                           @RequestParam(defaultValue = "" + DrillDownFilter.DEFAULT_SIZE) int size) {
         return drillDown.transactionsOverAnyRange(new DrillDownFilter(Optional.ofNullable(month), Optional.ofNullable(from),
                 Optional.ofNullable(to), Optional.ofNullable(bucket), Optional.ofNullable(measure),
                 Optional.ofNullable(accountId), Optional.ofNullable(categoryId), Optional.ofNullable(merchant),
-                noMerchant, page, size));
+                noMerchant, TaxFilter.of(taxDeductible, taxType), page, size));
     }
 
     @GetMapping("/recurring")

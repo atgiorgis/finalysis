@@ -426,6 +426,38 @@ export interface Transaction {
   statement: { id: number; periodStart: IsoDate; periodEnd: IsoDate }
   /** The line it was imported from, as printed; null when the import kept none. */
   sourceLine: { number: number | null; text: string | null } | null
+  /** You marked it tax deductible (step 10-13a): your own judgment, never the app's. */
+  taxDeductible: boolean
+  taxType: TaxType | null
+  taxNote: string | null
+  /** Who set the mark or cleared it: you on this transaction, or your rule for its merchant; null when nothing did. */
+  taxSource: 'USER' | 'RULE' | null
+}
+
+export type TaxType =
+  | 'CHARITABLE_DONATION'
+  | 'MEDICAL'
+  | 'BUSINESS_EXPENSE'
+  | 'HOME_AND_PROPERTY'
+  | 'EDUCATION'
+  | 'TAXES_PAID'
+  | 'OTHER'
+
+/** `PUT /api/transactions/merchant-tax-mark`: what marking every transaction of a merchant did. */
+export interface MerchantTaxMarkResult {
+  merchant: string
+  taxType: TaxType
+  ruleAction: 'CREATED' | 'UPDATED' | 'UNCHANGED'
+  marked: number
+  keptYours: number
+}
+
+/** `DELETE /api/transactions/merchant-tax-mark`: what removing a merchant's rule did. */
+export interface MerchantTaxUnmarkResult {
+  merchant: string
+  ruleRemoved: boolean
+  unmarked: number
+  keptYours: number
 }
 
 export interface TransactionPage {
@@ -551,6 +583,26 @@ export const corrections = {
       merchant,
       categoryId,
     }) as Promise<MerchantCategoryResult>,
+}
+
+/** The tax-deductible mark (ACC-02, step 10-13a): yours to set and remove; nothing else marks a transaction. */
+export const taxMarks = {
+  mark: (id: number, taxType: TaxType, note: string) =>
+    send<Transaction>('PUT', `/api/transactions/${id}/tax-mark`, { taxType, note }) as Promise<Transaction>,
+  unmark: (id: number) => send<Transaction>('DELETE', `/api/transactions/${id}/tax-mark`) as Promise<Transaction>,
+  /** Marks every transaction of the merchant and makes the rule that marks its future ones. */
+  markMerchant: (merchant: string, taxType: TaxType, note: string) =>
+    send<MerchantTaxMarkResult>('PUT', '/api/transactions/merchant-tax-mark', {
+      merchant,
+      taxType,
+      note,
+    }) as Promise<MerchantTaxMarkResult>,
+  /** The undo: removes the merchant's rule and the marks it made. */
+  unmarkMerchant: (merchant: string) =>
+    send<MerchantTaxUnmarkResult>(
+      'DELETE',
+      withParams('/api/transactions/merchant-tax-mark', { merchant }),
+    ) as Promise<MerchantTaxUnmarkResult>,
 }
 
 /** An account's closing date (DAT-01): months after it don't wait for its statements. */

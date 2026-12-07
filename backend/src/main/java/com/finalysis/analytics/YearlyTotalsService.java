@@ -4,6 +4,7 @@ import com.finalysis.api.InvalidField;
 import com.finalysis.api.InvalidRequestException;
 import com.finalysis.analytics.YearlyTotalsResponse.Total;
 import com.finalysis.analytics.YearlyTotalsResponse.Year;
+import com.finalysis.tax.TaxFilter;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -58,6 +59,18 @@ public class YearlyTotalsService {
      * add up to the one sum the service makes over all of them.
      */
     public static Parts parts(Optional<Long> accountId, Optional<Long> categoryId, List<String> merchants) {
+        return parts(accountId, categoryId, merchants, TaxFilter.NONE);
+    }
+
+    /** The same rows, of which only those the tax filter keeps (docs/plans/phase-10.md §18.4). */
+    public static Parts parts(Optional<Long> accountId, Optional<Long> categoryId, List<String> merchants,
+                              TaxFilter tax) {
+        Parts all = allParts(accountId, categoryId, merchants);
+        return tax.isEmpty() ? all : new Parts(all.spent().stream().map(f -> f.withTax(tax)).toList(),
+                all.received().stream().map(f -> f.withTax(tax)).toList());
+    }
+
+    private static Parts allParts(Optional<Long> accountId, Optional<Long> categoryId, List<String> merchants) {
         if (categoryId.isPresent()) {
             return new Parts(List.of(filter(accountId, categoryId, Optional.empty(), TxnBucket.EXPENSE, null)),
                     List.of(filter(accountId, categoryId, Optional.empty(), TxnBucket.INCOME, null),
@@ -95,7 +108,23 @@ public class YearlyTotalsService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public YearlyTotalsResponse years(Optional<Integer> fromYear, Optional<Integer> toYear, Optional<Long> accountId,
                                       Optional<Long> categoryId, List<List<String>> merchants) {
+        return years(fromYear, toYear, accountId, categoryId, merchants, TaxFilter.NONE);
+    }
+
+    /**
+     * The same totals over only the rows the tax filter keeps (docs/plans/phase-10.md §18.4): the txns the user
+     * marked tax deductible, of one type when one is given. The filter is part of every sum's query, so a year's
+     * figure is still the drill-down's own total. The months with data are the data's, whatever is marked.
+     *
+     * @throws InvalidRequestException as above, or a tax type asked for among the unmarked rows
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public YearlyTotalsResponse years(Optional<Integer> fromYear, Optional<Integer> toYear, Optional<Long> accountId,
+                                      Optional<Long> categoryId, List<List<String>> merchants, TaxFilter tax) {
         List<InvalidField> errors = new ArrayList<>();
+        if (tax.contradicts()) {
+            errors.add(new InvalidField("taxType", "can't be combined with taxDeductible=false"));
+        }
         fromYear.filter(y -> y < MIN_YEAR || y > MAX_YEAR).ifPresent(y -> errors.add(yearBounds("fromYear")));
         toYear.filter(y -> y < MIN_YEAR || y > MAX_YEAR).ifPresent(y -> errors.add(yearBounds("toYear")));
         List<String> names = merchants.stream().flatMap(List::stream).toList();
@@ -132,7 +161,7 @@ public class YearlyTotalsService {
         }
 
         // without a merchant, or with them all in one sum: never one merchant's rows added to another's in Java
-        Parts parts = parts(accountId, categoryId, List.of());
+        Parts parts = parts(accountId, categoryId, List.of(), tax);
         List<Year> years = new ArrayList<>();
         List<Integer> partial = new ArrayList<>();
         for (int year = first.get(); year <= last.get(); year++) {

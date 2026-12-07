@@ -96,7 +96,8 @@ class ChatReadOnlyTest {
             .should().dependOnClassesThat().resideInAnyPackage("com.finalysis.categorize..", "com.finalysis.ingestion..",
                     "com.finalysis.review..", "com.finalysis.transfer..", "com.finalysis.transaction..",
                     "com.finalysis.account..")
-            .orShould().dependOnClassesThat().belongToAnyOf(AlertDismissalService.class)
+            .orShould().dependOnClassesThat().belongToAnyOf(AlertDismissalService.class,
+                    com.finalysis.tax.TaxMarkService.class)
             .allowEmptyShould(true)
             .because("chat tools are read-only (SEC-03); corrections, dismissals, transfers and imports are user "
                     + "actions over their own endpoints, and the redaction classes live in ai.outbound (§18 decision 5)");
@@ -257,6 +258,10 @@ class ChatReadOnlyTest {
         if (name.startsWith("java.") || name.startsWith("javax.") || name.startsWith("jakarta.")
                 || name.startsWith("com.fasterxml.jackson.") || name.startsWith("tools.jackson.")
                 || name.startsWith("com.finalysis.chat.tool.") || name.startsWith("com.finalysis.api.")) {
+            return true;
+        }
+        // the tax-mark filter and its type are values a tool passes on (step 10-13a); the mark's writer is not allowed
+        if (name.equals("com.finalysis.tax.TaxFilter") || name.equals("com.finalysis.tax.TaxType")) {
             return true;
         }
         for (String spring : new String[] {"core", "beans", "context", "stereotype", "transaction", "jdbc", "dao",

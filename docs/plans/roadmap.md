@@ -100,6 +100,10 @@ the requirements by their own steps:
    the context block and the results say what lies before it, a yearly-totals tool covers any range in one row a
    year, merchants carry first and last seen dates, and an account's closed date can be set in the UI. Built after
    the owner's edition 2 runs, so the findings are published as measured first.
+   **Step 10-13a, "Tax-deductible mark" (ACC-02 in part, moved from Phase 15), was added and built 2026-12-07**
+   (phase-10.md §18): a mark with a type and a note that only the user sets, a merchant rule, a filter and a
+   year's CSV export, and two optional parameters on two of Corgi's tools; prompt `chat-13`, dev set version 10.
+   Receipts are step 10-13b.
 3. **Step 10-9: a public-facing proof of concept** (QA-05, new QA-08). Merge `v1` to `main` and tag `poc-1`, with the
    README rewritten for a first-time visitor (10-9a); a static site on GitHub Pages, with no backend, built from the
    architecture material with the security section emphasized, the blog series, the model ladder and the three-path

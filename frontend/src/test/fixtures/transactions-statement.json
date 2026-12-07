@@ -31,7 +31,11 @@
       "sourceLine": {
         "number": 13,
         "text": "05/27/2026,ONLINE PMT TO BRIGHTSTAR CARD,160.00,,5400.40"
-      }
+      },
+      "taxDeductible": false,
+      "taxType": null,
+      "taxNote": null,
+      "taxSource": null
     },
     {
       "id": 299,
@@ -64,7 +68,11 @@
       "sourceLine": {
         "number": 12,
         "text": "05/25/2026,SUMMIT CASH ADVANCE DEPOSIT,,75.00,5560.40"
-      }
+      },
+      "taxDeductible": false,
+      "taxType": null,
+      "taxNote": null,
+      "taxSource": null
     },
     {
       "id": 298,
@@ -102,7 +110,11 @@
       "sourceLine": {
         "number": 11,
         "text": "05/22/2026,CORNER HARDWARE DEBIT CARD PURCHASE,42.00,,5485.40"
-      }
+      },
+      "taxDeductible": false,
+      "taxType": null,
+      "taxNote": null,
+      "taxSource": null
     },
     {
       "id": 297,
@@ -135,7 +147,11 @@
       "sourceLine": {
         "number": 10,
         "text": "05/20/2026,ONLINE TRANSFER,200.00,,5527.40"
-      }
+      },
+      "taxDeductible": false,
+      "taxType": null,
+      "taxNote": null,
+      "taxSource": null
     },
     {
       "id": 296,
@@ -173,7 +189,11 @@
       "sourceLine": {
         "number": 9,
         "text": "05/17/2026,ONLINE TRANSFER TO SAVINGS,250.00,,5727.40"
-      }
+      },
+      "taxDeductible": false,
+      "taxType": null,
+      "taxNote": null,
+      "taxSource": null
     },
     {
       "id": 295,
@@ -211,7 +231,11 @@
       "sourceLine": {
         "number": 8,
         "text": "05/15/2026,ONLINE TRANSFER TO SAVINGS,250.00,,5977.40"
-      }
+      },
+      "taxDeductible": false,
+      "taxType": null,
+      "taxNote": null,
+      "taxSource": null
     },
     {
       "id": 294,
@@ -249,7 +273,11 @@
       "sourceLine": {
         "number": 7,
         "text": "05/12/2026,SUMMIT CARD ONLINE PMT,95.60,,6227.40"
-      }
+      },
+      "taxDeductible": false,
+      "taxType": null,
+      "taxNote": null,
+      "taxSource": null
     },
     {
       "id": 293,
@@ -287,7 +315,11 @@
       "sourceLine": {
         "number": 6,
         "text": "05/08/2026,SUMMIT CARD ONLINE PMT,144.20,,6323.00"
-      }
+      },
+      "taxDeductible": false,
+      "taxType": null,
+      "taxNote": null,
+      "taxSource": null
     },
     {
       "id": 292,
@@ -325,7 +357,11 @@
       "sourceLine": {
         "number": 5,
         "text": "05/08/2026,SUMMIT CARD ONLINE PMT,133.10,,6467.20"
-      }
+      },
+      "taxDeductible": false,
+      "taxType": null,
+      "taxNote": null,
+      "taxSource": null
     },
     {
       "id": 291,
@@ -363,7 +399,11 @@
       "sourceLine": {
         "number": 4,
         "text": "05/06/2026,SUMMIT CARD ONLINE PMT,410.25,,6600.30"
-      }
+      },
+      "taxDeductible": false,
+      "taxType": null,
+      "taxNote": null,
+      "taxSource": null
     },
     {
       "id": 290,
@@ -401,7 +441,11 @@
       "sourceLine": {
         "number": 3,
         "text": "05/04/2026,ONLINE TRANSFER TO SAVINGS,300.00,,7010.55"
-      }
+      },
+      "taxDeductible": false,
+      "taxType": null,
+      "taxNote": null,
+      "taxSource": null
     },
     {
       "id": 289,
@@ -439,7 +483,11 @@
       "sourceLine": {
         "number": 2,
         "text": "05/01/2026,HARBORLINE FREIGHT PAYROLL DIRECT DEP,,2310.55,7310.55"
-      }
+      },
+      "taxDeductible": false,
+      "taxType": null,
+      "taxNote": null,
+      "taxSource": null
     }
   ],
   "page": 0,

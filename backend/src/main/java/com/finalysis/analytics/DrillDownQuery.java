@@ -81,6 +81,9 @@ class DrillDownQuery {
         if (filter.noMerchant()) {
             sql.append("  AND t.merchant IS NULL\n");
         }
+        filter.tax().deductible().ifPresent(d -> sql.append(d ? "  AND t.tax_deductible\n"
+                : "  AND NOT t.tax_deductible\n"));
+        filter.tax().type().ifPresent(t -> sql.append("  AND t.tax_type = :taxType\n"));
         return sql.toString();
     }
 
@@ -104,6 +107,9 @@ class DrillDownQuery {
         }
         if (filter.merchant().isPresent()) {
             spec = spec.param("merchant", filter.merchant().get());
+        }
+        if (filter.tax().type().isPresent()) {
+            spec = spec.param("taxType", filter.tax().type().get().name());
         }
         if (filter.bucket().isPresent()) {
             spec = spec.param("bucket", filter.bucket().get().name());
