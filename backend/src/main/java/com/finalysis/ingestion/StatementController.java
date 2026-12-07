@@ -86,10 +86,13 @@ public class StatementController {
 
     /**
      * Deletes a statement of any status with its rows and their transfer links, e.g. one imported into
-     * the wrong account; the same file can then be imported again (ING-07).
+     * the wrong account; the same file can then be imported again (ING-07). When its rows carry tax marks set one by
+     * one or receipts, which a new import does not bring back, it answers 409 {@code confirmation-required} with the
+     * counts and deletes nothing unless {@code confirmLoss=true} (docs/plans/phase-10.md §20.6).
      */
     @DeleteMapping("/api/statements/{id}")
-    public StatementDeleteResponse delete(@PathVariable long id) {
-        return imports.delete(id);
+    public StatementDeleteResponse delete(@PathVariable long id,
+                                          @RequestParam(defaultValue = "false") boolean confirmLoss) {
+        return imports.delete(id, confirmLoss);
     }
 }

@@ -83,7 +83,7 @@ class ApiExceptionHandlerTest {
         assertThat(response.getStatusCode().value()).isEqualTo(413);
         ProblemDetail problem = (ProblemDetail) response.getBody();
         assertThat(problem.getType()).hasToString("urn:finalysis:problem:payload-too-large");
-        assertThat(problem.getDetail()).isEqualTo("Statement files are limited to 10 MB");
+        assertThat(problem.getDetail()).isEqualTo("Files are limited to 10 MB");
     }
 
     @Test

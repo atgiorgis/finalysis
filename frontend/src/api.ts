@@ -432,6 +432,38 @@ export interface Transaction {
   taxNote: string | null
   /** Who set the mark or cleared it: you on this transaction, or your rule for its merchant; null when nothing did. */
   taxSource: 'USER' | 'RULE' | null
+  /** Receipts attached to it (step 10-13b); the files are read through `receipts`. */
+  receiptCount: number
+}
+
+export type ReceiptKind = 'JPEG' | 'PNG' | 'HEIC' | 'PDF'
+
+/** One receipt's metadata. `size` is the API's own text ("1.2 MB"); the file is at `receipts.fileHref`. */
+export interface Receipt {
+  id: number
+  txnId: number
+  /** The uploaded file's name, for display only. */
+  name: string
+  kind: ReceiptKind
+  sizeBytes: number
+  size: string
+  /** Whether the viewer draws it; a PDF or a HEIC is offered as a download. */
+  shownInline: boolean
+  createdAt: string
+}
+
+/** `GET /api/receipts/storage`: room in the vault, each figure also as the API's text. */
+export interface ReceiptStorage {
+  vault: boolean
+  totalBytes: number | null
+  total: string | null
+  usedBytes: number | null
+  used: string | null
+  freeBytes: number | null
+  free: string | null
+  receiptCount: number
+  receiptsBytes: number
+  receipts: string
 }
 
 export type TaxType =
@@ -450,6 +482,8 @@ export interface MerchantTaxMarkResult {
   ruleAction: 'CREATED' | 'UPDATED' | 'UNCHANGED'
   marked: number
   keptYours: number
+  /** The merchant's transfers between your own accounts, never marked. */
+  transfersSkipped: number
 }
 
 /** `DELETE /api/transactions/merchant-tax-mark`: what removing a merchant's rule did. */
@@ -603,6 +637,26 @@ export const taxMarks = {
       'DELETE',
       withParams('/api/transactions/merchant-tax-mark', { merchant }),
     ) as Promise<MerchantTaxUnmarkResult>,
+}
+
+/**
+ * Receipts (ACC-03, step 10-13b): files kept in the vault, attached to a transaction. Never sent to a model or a
+ * server; the app only stores and shows them.
+ */
+export const receipts = {
+  list: (txnId: number) => getJson<Receipt[]>(`/api/transactions/${txnId}/receipts`),
+  /** One file per request, so each gets its own answer; a refusal throws its problem. */
+  attach: async (txnId: number, file: File): Promise<Receipt> => {
+    const res = await apiFetch(`/api/transactions/${txnId}/receipts`, { method: 'POST', body: fileBody(file) })
+    if (!res.ok) {
+      throw await problemOf(res)
+    }
+    return res.json()
+  },
+  remove: (txnId: number, id: number) => send<null>('DELETE', `/api/transactions/${txnId}/receipts/${id}`),
+  /** The stored file: always served as an attachment with a fixed type, which an `<img>` still draws. */
+  fileHref: (txnId: number, id: number) => `/api/transactions/${txnId}/receipts/${id}/file`,
+  storage: () => getJson<ReceiptStorage>('/api/receipts/storage'),
 }
 
 /** An account's closing date (DAT-01): months after it don't wait for its statements. */
@@ -884,8 +938,15 @@ export const imports = {
   /** Saves a mapping for an account that has none (201); the page never replaces a used one. */
   saveMapping: (accountId: number, mapping: CsvMapping) =>
     send<unknown>('PUT', `/api/accounts/${accountId}/csv-mapping`, mapping),
-  deleteStatement: (id: number) =>
-    send<StatementDeleteResult>('DELETE', `/api/statements/${id}`) as Promise<StatementDeleteResult>,
+  /**
+   * Refused with 409 `confirmation-required` (and the counts) when the statement's transactions carry tax marks you
+   * set one by one or receipts, unless `confirmLoss`.
+   */
+  deleteStatement: (id: number, confirmLoss = false) =>
+    send<StatementDeleteResult>(
+      'DELETE',
+      confirmLoss ? `/api/statements/${id}?confirmLoss=true` : `/api/statements/${id}`,
+    ) as Promise<StatementDeleteResult>,
   /** Accepts a NEEDS_REVIEW statement as it is. */
   reviewStatement: (id: number) => send<StatementDetail>('POST', `/api/statements/${id}/review`),
   dismissUpload: (id: number) => send<UnparsedUpload>('POST', `/api/unparsed-uploads/${id}/dismiss`),

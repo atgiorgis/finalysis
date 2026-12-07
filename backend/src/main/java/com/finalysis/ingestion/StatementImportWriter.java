@@ -222,12 +222,34 @@ class StatementImportWriter {
      */
     @Transactional
     public StatementDeleteResponse delete(long statementId) {
+        return delete(statementId, true);
+    }
+
+    /**
+     * The same, asking first when the delete would lose what a new import does not bring back
+     * (docs/plans/phase-10.md §20.6): tax marks the user set one by one on the statement's txns, and receipts
+     * attached to them. Counted under the account's lock, so the answer is about the rows that would go.
+     *
+     * @param confirmLoss false: refuse when there is such a mark or receipt
+     * @throws StatementDeleteNeedsConfirmationException with the two counts; nothing was deleted
+     */
+    @Transactional
+    public StatementDeleteResponse delete(long statementId, boolean confirmLoss) {
         Statement statement = statements.findById(statementId)
                 .orElseThrow(() -> new NotFoundException("Statement", statementId));
         long accountId = statement.getAccount().getId();
         entityManager.find(Account.class, accountId, LockModeType.PESSIMISTIC_WRITE);
         if (!statements.existsById(statementId)) { // deleted by a concurrent request while we waited
             throw new NotFoundException("Statement", statementId);
+        }
+        if (!confirmLoss) {
+            long marks = count("SELECT count(*) FROM txn WHERE statement_id = :id AND tax_deductible "
+                    + "AND tax_source = 'USER'", statementId);
+            long receipts = count("SELECT count(*) FROM txn_receipt r JOIN txn t ON t.id = r.txn_id "
+                    + "WHERE t.statement_id = :id", statementId);
+            if (marks > 0 || receipts > 0) {
+                throw new StatementDeleteNeedsConfirmationException(marks, receipts);
+            }
         }
         events.publishEvent(new StatementDeleting(statementId, accountId));
 
@@ -237,6 +259,11 @@ class StatementImportWriter {
         statements.flush();
         events.publishEvent(new StatementDeleted(statementId, accountId));
         return new StatementDeleteResponse(statementId, transactions, links);
+    }
+
+    private long count(String sql, long statementId) {
+        return ((Number) entityManager.createNativeQuery(sql).setParameter("id", statementId).getSingleResult())
+                .longValue();
     }
 
     /**

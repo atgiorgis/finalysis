@@ -196,7 +196,12 @@ public class StatementImportService {
 
     /** Deletes a statement with its rows; transfer detection re-runs after commit (ING-07). */
     public StatementDeleteResponse delete(long id) {
-        StatementDeleteResponse deleted = writer.delete(id);
+        return delete(id, true);
+    }
+
+    /** The same, refused when it would lose tax marks set one by one or receipts and {@code confirmLoss} is false. */
+    public StatementDeleteResponse delete(long id, boolean confirmLoss) {
+        StatementDeleteResponse deleted = writer.delete(id, confirmLoss);
         log.info("Deleted statement {}: {} transactions, {} transfer links", deleted.statementId(),
                 deleted.transactionsDeleted(), deleted.transferLinksRemoved());
         return deleted;

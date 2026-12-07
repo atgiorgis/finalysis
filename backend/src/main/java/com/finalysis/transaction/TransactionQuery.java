@@ -32,7 +32,8 @@ class TransactionQuery {
                    t.category_source, t.category_rule_id, t.categorized_at, t.category_model, t.category_confidence,
                    t.category_prompt_version, t.ai_review_reason, t.is_transfer, t.transfer_excluded,
                    s.period_start, s.period_end, t.source_line_number, t.source_line_text,
-                   t.tax_deductible, t.tax_type, t.tax_note, t.tax_source
+                   t.tax_deductible, t.tax_type, t.tax_note, t.tax_source,
+                   (SELECT count(*) FROM txn_receipt r WHERE r.txn_id = t.id) AS receipt_count
             FROM txn t
             JOIN account a ON a.id = t.account_id
             JOIN statement s ON s.id = t.statement_id
@@ -156,6 +157,7 @@ class TransactionQuery {
                 TransactionResponse.SourceLine.of(rs.getObject("source_line_number", Integer.class),
                         rs.getString("source_line_text")),
                 rs.getBoolean("tax_deductible"), taxType == null ? null : TaxType.valueOf(taxType),
-                rs.getString("tax_note"), taxSource == null ? null : TaxMarkSource.valueOf(taxSource));
+                rs.getString("tax_note"), taxSource == null ? null : TaxMarkSource.valueOf(taxSource),
+                rs.getInt("receipt_count"));
     }
 }

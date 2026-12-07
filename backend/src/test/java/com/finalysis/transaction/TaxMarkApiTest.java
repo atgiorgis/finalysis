@@ -254,4 +254,89 @@ class TaxMarkApiTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("taxType"));
         mockMvc.perform(get(TRANSACTIONS).param("taxType", "DEDUCTIBLE")).andExpect(status().isBadRequest());
     }
+
+    // ------------------------------------------------------------------ transfers (phase-10 §20.6)
+
+    @Test
+    void aTransferBetweenYourOwnAccountsCannotBeMarkedUntilItIsMarkedNotATransfer() throws Exception {
+        account();
+        long transfer = rows.txn("ZZYZX QUILLWORKS 4471", "-500.00", "2026-03-02");
+        long purchase = rows.txn("ZZYZX QUILLWORKS 4471", "-12.00", "2026-03-05");
+        rows.categorize(transfer, "Transfer", "RULE");
+
+        mark(transfer, "{\"taxType\": \"OTHER\"}").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type").value("urn:finalysis:problem:transfer-not-deductible"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("not a transfer")));
+        assertThat(stored(transfer)).isEqualTo("unmarked|");
+
+        JsonNode merchant = json(markMerchant("ZZYZX QUILLWORKS", "BUSINESS_EXPENSE", null));
+        assertThat(merchant.get("marked").asInt()).as("the purchase").isEqualTo(1);
+        assertThat(merchant.get("transfersSkipped").asInt()).isEqualTo(1);
+        assertThat(merchant.get("keptYours").asInt()).isZero();
+        assertThat(stored(purchase)).isEqualTo("BUSINESS_EXPENSE||RULE");
+        assertThat(stored(transfer)).as("the rule never marks a transfer").isEqualTo("unmarked|");
+
+        jdbc.update("UPDATE txn SET transfer_excluded = true WHERE id = ?", transfer); // "not a transfer"
+        mark(transfer, "{\"taxType\": \"OTHER\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.taxDeductible").value(true));
+    }
+
+    // ------------------------------------------------------------------ deleting a statement (phase-10 §20.6)
+
+    @Test
+    void deletingAStatementAsksFirstWhenMarksSetOneByOneWouldBeLostAndNotForARulesMarks() throws Exception {
+        account();
+        rows.txn("QUORVEX CLINIC 4471", "-80.00", "2026-03-02");
+        rows.txn("ZZYZX QUILLWORKS 4471", "-12.00", "2026-03-05");
+        long statement = rows.statementId();
+        json(markMerchant("ZZYZX QUILLWORKS", "BUSINESS_EXPENSE", null));
+
+        // only a rule's marks: they come back with a new import, so nothing is asked
+        mockMvc.perform(delete("/api/statements/{id}", statement).param("confirmLoss", "false"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void deletingAStatementWithYourOwnMarksIsRefusedWithTheirCountUntilConfirmed() throws Exception {
+        account();
+        long mine = rows.txn("QUORVEX CLINIC 4471", "-80.00", "2026-03-02");
+        long alsoMine = rows.txn("QUORVEX CLINIC 4471", "-20.00", "2026-03-09");
+        rows.txn("ZZYZX QUILLWORKS 4471", "-12.00", "2026-03-05");
+        long statement = rows.statementId();
+        mark(mine, "{\"taxType\": \"MEDICAL\"}").andExpect(status().isOk());
+        mark(alsoMine, "{\"taxType\": \"MEDICAL\"}").andExpect(status().isOk());
+        json(markMerchant("ZZYZX QUILLWORKS", "BUSINESS_EXPENSE", null));
+
+        mockMvc.perform(delete("/api/statements/{id}", statement)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type").value("urn:finalysis:problem:confirmation-required"))
+                .andExpect(jsonPath("$.taxMarksSetByYou").value(2))
+                .andExpect(jsonPath("$.receipts").value(0));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM txn WHERE statement_id = ?", Integer.class, statement))
+                .as("nothing was deleted").isEqualTo(3);
+
+        mockMvc.perform(delete("/api/statements/{id}", statement).param("confirmLoss", "true"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.transactionsDeleted").value(3));
+    }
+
+    // ------------------------------------------------------------------ receipts need the vault (phase-10 §20.1)
+
+    @Test
+    void withTheVaultOffAReceiptIsRefusedAndNothingIsWrittenAnywhere() throws Exception {
+        account();
+        long txn = rows.txn("QUORVEX CLINIC 4471", "-80.00");
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .multipart("/api/transactions/{id}/receipts", txn)
+                        .file(new org.springframework.mock.web.MockMultipartFile("file", "r.png", "image/png",
+                                com.finalysis.support.ReceiptFiles.plainPng())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type").value("urn:finalysis:problem:no-vault"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM txn_receipt", Integer.class)).isZero();
+        mockMvc.perform(get("/api/transactions/{id}/receipts", txn)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get(TRANSACTIONS + "/{id}", txn)).andExpect(jsonPath("$.receiptCount").value(0));
+        mockMvc.perform(get("/api/receipts/storage")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.vault").value(false)).andExpect(jsonPath("$.freeBytes").isEmpty())
+                .andExpect(jsonPath("$.receiptCount").value(0));
+    }
 }

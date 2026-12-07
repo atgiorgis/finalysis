@@ -559,6 +559,7 @@ Recorded so they aren't lost; none is in Phase 10.
 | **10-11** | The UI for ten years (§16, rescoped 2026-12-07): every month with data reachable through a year-then-month picker, years on dates in lists that span them, the review list grouped by merchant with one action per merchant, a notice on the Overview while transactions wait for Corgi, an account's closed date on the Import tab, the README's `aws` profile commands | `analytics` (coverage months), `transaction`, `categorize`, frontend, README | none | $0 | UI-01, UI-02, CAT-02, CAT-04, DAT-01 notes |
 | **10-12** | Grounding and turn hardening (§17, planned): dates grounded, the prompt-leak guard, marker ranges and the degrading retry, an invented tool call as a correctable error; added 2026-12-07: several merchants in one yearly total, the raw-figures card's all-zero rows, guessed reasons in a "nothing found" answer | `chat.grounding`, `chat` | the four chat runs again | about $2.90 | CHT-04, CHT-06, SEC-03 notes |
 | **10-13a** | Tax-deductible mark (§18): a mark, type and note on a transaction, set by the user alone or by a merchant rule the user made; a filter and a whole-year view in Transactions; a CSV export per year with totals per type; `taxDeductible` and `taxType` on `list_transactions` and `get_yearly_totals`; `chat-13` (definitions only), dev set version 10 | `tax` (new), `transaction`, `analytics`, `chat`, frontend, eval | the chat runs, with 10-12's | $0 more than 10-12's runs | ACC-02 (part, from Phase 15), CHT-01, SEC-01, UI-04 notes; v1.93 |
+| **10-13b** | Receipts (§20): files attached to a transaction, stored in the vault under generated names with metadata in the database; type from content, image metadata stripped, safe serving; vault space in Settings; the tax export as a ZIP with the receipts; a warning before a statement delete loses marks or receipts; transfers not markable | `receipt` (new), `tax`, `transaction`, `ingestion`, `vault` (`VaultFiles`), frontend | none | $0 | ACC-03 (part, from Phase 15), ACC-02, SEC-01, SEC-10 notes; v1.94 |
 | **10-14** | Build levels (§19): the slow test classes tagged, `./mvnw verify -Pfast` beside the full build, a GitHub Actions workflow for pushes to `v1` and `main`, the rule in CLAUDE.md for which build runs when | 13 test classes, `backend/pom.xml`, `.github/workflows/ci.yml`, CLAUDE.md (**done**) | reading the workflow's first run | $0 | none (no product change) |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
@@ -744,6 +745,8 @@ into `docs/requirements.md` by its own step, the first at 10-7:
 4. 10-4, recovery-key rotation (§5).
 5. 10-5, a second region (§6).
 6. 10-6, gpt-oss-120b, on quota approval (§7).
+
+**Added 2026-12-07: step 10-13b, "Receipts" (§20),** by the owner's brief of that day, after 10-14.
 
 **Added 2026-12-07: step 10-14, "Build levels" (§19),** by the owner's brief of that day: no product code.
 
@@ -1461,6 +1464,62 @@ result, and that a result without the parameters has no tax field.
 and whether rule 7 with the parameter's description is enough for d-x09, is for the owner's runs. The loader script
 for a real vault (`scripts/`) marks nothing: the marks are the evaluation's. No Postman requests were added. The
 README's screenshots are not retaken.
+
+### Step 10-13b notes: receipts (ACC-03, ACC-02, SEC-01, SEC-10)
+
+Built 2026-12-07 from §20, in one commit. What was decided on the way, and what differs from §20 as first written:
+
+- **Where a file is.** `<vault mount>/receipts/<32 hex>.<jpg|png|heic|pdf>`, mode 0600. `VaultFiles` gained
+  `receiptsDirectory()` and `space()`; both answer only while the vault is unlocked. Locked, the volume is not
+  mounted and the gate answers 423 before a controller runs; `ReceiptsTest.whileLockedNothingIsReadWrittenOrListed`
+  holds all five receipt paths and the ZIP to that.
+- **The type check** is `ReceiptContent.inspect`: it walks the file's structure and returns the bytes to store, so
+  "is it a JPEG" and "the JPEG without its metadata" are one pass and cannot disagree. A file that starts like a kind
+  and does not hold up is refused as damaged.
+- **JPEG orientation** is written back after JFIF and before the first table, as a 34-byte EXIF segment. A first
+  version wrote it wherever the first dropped segment had been, so cleaning a cleaned file moved it; the test that
+  cleaning twice changes nothing found that.
+- **HEIC.** The cleaning reads `iinf` versions 2 and 3 and `iloc` versions 0 to 2, items in the file or in `idat`.
+  Anything else is refused with a sentence that says to attach a JPEG. The test file is HEIC-shaped (the boxes this
+  code reads), not a picture a decoder would draw: the JDK has no HEVC decoder, and no real photo is in the repo.
+  **A real phone's HEIC has not been through this code.** That is the first thing to try by hand.
+- **The sweep** touches only files whose name is a generated one (and a temporary file an upload left); a file a
+  person put in the folder is left alone.
+- **Deleting a statement.** The two-argument delete first lost the `@Transactional` its one-argument twin carried,
+  so the after-commit listeners never ran and kept statement files stayed behind; `KeptStatementFileTest` caught it
+  before the commit.
+- **The multipart limit's message** was "Statement files are limited to 10 MB" and is now "Files are limited to
+  10 MB", since receipts reach it too.
+- **The plain CSV is unchanged**; only the ZIP's CSV has the `Receipts` column.
+- **The UI reads a transaction's receipts only when its `receiptCount` is above zero**, and keeps the list from each
+  write's own answer afterwards.
+- **`useFreeBytes`** on `ReceiptService` is public for one reason: the test that stands for a full volume is in the
+  vault's test package, where the fakes are.
+
+**The builds, and three failed `npm test` runs that were the computer sleeping.** Fast build 3,908 tests (was
+3,887), exit 0. Then `npm test` failed three times, with 15, 42 and 34 tests timed out at 5 seconds in files this step
+did not touch as well as ones it did, in runs of 49, 18 and 35 minutes. `pmset -g log` showed why: the Mac went to
+idle sleep at 15:28:58, as the first of those runs began, and from then on only woke for a minute or two every
+quarter of an hour; a test "took" 917 seconds because the machine was asleep for 917 of them. `caffeinate -i` around
+each command did not help once the sleep had begun between two commands. With one `caffeinate -i -s` held across
+the whole chain: `npm test` exit 0, 404 tests in 35 seconds (was 393); layout exit 0, 185 passed and 1 skipped (was
+185), after one real failure was fixed (the new "Vault space" heading made the check's `heading "Vault"` ambiguous;
+it is now "Storage"); the full build exit 0, 4,015 tests in 331 classes in 16:01 (was 3,994 in 329). The three
+failed reports are kept in `frontend/test-reports/` (git-ignored). The load gate used the one-minute average, which
+was under 6 at each start; the five-minute average was still about 20 from the wake-ups.
+
+**Refused in tests** (`ReceiptContentTest`, `ReceiptsTest`): plain text, a web page, an SVG, a GIF, a ZIP, a Windows
+program, a shell script, an MP4, an AVIF, a JPEG cut short, a JPEG of four bytes, a PNG cut short, a PNG with a wrong
+checksum, a PNG without image data, a PDF header on a web page, a web page behind a JPEG's first bytes, one byte, an
+empty file; a HEIC with old item entries, one without a `meta` box, one whose EXIF item points outside the file; an
+eleventh receipt; a file over 10 MB; a file that would not fit; every request while locked; a receipt read or deleted
+through another transaction; a receipt with the vault off; marking a transfer; a statement delete that would lose
+marks or receipts, until confirmed.
+
+**Not done.** No real phone photo or scanner PDF was tried. PDFs keep their own metadata. HEIC is stored and
+downloaded, not shown. No thumbnails. No backup feature: the README says to copy the vault folder while locked. A
+mark already on a row that later becomes a transfer stays (it can be removed). Screenshots are not retaken, and no
+Postman requests were added.
 
 ## 14. Step 10-8: benchmark edition 2 (the trimmed brief, 2026-12-02)
 
@@ -2879,3 +2938,128 @@ another account. What stands in its way, from reading it; none of it measured:
    `Edition1ToolResultsTest`'s hash, unchanged.
 
 A step of its own, with a migration and a requirements note on ING-05.
+
+---
+
+## 20. 10-13b: receipts (plan, 2026-12-07)
+
+**Source.** The owner's brief of 2026-12-07. It follows 10-13a (§18) and carries two follow-ups from it (part F).
+
+**What it is for.** A user attaches receipts to a transaction and pulls them up years later, in an audit for
+example. A receipt lives in the vault and never leaves the machine: no model, no server, on any path.
+
+**What stays.** No tool definition and no word of the prompt changes: the per-call margin is 683 tokens and the
+prompt version `chat-13`. `Edition1ToolResultsTest` passes unchanged. No OCR and no reading of a receipt's contents.
+No live AI call, no EC2 or Tailscale action; the holdouts are not run, named or opened; synthetic data only, and
+every test receipt is a file a test generates.
+
+### 20.1 Part B first: where a receipt is stored
+
+- **In the vault, as a file:** `<mount>/receipts/<32 hex characters>.<jpg|png|heic|pdf>`, mode 0600, written through a
+  temporary file and an atomic rename, as a kept statement file is (Phase 8 §7). The folder comes from `VaultFiles`,
+  which answers only while the vault is unlocked. So a receipt is on the encrypted volume, and while the vault is
+  locked the volume is not mounted: there is no file to read, and the vault's gate answers 423 before any endpoint
+  runs.
+- **With the vault off** (`storage: PLAIN`, the development database) there is no encrypted volume, and a receipt is
+  refused (409 `no-vault`), as keeping a statement file is. Nothing is ever written outside the vault.
+- **The database holds the metadata** (migration `V28__txn_receipt.sql`): `txn_receipt` with the transaction
+  (`ON DELETE CASCADE`), the stored name (unique), the original name (metadata only, cleaned of path and control
+  characters, never used as a path, never logged), the kind, the size and SHA-256 of the stored bytes, and when it
+  was added.
+- **The name is generated** (random, not derived from the transaction or the file). The extension is the detected
+  kind's, never the upload's.
+- **Deleting a receipt deletes the file**, after the row's delete commits. Deleting a statement deletes its
+  transactions, so their receipt rows cascade; the files go in a sweep after the delete commits (any file in the
+  folder that no row names). The same sweep runs when the vault opens, so a crash between a row and its file heals.
+  Uploads, deletes and the sweep take one lock, so the sweep never sees a file whose row is not committed yet.
+- **Space.** `GET /api/receipts/storage` answers the vault volume's total, used and free bytes and the receipts' own
+  count and bytes, each also as text ("412.3 MB", computed in Java: the frontend formats nothing). Settings shows it
+  under the vault. An upload that would leave less than a reserve free (64 MB by default,
+  `finalysis.receipts.min-free-bytes`: the database lives on the same volume) is refused with 507 and a sentence
+  that says how much is free and how large the file is.
+
+### 20.2 Part A: attach and view
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/transactions/{id}/receipts` (multipart `file`) | attaches one file; 201 with its metadata |
+| `GET /api/transactions/{id}/receipts` | the transaction's receipts, oldest first |
+| `GET /api/transactions/{id}/receipts/{receiptId}/file` | the stored bytes |
+| `DELETE /api/transactions/{id}/receipts/{receiptId}` | deletes the row and the file |
+
+- JPEG, PNG, HEIC or PDF; at most 10 MB each (the multipart limit there already is); at most 10 per transaction
+  (409 `too-many-receipts`). Several files are sent one request each, so each gets its own result.
+- Any transaction, marked tax deductible or not. `GET /api/transactions` and `/{id}` gain `receiptCount`.
+- **UI.** In the transaction's sheet, a "Receipts" section: the list (name, kind, size, date), a viewer, Delete
+  with a confirmation, "Attach files" and, for a phone, "Take a photo" (a file input with `capture`, which opens the
+  camera where there is one). A paperclip with the count on a transaction row that has receipts.
+- The viewer shows a JPEG or PNG in an `<img>`. A PDF or a HEIC is offered as a download: a PDF is never embedded
+  as a page, and most browsers cannot draw HEIC.
+
+### 20.3 Part C: upload safety
+
+- **The type is decided from the bytes** (`ReceiptContent`), never from the name or the request's content type,
+  and by the structure, not only the first bytes: a JPEG's segments up to its image data; a PNG's signature and
+  chunks, each with its CRC; a HEIC's `ftyp` box with a HEIF brand and a `meta` box; a PDF's `%PDF-` header and
+  `%%EOF` trailer. Anything else is refused (415): text, HTML, SVG, GIF, ZIP, an executable, a file cut short.
+- **Embedded metadata is removed from images** before the file is stored; what is stored is the cleaned bytes.
+  - JPEG: every `APPn` and comment segment is dropped except JFIF, the ICC profile and Adobe's colour marker; EXIF
+    (with its GPS block), XMP and IPTC go. The orientation is kept, as a new EXIF segment that holds that one tag,
+    so a phone photo still shows upright. The image data is not re-encoded.
+  - PNG: text, time and EXIF chunks and any unknown ancillary chunk are dropped; the image and its colour chunks
+    stay.
+  - HEIC: the EXIF and XMP items' bytes are overwritten with zeros in place (their location comes from the file's
+    own `iinf` and `iloc` boxes), so no offset moves. A HEIC whose boxes this cannot follow is refused, not stored
+    uncleaned. The JDK cannot decode HEIC, so the picture itself is never touched.
+  - PDF: stored as it is. The brief asks for images; a PDF's own metadata (author, producer) is not removed.
+- **Serving.** The content type is one of four constants, chosen by the stored kind. Every response carries
+  `Content-Disposition: attachment` with a generated file name, `X-Content-Type-Options: nosniff` and
+  `Content-Security-Policy: default-src 'none'; sandbox`. An `<img>` in the app's viewer still draws an image sent
+  that way; opened directly, the browser saves it.
+- **The gates** are the ones every `/api/transactions` path has: 423 while locked, the LAN login for a phone. A
+  receipt is read only through its transaction's path, and a receipt id under another transaction is 404.
+
+### 20.4 Part D: the export's ZIP
+
+`GET /api/tax/export?year=&format=zip` answers `tax-deductible-<year>.zip`: the year's CSV with one more column,
+"Receipts", naming each row's files, and a `receipts/` folder with those files, each named
+`<date>_<merchant>_<amount>.<ext>` (the merchant reduced to letters, digits and hyphens; `_2`, `_3` for a second and
+third). Marked transactions only, as the CSV. Without `format`, the CSV is what it was in 10-13a.
+
+### 20.5 Part E: Corgi and privacy
+
+Nothing in `chat` or `ai` changes. A receipt is on no outbound type and no tool reads the table or the folder;
+`ChatReadOnlyTest` gains the rule that chat depends on nothing in `com.finalysis.receipt`. The README's Security
+section says it.
+
+### 20.6 Part F: two follow-ups from 10-13a
+
+1. **Deleting a statement warns first.** When its transactions carry tax marks set one by one or receipts,
+   `DELETE /api/statements/{id}` answers 409 `confirmation-required` with the two counts and deletes nothing;
+   `?confirmLoss=true` deletes. The Import tab shows the counts and what will be lost (those marks and the receipt
+   files, for good; marks a merchant rule made come back when the statement is imported again) and asks again. A
+   statement with neither deletes as before.
+2. **A transfer cannot be marked tax deductible.** A transaction on a transfer link, or in a Transfer category and
+   not marked "not a transfer", is refused by `PUT /{id}/tax-mark` (409 `transfer-not-deductible`); "Mark all from
+   this merchant" and the rule at import skip such rows and say how many; the UI says why instead of showing the
+   form. A mark already on a row that later becomes a transfer stays, and can be removed.
+
+### 20.7 Part G: docs
+
+README: the receipts are in the vault and nowhere else, so losing the vault loses them and the vault needs a
+backup; the "not tax software" line covers record keeping; the Security section's paragraph on receipts.
+
+### 20.8 Tests, requirements
+
+- Receipts: each kind accepted; the refusals of §20.3; metadata gone from each image kind and orientation kept;
+  the stored name and mode; serving headers; delete; the limit of 10; another transaction's receipt; locked;
+  vault off; no room; the sweep after a statement delete. Export: the ZIP's entries and column. Part F: both.
+  Frontend: the section, the paperclip, Settings' space, the delete warning, the transfer message.
+- Builds by the 10-14 rule: the fast build, the changed areas' classes, both frontend suites; then the full build
+  once, since this step adds file upload.
+- ACC-03 (receipts), moved in part from Phase 15; notes on ACC-02 (transfers), SEC-01 and SEC-10. v1.94.
+
+### 20.9 Not in this step
+
+OCR or any reading of a receipt; matching a receipt to a transaction by its contents (ACC-03's other half);
+thumbnails; converting HEIC for display; removing a PDF's metadata; receipts in the plain CSV; a backup feature.

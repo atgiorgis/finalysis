@@ -13,7 +13,7 @@ import java.util.Set;
  * ignored; the file is judged by its name's extension and its bytes. Messages never quote file
  * contents.
  */
-final class UploadCheck {
+public final class UploadCheck {
 
     /** Kept in step with spring.servlet.multipart.max-file-size, which rejects larger uploads first. */
     static final long MAX_BYTES = 10L * 1024 * 1024;
@@ -38,7 +38,7 @@ final class UploadCheck {
      * overrides, which can disguise an extension) removed, at most 255 characters. A long name
      * loses the end of its stem, not its extension, so the extension check still sees it.
      */
-    static String cleanFileName(String original) {
+    public static String cleanFileName(String original) {
         String name = original == null ? "" : original;
         name = name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
         name = name.codePoints().filter(c -> !Character.isISOControl(c) && Character.getType(c) != Character.FORMAT)

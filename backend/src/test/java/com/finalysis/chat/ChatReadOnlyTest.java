@@ -95,7 +95,7 @@ class ChatReadOnlyTest {
             .that().resideInAPackage(CHAT)
             .should().dependOnClassesThat().resideInAnyPackage("com.finalysis.categorize..", "com.finalysis.ingestion..",
                     "com.finalysis.review..", "com.finalysis.transfer..", "com.finalysis.transaction..",
-                    "com.finalysis.account..")
+                    "com.finalysis.account..", "com.finalysis.receipt..")
             .orShould().dependOnClassesThat().belongToAnyOf(AlertDismissalService.class,
                     com.finalysis.tax.TaxMarkService.class)
             .allowEmptyShould(true)

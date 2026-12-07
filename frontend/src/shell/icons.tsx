@@ -66,6 +66,13 @@ export const CalculatorIcon = () => (
   </Icon>
 )
 
+/** A paperclip: the transaction has receipts (step 10-13b). */
+export const PaperclipIcon = () => (
+  <Icon size={14}>
+    <path d="M20 11.5 12.5 19a5 5 0 0 1-7-7l8-8a3.3 3.3 0 0 1 4.7 4.7l-8 8a1.7 1.7 0 0 1-2.4-2.4L15 7" />
+  </Icon>
+)
+
 /** The logo: a rising line on the accent-to-income tile. */
 export function LogoMark() {
   return (

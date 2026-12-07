@@ -34,6 +34,8 @@ import java.time.OffsetDateTime;
  * @param taxNote          the user's note on the mark; null without one. Local only: never sent to a model
  * @param taxSource        who set the mark or cleared it: the user on this txn, or their merchant rule; null when
  *                         nothing ever did
+ * @param receiptCount     receipts attached to it (docs/plans/phase-10.md §20); the files are read through
+ *                         {@code /receipts}
  * @param sourceLine       the line it was imported from, as printed (DAT-07); null when the import kept none. Local
  *                         statement text, like {@code rawDescription}: never logged, never sent to a model
  */
@@ -45,7 +47,8 @@ public record TransactionResponse(long id, long accountId, String accountName, A
                                   String categoryModel, BigDecimal categoryConfidence, String categoryPromptVersion,
                                   String aiReviewReason, boolean isTransfer, boolean transferExcluded,
                                   Statement statement, SourceLine sourceLine, boolean taxDeductible,
-                                  TaxType taxType, String taxNote, TaxMarkSource taxSource) {
+                                  TaxType taxType, String taxNote, TaxMarkSource taxSource,
+                                  int receiptCount) {
 
     /** A statement by its id and period. */
     public record Statement(long id, LocalDate periodStart, LocalDate periodEnd) {

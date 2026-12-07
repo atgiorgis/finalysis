@@ -103,7 +103,9 @@ the requirements by their own steps:
    **Step 10-13a, "Tax-deductible mark" (ACC-02 in part, moved from Phase 15), was added and built 2026-12-07**
    (phase-10.md §18): a mark with a type and a note that only the user sets, a merchant rule, a filter and a
    year's CSV export, and two optional parameters on two of Corgi's tools; prompt `chat-13`, dev set version 10.
-   Receipts are step 10-13b.
+   **Step 10-13b, "Receipts" (ACC-03 in part, moved from Phase 15), was built the same day** (§20): files
+   attached to a transaction, kept in the vault and never sent anywhere; the export as a ZIP. Step 10-14 (§19)
+   split the build into a fast and a full level.
 3. **Step 10-9: a public-facing proof of concept** (QA-05, new QA-08). Merge `v1` to `main` and tag `poc-1`, with the
    README rewritten for a first-time visitor (10-9a); a static site on GitHub Pages, with no backend, built from the
    architecture material with the security section emphasized, the blog series, the model ladder and the three-path

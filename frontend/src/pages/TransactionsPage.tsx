@@ -17,6 +17,7 @@ import { formatCount, formatDate, formatMoney, formatMonth, formatPeriod } from 
 import { monthDays } from '../months'
 import { useDataVersion, useMonth, useShellData } from '../shell/ShellData'
 import { CATEGORY_GROUPS } from '../shell/TxnActions'
+import { PaperclipIcon } from '../shell/icons'
 import TaxMark from '../shell/TaxMark'
 import { useTxnSheet } from '../shell/TxnSheet'
 import { TAX_DISCLAIMER, TAX_LABEL, TAX_TYPES, taxExportHref } from '../tax'
@@ -103,6 +104,16 @@ function TxnRows({
                 {t.isTransfer && ' · transfer'}
                 {showReason && t.aiReviewReason && ` · ${REVIEW_REASONS[t.aiReviewReason] ?? t.aiReviewReason}`}
                 {showReason && t.transferExcluded && ' · marked not a transfer'}
+                {t.receiptCount > 0 && (
+                  <span
+                    className="txn-receipts"
+                    role="img"
+                    aria-label={t.receiptCount === 1 ? '1 receipt' : `${formatCount(t.receiptCount)} receipts`}
+                  >
+                    {' · '}
+                    <PaperclipIcon /> {formatCount(t.receiptCount)}
+                  </span>
+                )}
               </span>
             </span>
             <span className="txn-amount">{formatMoney(t.amount)}</span>
@@ -256,6 +267,10 @@ function AllTransactions({ month }: { month: string }) {
       <p className="tax-export">
         <a href={taxExportHref(year)} download>
           Export {year}’s tax-deductible transactions (CSV)
+        </a>
+        {' · '}
+        <a href={taxExportHref(year, 'zip')} download>
+          with their receipts (ZIP)
         </a>
         <span className="muted"> {TAX_DISCLAIMER}</span>
       </p>

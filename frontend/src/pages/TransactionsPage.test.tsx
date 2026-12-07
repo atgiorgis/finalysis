@@ -364,3 +364,27 @@ test('a marked row says so on its control', async () => {
     within(list).getByRole('button', { name: 'Tax deductible: Taxes paid: TRADER JOE S, change' }),
   ).toHaveTextContent('Tax deductible: Taxes paid')
 })
+
+// ---- receipts (docs/plans/phase-10.md §20)
+
+test('a row with receipts carries a paperclip and their count; one without carries none', async () => {
+  const withReceipts: Transaction = { ...fixtures.transactionDetail, receiptCount: 3 }
+  const without: Transaction = { ...fixtures.transactionDetail, id: 9200, receiptCount: 0 }
+  renderApp('/transactions?month=2026-09', {
+    ...ROUTES,
+    [SEPTEMBER]: { items: [withReceipts, without], page: 0, size: 50, total: 2 },
+  })
+  const list = await screen.findByRole('region', { name: 'Transactions list' })
+
+  expect(within(list).getAllByRole('img', { name: '3 receipts' })).toHaveLength(1)
+  expect(list.querySelectorAll('.txn-receipts')).toHaveLength(1)
+})
+
+test('the export is also offered as a ZIP with the receipts', async () => {
+  renderApp('/transactions?month=2026-09', ROUTES)
+  await screen.findByRole('region', { name: 'Transactions list' })
+
+  const zip = screen.getByRole('link', { name: 'with their receipts (ZIP)' })
+  expect(zip).toHaveAttribute('href', '/api/tax/export?year=2026&format=zip')
+  expect(zip).toHaveAttribute('download')
+})

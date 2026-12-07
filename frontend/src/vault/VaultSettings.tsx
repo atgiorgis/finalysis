@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { vault } from '../api'
+import { useEffect, useState, type FormEvent } from 'react'
+import { receipts as receiptsApi, vault, type ReceiptStorage } from '../api'
 import { useVault } from './VaultContext'
 import { newPasswordProblem, vaultErrorText } from './vaultText'
 import { SHORT_NAME } from '../brand'
@@ -33,10 +33,51 @@ export default function VaultSettings() {
           {status.collation.action}
         </p>
       )}
+      <VaultSpace />
       <AutoLockForm minutes={status.idleLockMinutes} />
       <PasswordForm />
       <LockNow />
     </section>
+  )
+}
+
+/** What the API said about room in the vault, as one sentence; its figures are the API's own text. */
+export function vaultSpaceText(storage: ReceiptStorage): string {
+  const receipts =
+    storage.receiptCount === 0
+      ? 'No receipts yet.'
+      : `${storage.receiptCount === 1 ? '1 receipt takes' : `${storage.receiptCount} receipts take`} ${storage.receipts}.`
+  return `${storage.used} used and ${storage.free} free of ${storage.total}. ${receipts}`
+}
+
+/**
+ * Room in the vault (docs/plans/phase-10.md §20.1): receipts are files in it, beside the database, so it can fill.
+ * Read once when Settings opens.
+ */
+function VaultSpace() {
+  const [storage, setStorage] = useState<ReceiptStorage | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let live = true
+    receiptsApi
+      .storage()
+      .then((s) => live && setStorage(s))
+      .catch(() => live && setFailed(true))
+    return () => {
+      live = false
+    }
+  }, [])
+  return (
+    <div className="settings-form" role="group" aria-labelledby="vault-space-title">
+      <h3 id="vault-space-title">Storage</h3>
+      {failed && <p className="muted">The vault’s space couldn’t be read.</p>}
+      {!failed && !storage && <p className="muted">Reading…</p>}
+      {storage && storage.vault && <p>{vaultSpaceText(storage)}</p>}
+      <p className="muted">
+        Receipts are files in the vault. An upload that would not fit is refused. Losing the vault loses them, so keep a
+        backup of it.
+      </p>
+    </div>
   )
 }
 

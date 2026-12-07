@@ -1,6 +1,13 @@
 import type { Page, Route } from '@playwright/test'
 import { conversation, conversations } from '../src/test/chatFixtures'
-import { fixtures, noMerchantGroupsFixture, pendingFixture, selfHostFixture, usageFixture } from '../src/test/fixtures'
+import {
+  fixtures,
+  noMerchantGroupsFixture,
+  pendingFixture,
+  receiptStorageFixture,
+  selfHostFixture,
+  usageFixture,
+} from '../src/test/fixtures'
 
 /**
  * Answers every `/api` request of the layout check from the unit tests' fixtures (sample data, AI off), so the check
@@ -26,6 +33,7 @@ const byPath: Record<string, unknown> = {
   '/api/transactions/uncategorized-merchants': noMerchantGroupsFixture,
   '/api/chat/usage': usageFixture,
   '/api/selfhost': selfHostFixture,
+  '/api/receipts/storage': receiptStorageFixture,
   '/api/dashboard': fixtures.dashboardCompleteMonth,
   '/api/analytics/transactions': fixtures.drillDownCategory,
   '/api/transactions': fixtures.transactionsPage,

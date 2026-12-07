@@ -35,7 +35,8 @@
       "taxDeductible": false,
       "taxType": null,
       "taxNote": null,
-      "taxSource": null
+      "taxSource": null,
+      "receiptCount": 0
     },
     {
       "id": 299,
@@ -72,7 +73,8 @@
       "taxDeductible": false,
       "taxType": null,
       "taxNote": null,
-      "taxSource": null
+      "taxSource": null,
+      "receiptCount": 0
     },
     {
       "id": 298,
@@ -114,7 +116,8 @@
       "taxDeductible": false,
       "taxType": null,
       "taxNote": null,
-      "taxSource": null
+      "taxSource": null,
+      "receiptCount": 0
     },
     {
       "id": 297,
@@ -151,7 +154,8 @@
       "taxDeductible": false,
       "taxType": null,
       "taxNote": null,
-      "taxSource": null
+      "taxSource": null,
+      "receiptCount": 0
     },
     {
       "id": 296,
@@ -193,7 +197,8 @@
       "taxDeductible": false,
       "taxType": null,
       "taxNote": null,
-      "taxSource": null
+      "taxSource": null,
+      "receiptCount": 0
     },
     {
       "id": 295,
@@ -235,7 +240,8 @@
       "taxDeductible": false,
       "taxType": null,
       "taxNote": null,
-      "taxSource": null
+      "taxSource": null,
+      "receiptCount": 0
     },
     {
       "id": 294,
@@ -277,7 +283,8 @@
       "taxDeductible": false,
       "taxType": null,
       "taxNote": null,
-      "taxSource": null
+      "taxSource": null,
+      "receiptCount": 0
     },
     {
       "id": 293,
@@ -319,7 +326,8 @@
       "taxDeductible": false,
       "taxType": null,
       "taxNote": null,
-      "taxSource": null
+      "taxSource": null,
+      "receiptCount": 0
     },
     {
       "id": 292,
@@ -361,7 +369,8 @@
       "taxDeductible": false,
       "taxType": null,
       "taxNote": null,
-      "taxSource": null
+      "taxSource": null,
+      "receiptCount": 0
     },
     {
       "id": 291,
@@ -403,7 +412,8 @@
       "taxDeductible": false,
       "taxType": null,
       "taxNote": null,
-      "taxSource": null
+      "taxSource": null,
+      "receiptCount": 0
     },
     {
       "id": 290,
@@ -445,7 +455,8 @@
       "taxDeductible": false,
       "taxType": null,
       "taxNote": null,
-      "taxSource": null
+      "taxSource": null,
+      "receiptCount": 0
     },
     {
       "id": 289,
@@ -487,7 +498,8 @@
       "taxDeductible": false,
       "taxType": null,
       "taxNote": null,
-      "taxSource": null
+      "taxSource": null,
+      "receiptCount": 0
     }
   ],
   "page": 0,

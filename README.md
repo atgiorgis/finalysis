@@ -304,7 +304,20 @@ its row or its sheet; "Mark all from this merchant" marks the merchant's transac
 undone the same way. The filter lists the marked ones for the month or the whole year, and the export link downloads a
 year as a CSV (date, merchant, amount, account, type, note, statement), with totals per type at the end. The app
 records your mark and never decides or suggests what is deductible; Corgi reports what you marked and nothing more.
-This is not tax software. Check IRS guidance or a tax professional about what qualifies and how long to keep records.
+This is not tax software. Check IRS guidance or a tax professional about what qualifies and how long to keep
+records; that goes for the receipts too.
+
+**Receipts** (ACC-03). From a transaction's sheet you can attach receipts to it: JPEG, PNG, HEIC or PDF, up to 10 MB
+each and 10 per transaction, from files or, on a phone, the camera. A transaction with receipts shows a paperclip on
+its row; the sheet lists them, shows an image in its own viewer, offers a PDF or a HEIC as a download, and deletes one
+with its file. Any transaction can have receipts, marked tax deductible or not. The tax export can also be downloaded
+as a ZIP: the CSV with a column naming each row's receipt files, and a folder with the files.
+**The receipts are files in the vault and exist nowhere else. Losing the vault loses them, so the vault needs a
+backup:** copy the vault folder while the app is locked. Settings shows how much room the vault has left, and an
+upload that would not fit is refused. Receipts need the vault: with it off (the development database) they are
+refused. Deleting a statement that has receipts, or tax marks you set one by one, asks first and says what would be
+lost, since importing the file again brings back neither. A transfer between your own accounts can't be marked tax
+deductible.
 
 ### Import
 
@@ -595,6 +608,7 @@ erDiagram
 | `category` | Seeded spending and income categories, each with a kind. `TRANSFER` covers all movement between the user's own accounts. `spending_offset` (V18, set for Refunds & Rebates only) makes analytics count the category in spending, as money back, instead of as income. |
 | `txn` | One statement row: dates, raw description, cleaned merchant, signed amount, category and who set it, and where it came from in the source file. |
 | `csv_mapping` | How to read one account's CSV exports: delimiter, encoding, table start, which columns hold the date, description, amount (single or debit/credit), balance and check number, and the sign. `used_at` is set by the first import that uses it, which locks the fields that feed fingerprints. |
+| `txn_receipt` | The metadata of a receipt attached to a transaction: the generated name its file has in the vault's `receipts` folder, the uploaded file's name (for display only), its kind, size and SHA-256. The file itself is never in the database. Rows go with their transaction. |
 | `tax_mark_rule` | One rule per merchant, made only by "Mark all from this merchant": its transactions are marked tax deductible with the rule's type and note, now and at later imports. The mark itself is on `txn` (`tax_deductible`, `tax_type`, `tax_note`, and `tax_source`: you on that row, or your rule). |
 | `categorization_rule` | Merchant pattern → category rules. Rules run before any AI, and user corrections become new rules. |
 | `transfer_link` | Pairs the outgoing and incoming side of a transfer between the user's own accounts, such as a card payment, or marks one side alone as a transfer to or from an account that isn't in the app. See [Transfers](#transfers-and-the-review-queue). |
@@ -685,6 +699,7 @@ erDiagram
 | V23 `search_embedding` | `search_embedding`: chat's search index, one 1024-dimension vector per merchant document (redacted text plus category) or category name and embedding model, with the SHA-256 of what was embedded; HNSW cosine index. Categorization's `merchant_embedding` is unchanged. |
 | V24 `chat_cache_tokens` | `cache_read_tokens` and `cache_write_tokens` on `chat_turn` and `chat_usage`, for prompt caching; null on older rows. |
 | V27 `tax_mark` | The tax-deductible mark on `txn` (`tax_deductible`, default false; `tax_type`, set exactly when marked; `tax_note`, 1–200 characters; `tax_source` USER or RULE; `tax_rule_id`), `tax_mark_rule` (one per merchant), and a partial index on marked rows by date. Every existing row is unmarked. |
+| V28 `txn_receipt` | `txn_receipt`: one row per receipt file, cascading with its txn, with CHECK constraints on the generated stored name, the kind (JPEG, PNG, HEIC, PDF), the size (1 byte to 10 MB) and the hash. |
 
 Applied migrations are never edited. Every schema change is a new migration.
 
@@ -754,7 +769,12 @@ Applied migrations are never edited. Every schema change is a new migration.
 | `DELETE` | `/api/transactions/{id}/tax-mark` | Remove the txn's mark; under a rule for its merchant it stays unmarked. Answers the txn. |
 | `PUT` | `/api/transactions/merchant-tax-mark` | `{merchant, taxType, note?}`: mark every txn of the merchant, in both directions, and make the rule that marks its future imports. Txns you set one by one are kept. Answers `ruleAction`, `marked`, `keptYours`. |
 | `DELETE` | `/api/transactions/merchant-tax-mark?merchant=` | The undo: deletes the merchant's rule and the marks it made; marks you set one by one stay. Answers `ruleRemoved`, `unmarked`, `keptYours`. |
-| `GET` | `/api/tax/export?year=` | The year's marked txns as `tax-deductible-<year>.csv`: date, merchant, amount (signed), account, type, note, statement; then the totals per type and for all types, summed in SQL. |
+| `GET` | `/api/tax/export?year=` | The year's marked txns as `tax-deductible-<year>.csv`: date, merchant, amount (signed), account, type, note, statement; then the totals per type and for all types, summed in SQL. With `&format=zip`, `tax-deductible-<year>.zip`: that CSV with a `Receipts` column naming each row's files, and a `receipts/` folder with them, each named `<date>_<merchant>_<amount>.<ext>`. |
+| `POST` | `/api/transactions/{id}/receipts` | Multipart `file`: attach one receipt (ACC-03). 201 with its metadata. The kind is decided from the bytes (JPEG, PNG, HEIC or PDF; anything else 415 `unsupported-receipt`), images lose their embedded metadata, and the file is stored in the vault under a generated name. 409 `too-many-receipts` past 10, 413 over 10 MB, 507 `vault-full` when it would not fit, 409 `no-vault` with the vault off. |
+| `GET` | `/api/transactions/{id}/receipts` | The txn's receipts, oldest first: `id`, `name` (the uploaded name, for display), `kind`, `sizeBytes`, `size` (as text), `shownInline`, `createdAt`. |
+| `GET` | `/api/transactions/{id}/receipts/{receiptId}/file` | The stored bytes, always `Content-Disposition: attachment` with a generated name, one of four fixed content types, `nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`. 404 for a receipt of another txn. |
+| `DELETE` | `/api/transactions/{id}/receipts/{receiptId}` | Deletes the receipt and its file. 204. |
+| `GET` | `/api/receipts/storage` | Room in the vault: `totalBytes`, `usedBytes`, `freeBytes`, the receipts' `receiptCount` and `receiptsBytes`, each also as text; `vault: false` with the vault off. |
 | `GET` | `/api/transactions/{id}` | One txn: merchant, category (`id`, `name`, `kind`), `categorySource`, the rule behind a RULE category, the model and confidence behind an AI one, `aiReviewReason`, `isTransfer`, `transferExcluded`, its `statement` (`{id, periodStart, periodEnd}`) and `sourceLine` (`{number, text}`) | 200 | — |
 | `PUT` | `/api/transactions/{id}/category` | `{categoryId, applyToMerchant}`: set your category (USER). By default also creates or updates a correction rule for the merchant and direction, so its other txns follow (CAT-04) | 200 `{txn, ruleId, ruleAction, otherTxnsUpdated, otherTxnsKeptUser, otherTxnsKeptOtherRule}` | `category-invalid` |
 | `DELETE` | `/api/transactions/{id}/category` | Clear your category; the rules run for the txn. `?removeRule=true` also deletes the merchant's correction rule and re-runs its rules | 200 `{txn, ruleId, ruleAction, otherTxnsUpdated}` | — |
@@ -1962,6 +1982,28 @@ with PostgreSQL 17 and pgvector from the distribution, and the key wrapping as o
 - **The phone trusts a CA you installed**; remove it as the steps say. A phone that is itself compromised while logged
   in sees what you see.
 - **Docker in vault mode holds no vault data**, but its VM disk keeps the old plain dev volume until you delete it.
+
+### Receipts never leave the machine (ACC-03)
+
+A receipt is a file inside the vault, `<vault>/receipts/<generated name>`, and a row of metadata in the vault's
+database. It is encrypted at rest with everything else in the vault; while the vault is locked the volume is not
+mounted, so the file is not there to read, and every receipt request answers 423. **A receipt is never sent to any
+model or server, on any of Corgi's paths**: no chat tool reads the table or the folder, no outbound type has a field
+for it, and a test fails the build if chat code depends on the receipt code. The app does not read a receipt's
+contents either: there is no OCR.
+
+- **The type comes from the file's bytes**, not its name or what the browser claims, and from its structure, not
+  only its first bytes: a JPEG's segments, a PNG's chunks with their checksums, a HEIC's boxes, a PDF's header and
+  trailer. Text, HTML, SVG, GIF, ZIP, programs and files cut short are refused.
+- **Embedded metadata is removed from images before they are stored**: where and when a photo was taken, the device,
+  comments, thumbnails. A JPEG keeps only its orientation, so it still shows upright; a PNG keeps its picture and
+  colour chunks; a HEIC has its EXIF and XMP blocks overwritten with zeros (one the app can't follow is refused, not
+  stored uncleaned). The picture is never re-encoded. A PDF is stored as it is, its own metadata included.
+- **Stored under a random name**, owner-only (0600). The uploaded name is kept as metadata to show it; it is never
+  used as a path and never logged.
+- **Served as an attachment**, with a content type fixed by the stored kind, `nosniff`, and a policy that lets the
+  response load and run nothing. The app's viewer draws an image in an `<img>`; a PDF is a download, never a page.
+- **Backup.** The receipts exist only in the vault. Losing the vault, or its password and recovery key, loses them.
 
 ### Upload hardening (SEC-10)
 

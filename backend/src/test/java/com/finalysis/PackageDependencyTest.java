@@ -237,7 +237,7 @@ class PackageDependencyTest {
             .should().dependOnClassesThat(DescribedPredicate.describe("vault classes other than its events and files",
                     c -> c.getPackageName().startsWith("com.finalysis.vault")
                             && !c.isEquivalentTo(VaultUnlocked.class) && !c.isEquivalentTo(VaultLocking.class)
-                            && !c.isEquivalentTo(VaultFiles.class)))
+                            && !c.isEquivalentTo(VaultFiles.class) && !c.isEquivalentTo(VaultFiles.Space.class)))
             .because("features react to unlock and lock and keep files where the vault says; only the status "
                     + "endpoint reads the vault itself");
 

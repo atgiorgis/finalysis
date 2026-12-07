@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
   accountWrites,
+  ApiProblem,
   imports,
   type Account,
   type StatementDeleteResult,
@@ -16,6 +17,26 @@ export function deleteQuestion(period: string, account: string, transactionCount
   const rows =
     transactionCount === null ? 'the transactions it imported' : `the ${plural(transactionCount, 'transaction')} it imported`
   return `Delete the statement ${period} of ${account}? This removes ${rows}, and any transfer links on them. The file can be imported again afterwards.`
+}
+
+/**
+ * What deleting the statement would lose for good, from the API's counts (docs/plans/phase-10.md §20.6): tax marks set
+ * one by one and receipts. A new import brings back neither.
+ */
+export function lossText(marks: unknown, receipts: unknown): string {
+  const markCount = typeof marks === 'number' ? marks : 0
+  const receiptCount = typeof receipts === 'number' ? receipts : 0
+  const parts: string[] = []
+  if (markCount > 0) {
+    parts.push(markCount === 1 ? '1 tax mark you set yourself' : `${markCount} tax marks you set yourself`)
+  }
+  if (receiptCount > 0) {
+    parts.push(receiptCount === 1 ? '1 receipt' : `${receiptCount} receipts`)
+  }
+  const what = parts.length > 0 ? parts.join(' and ') : 'tax marks or receipts'
+  const one = (markCount === 1 && receiptCount === 0) || (markCount === 0 && receiptCount === 1)
+  const them = one ? 'it' : 'them'
+  return `Nothing was deleted yet. This statement’s transactions have ${what}. Deleting the statement deletes ${them} for good: importing the file again does not bring ${them} back. Marks made by “Mark all from this merchant” do come back.`
 }
 
 export function deletedText(result: StatementDeleteResult): string {
@@ -40,17 +61,23 @@ export function ConfirmDelete({
   const { dataChanged } = useDataVersion()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [loss, setLoss] = useState<string | null>(null)
   const titleId = `delete-${statementId}`
 
   async function confirm() {
     setBusy(true)
     setError(null)
     try {
-      const result = await imports.deleteStatement(statementId)
+      // The first request deletes only when nothing irreplaceable goes with the statement; the API says what would.
+      const result = await imports.deleteStatement(statementId, loss !== null)
       onDone(result)
       dataChanged({ shell: true })
     } catch (e) {
-      setError((e as Error).message)
+      if (e instanceof ApiProblem && e.slug === 'confirmation-required') {
+        setLoss(lossText(e.body.taxMarksSetByYou, e.body.receipts))
+      } else {
+        setError((e as Error).message)
+      }
       setBusy(false)
     }
   }
@@ -58,6 +85,11 @@ export function ConfirmDelete({
   return (
     <div role="alertdialog" aria-labelledby={titleId} className="confirm">
       <p id={titleId}>{question}</p>
+      {loss && (
+        <p role="alert" className="vault-notice">
+          {loss}
+        </p>
+      )}
       {error && (
         <p role="alert" className="error">
           {error}
@@ -65,7 +97,7 @@ export function ConfirmDelete({
       )}
       <div className="import-actions">
         <button type="button" className="button-danger" disabled={busy} onClick={() => void confirm()}>
-          {busy ? 'Deleting…' : 'Delete statement'}
+          {busy ? 'Deleting…' : loss ? 'Delete it and lose them' : 'Delete statement'}
         </button>
         <button type="button" className="button-secondary" disabled={busy} onClick={onCancel}>
           Cancel

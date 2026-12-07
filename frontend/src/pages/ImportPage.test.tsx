@@ -1,3 +1,4 @@
+import { lossText } from '../components/import/StatementsList'
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -549,6 +550,47 @@ test('delete asks first, saying what it removes; then says what went and every p
     expect(requests.filter((r) => r === '/api/analytics/coverage').length).toBeGreaterThan(coverageReads)
     expect(requests.filter((r) => r === '/api/accounts/1/statements').length).toBeGreaterThan(statementReads)
   })
+})
+
+test('a delete that would lose tax marks or receipts says what, deletes nothing, and asks again', async () => {
+  const user = userEvent.setup()
+  const { writes } = renderApp('/import', ROUTES, (w) =>
+    w.url === '/api/statements/21'
+      ? Response.json(
+          {
+            type: 'urn:finalysis:problem:confirmation-required',
+            title: 'Deleting this statement loses marks or receipts',
+            status: 409,
+            detail: 'Nothing was deleted; confirm to delete.',
+            taxMarksSetByYou: 2,
+            receipts: 1,
+          },
+          { status: 409 },
+        )
+      : json(fixtures.statementDeleted),
+  )
+
+  const checking = await screen.findByRole('region', { name: 'Northfield Bank Checking ···1001' })
+  const row = (await within(checking).findByRole('link', { name: 'Sep 1, 2026 to Sep 30, 2026' })).closest('li')!
+  await user.click(within(row).getByRole('button', { name: 'Delete the statement Sep 1, 2026 to Sep 30, 2026' }))
+  const dialog = within(row).getByRole('alertdialog')
+  await user.click(within(dialog).getByRole('button', { name: 'Delete statement' }))
+
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+    'Nothing was deleted yet. This statement’s transactions have 2 tax marks you set yourself and 1 receipt. ' +
+      'Deleting the statement deletes them for good: importing the file again does not bring them back. ' +
+      'Marks made by “Mark all from this merchant” do come back.',
+  )
+  expect(writes).toEqual([{ method: 'DELETE', url: '/api/statements/21', body: undefined }])
+
+  await user.click(within(dialog).getByRole('button', { name: 'Delete it and lose them' }))
+
+  expect(writes.map((w) => w.url)).toEqual(['/api/statements/21', '/api/statements/21?confirmLoss=true'])
+  expect(await screen.findByText('Statement deleted: 8 transactions and 4 transfer links removed.')).toBeInTheDocument()
+  expect(lossText(0, 1)).toBe(
+    'Nothing was deleted yet. This statement’s transactions have 1 receipt. Deleting the statement deletes it for good: ' +
+      'importing the file again does not bring it back. Marks made by “Mark all from this merchant” do come back.',
+  )
 })
 
 // ---------------------------------------------------------------------------- review sections

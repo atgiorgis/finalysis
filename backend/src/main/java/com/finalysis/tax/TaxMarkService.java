@@ -35,6 +35,23 @@ public class TaxMarkService {
         this.jdbc = jdbc;
     }
 
+    /**
+     * A transfer between the user's own accounts is not spending, so it can't be marked (docs/plans/phase-10.md
+     * §20.6): a txn on a transfer link, or in a Transfer category and not marked "not a transfer". The buckets
+     * {@code LINKED_TRANSFER} and {@code UNLINKED_TRANSFER} of the analytics, said over a txn {@code t}.
+     */
+    static final String IS_TRANSFER = """
+            (t.is_transfer OR (NOT t.transfer_excluded AND EXISTS (
+                SELECT 1 FROM category c WHERE c.id = t.category_id AND c.kind = 'TRANSFER')))""";
+
+    /** The txn is a transfer between the user's own accounts. */
+    public static final class TransferNotDeductibleException extends RuntimeException {
+        TransferNotDeductibleException() {
+            super("A transfer between your own accounts can't be marked tax deductible. If it isn't a transfer, "
+                    + "mark it \"not a transfer\" first.", null, false, false);
+        }
+    }
+
     /** What "mark all from this merchant" did to the merchant's rule. */
     public enum RuleAction { CREATED, UPDATED, UNCHANGED }
 
@@ -44,9 +61,10 @@ public class TaxMarkService {
      * @param merchant  normalized, as stored
      * @param marked    its txns the rule now marks (newly marked, or marked by the rule before)
      * @param keptYours its txns the user set one by one, left as they are
+     * @param transfersSkipped its txns that are transfers between the user's own accounts, never marked
      */
     public record MerchantMark(String merchant, TaxType taxType, long ruleId, RuleAction ruleAction, int marked,
-                               int keptYours) {
+                               int keptYours, int transfersSkipped) {
     }
 
     /**
@@ -62,19 +80,25 @@ public class TaxMarkService {
     /**
      * Marks one txn, by the user: it keeps this mark whatever a merchant rule says.
      *
-     * @throws NotFoundException       for an unknown txn
-     * @throws InvalidRequestException for a note over {@value #MAX_NOTE} characters
+     * @throws NotFoundException              for an unknown txn
+     * @throws InvalidRequestException        for a note over {@value #MAX_NOTE} characters
+     * @throws TransferNotDeductibleException for a transfer between the user's own accounts
      */
     @Transactional
     public void mark(long txnId, TaxType type, String note) {
         String kept = note(note);
-        int updated = jdbc.update("""
+        List<Boolean> transfer = jdbc.queryForList("SELECT " + IS_TRANSFER + " FROM txn t WHERE t.id = ? FOR UPDATE",
+                Boolean.class, txnId);
+        if (transfer.isEmpty()) {
+            throw new NotFoundException("Transaction", txnId);
+        }
+        if (transfer.getFirst()) {
+            throw new TransferNotDeductibleException();
+        }
+        jdbc.update("""
                 UPDATE txn
                 SET tax_deductible = true, tax_type = ?, tax_note = ?, tax_source = 'USER', tax_rule_id = NULL
                 WHERE id = ?""", type.name(), kept, txnId);
-        if (updated == 0) {
-            throw new NotFoundException("Transaction", txnId);
-        }
     }
 
     /**
@@ -99,7 +123,8 @@ public class TaxMarkService {
     /**
      * Marks every txn of a merchant and makes the rule that marks its later ones (the merchant mechanism of
      * §16.1, with a rule of its own kind): one rule per merchant, both directions, so a refund from a marked
-     * merchant is marked like its purchases. Txns the user set one by one keep their state.
+     * merchant is marked like its purchases. Txns the user set one by one keep their state, and transfers between
+     * the user's own accounts are skipped.
      *
      * @throws InvalidRequestException for a merchant no txn has, or a note over {@value #MAX_NOTE} characters
      */
@@ -132,11 +157,13 @@ public class TaxMarkService {
             }
         }
         int marked = jdbc.update("""
-                UPDATE txn
+                UPDATE txn t
                 SET tax_deductible = true, tax_type = ?, tax_note = ?, tax_source = 'RULE', tax_rule_id = ?
-                WHERE merchant = ? AND (tax_source IS NULL OR tax_source = 'RULE')""",
+                WHERE t.merchant = ? AND (t.tax_source IS NULL OR t.tax_source = 'RULE') AND NOT\s""" + IS_TRANSFER,
                 type.name(), kept, ruleId, normalized);
-        return new MerchantMark(normalized, type, ruleId, action, marked, txns - marked);
+        int transfers = jdbc.queryForObject("SELECT count(*) FROM txn t WHERE t.merchant = ? "
+                + "AND (t.tax_source IS NULL OR t.tax_source = 'RULE') AND " + IS_TRANSFER, Integer.class, normalized);
+        return new MerchantMark(normalized, type, ruleId, action, marked, txns - marked - transfers, transfers);
     }
 
     /**
@@ -181,13 +208,13 @@ public class TaxMarkService {
         return jdbc.update(APPLY);
     }
 
-    /** Only txns nothing has touched: never one the user marked or unmarked. */
+    /** Only txns nothing has touched, and never a transfer: never one the user marked or unmarked. */
     private static final String APPLY = """
             UPDATE txn t
             SET tax_deductible = true, tax_type = r.tax_type, tax_note = r.tax_note, tax_source = 'RULE',
                 tax_rule_id = r.id
             FROM tax_mark_rule r
-            WHERE t.merchant = r.merchant AND t.tax_source IS NULL""";
+            WHERE t.merchant = r.merchant AND t.tax_source IS NULL AND NOT\s""" + IS_TRANSFER;
 
     /** The note as stored: trimmed, null when blank. */
     private static String note(String note) {

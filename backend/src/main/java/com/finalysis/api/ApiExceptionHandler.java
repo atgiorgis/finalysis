@@ -5,6 +5,8 @@ import com.finalysis.categorize.CategoryInvalidException;
 import com.finalysis.categorize.RuleExistsException;
 import com.finalysis.categorize.RuleInvalidException;
 import com.finalysis.categorize.RuleSeededException;
+import com.finalysis.ingestion.StatementDeleteNeedsConfirmationException;
+import com.finalysis.tax.TaxMarkService;
 import com.finalysis.ingestion.ImportProblem;
 import com.finalysis.ingestion.ImportRejectedException;
 import com.finalysis.ingestion.StatementFileStore;
@@ -168,6 +170,29 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    /** A transfer between the user's own accounts can't be marked tax deductible (docs/plans/phase-10.md §20.6). */
+    @ExceptionHandler(TaxMarkService.TransferNotDeductibleException.class)
+    ProblemDetail handleTransferNotDeductible(TaxMarkService.TransferNotDeductibleException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setType(URI.create("urn:finalysis:problem:transfer-not-deductible"));
+        problem.setTitle("A transfer can't be marked");
+        return problem;
+    }
+
+    /**
+     * Deleting the statement would lose tax marks the user set one by one, or receipts (§20.6): nothing was deleted,
+     * and the counts say what would be.
+     */
+    @ExceptionHandler(StatementDeleteNeedsConfirmationException.class)
+    ProblemDetail handleDeleteNeedsConfirmation(StatementDeleteNeedsConfirmationException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setType(URI.create("urn:finalysis:problem:confirmation-required"));
+        problem.setTitle("Deleting this statement loses marks or receipts");
+        problem.setProperty("taxMarksSetByYou", ex.taxMarksSetByYou());
+        problem.setProperty("receipts", ex.receipts());
+        return problem;
+    }
+
     @ExceptionHandler(StatementNotReviewableException.class)
     ProblemDetail handleNotReviewable(StatementNotReviewableException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
@@ -243,7 +268,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
             MaxUploadSizeExceededException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        ProblemDetail problem = importProblem(ImportProblem.PAYLOAD_TOO_LARGE, "Statement files are limited to 10 MB");
+        ProblemDetail problem = importProblem(ImportProblem.PAYLOAD_TOO_LARGE, "Files are limited to 10 MB");
         return handleExceptionInternal(ex, problem, headers, ImportProblem.PAYLOAD_TOO_LARGE.status(), request);
     }
 

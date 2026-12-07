@@ -21,13 +21,18 @@ export const TAX_TYPES: { type: TaxType; label: string }[] = [
   { type: 'OTHER', label: 'Other' },
 ]
 
+/** Instead of the mark's form, on a transfer. */
+export const TAX_TRANSFER_NOTE =
+  'A transfer between your own accounts can’t be marked tax deductible. If it isn’t a transfer, mark it “not a transfer” first.'
+
 export const TAX_NOTE_MAX = 200
 
 export function taxTypeLabel(type: string | null | undefined): string {
   return TAX_TYPES.find((t) => t.type === type)?.label ?? type ?? ''
 }
 
-/** The year's export (`GET /api/tax/export`), a CSV download. */
-export function taxExportHref(year: string): string {
-  return `/api/tax/export?year=${encodeURIComponent(year)}`
+/** The year's export (`GET /api/tax/export`): the CSV, or a ZIP of the CSV with the year's receipts. */
+export function taxExportHref(year: string, format: 'csv' | 'zip' = 'csv'): string {
+  const base = `/api/tax/export?year=${encodeURIComponent(year)}`
+  return format === 'zip' ? `${base}&format=zip` : base
 }

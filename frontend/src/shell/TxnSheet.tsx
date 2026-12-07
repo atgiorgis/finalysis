@@ -4,6 +4,7 @@ import { reads, type CategorySource, type Transaction } from '../api'
 import { AI_NAME } from '../corgi'
 import { formatDate, formatMoney } from '../format'
 import { useDataVersion, useShellData } from './ShellData'
+import Receipts from './Receipts'
 import TaxMark from './TaxMark'
 import TxnActions from './TxnActions'
 import CorgiAvatar from '../components/chat/CorgiAvatar'
@@ -169,6 +170,8 @@ export default function TxnSheet() {
             <TxnActions key={txn.id} txn={txn} categories={categories} onChanged={changed} />
             <h3>Tax</h3>
             <TaxMark key={`tax-${txn.id}`} txn={txn} onChanged={changed} />
+            <h3>Receipts</h3>
+            <Receipts key={`receipts-${txn.id}`} txn={txn} onChanged={() => dataChanged()} />
             <h3>Statement line</h3>
             {txn.sourceLine ? (
               <figure className="source-line">

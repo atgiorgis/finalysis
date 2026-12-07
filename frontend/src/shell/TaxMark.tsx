@@ -8,7 +8,7 @@ import {
   type Transaction,
 } from '../api'
 import { formatCount } from '../format'
-import { TAX_LABEL, TAX_NOTE_MAX, TAX_TYPES, taxTypeLabel } from '../tax'
+import { TAX_LABEL, TAX_NOTE_MAX, TAX_TRANSFER_NOTE, TAX_TYPES, taxTypeLabel } from '../tax'
 
 function transactions(n: number, merchant: string): string {
   return n === 1 ? `1 ${merchant} transaction` : `${formatCount(n)} ${merchant} transactions`
@@ -20,7 +20,11 @@ export function merchantMarkText(result: MerchantTaxMarkResult): string {
     result.keptYours === 0
       ? ''
       : ` ${result.keptYours === 1 ? '1 you set yourself was' : `${formatCount(result.keptYours)} you set yourself were`} left as you set ${result.keptYours === 1 ? 'it' : 'them'}.`
-  return `${transactions(result.marked, result.merchant)} marked tax deductible: ${taxTypeLabel(result.taxType)}. Future ones will be marked too.${kept}`
+  const transfers =
+    result.transfersSkipped === 0
+      ? ''
+      : ` ${result.transfersSkipped === 1 ? '1 transfer between your own accounts was' : `${formatCount(result.transfersSkipped)} transfers between your own accounts were`} not marked.`
+  return `${transactions(result.marked, result.merchant)} marked tax deductible: ${taxTypeLabel(result.taxType)}. Future ones will be marked too.${kept}${transfers}`
 }
 
 /** What removing a merchant's mark did. */
@@ -96,6 +100,13 @@ export default function TaxMark({
       const updated = await taxMarks.mark(txn.id, taxType, note)
       return { text: `Marked tax deductible: ${chosen.label}.`, txn: updated }
     })
+  }
+
+  // A transfer between your own accounts is not spending, so it can't be marked (the API refuses it too); a mark
+  // already on one can still be removed.
+  const transfer = txn.isTransfer || (txn.category?.kind === 'TRANSFER' && !txn.transferExcluded)
+  if (transfer && !txn.taxDeductible) {
+    return compact ? null : <p className="muted tax-mark">{TAX_TRANSFER_NOTE}</p>
   }
 
   const unchanged = txn.taxDeductible && type === txn.taxType && note === (txn.taxNote ?? '') && !forMerchant

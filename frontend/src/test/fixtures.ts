@@ -14,6 +14,7 @@ import type {
   DashboardDetails,
   DashboardResponse,
   DrillDownResponse,
+  ReceiptStorage,
   MerchantTotalsResponse,
   MonthlyTotalsResponse,
   RecurringChargesResponse,
@@ -268,4 +269,18 @@ export function fetchFrom(routes: Record<string, unknown>) {
     }
     return Response.json(body)
   }
+}
+
+/** `GET /api/receipts/storage` with the vault on: a made-up volume. */
+export const receiptStorageFixture: ReceiptStorage = {
+  vault: true,
+  totalBytes: 5368709120,
+  total: '5.0 GB',
+  usedBytes: 1288490188,
+  used: '1.2 GB',
+  freeBytes: 4080218932,
+  free: '3.8 GB',
+  receiptCount: 12,
+  receiptsBytes: 8493465,
+  receipts: '8.1 MB',
 }

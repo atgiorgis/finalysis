@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { VaultStatus } from '../api'
 import { fixtures } from '../test/fixtures'
+import { receiptStorageFixture } from '../test/fixtures'
 import { renderApp } from '../test/renderApp'
+import { vaultSpaceText } from './VaultSettings'
 
 /** Settings → Vault (docs/plans/phase-8.md §6): auto-lock minutes, change password, Lock now; nothing in plain mode. */
 
@@ -150,3 +152,24 @@ test('statement files with the vault off: no choice that keeps a copy', async ()
   ])
 })
 
+// ---- vault space (docs/plans/phase-10.md §20.1)
+
+test('Settings shows the vault’s space in the API’s own figures, and that the vault needs a backup', async () => {
+  const { requests } = renderApp('/settings', { '/api/status': status() })
+
+  expect(
+    await screen.findByText('1.2 GB used and 3.8 GB free of 5.0 GB. 12 receipts take 8.1 MB.'),
+  ).toBeInTheDocument()
+  expect(requests).toContain('/api/receipts/storage')
+  expect(
+    screen.getByText(
+      'Receipts are files in the vault. An upload that would not fit is refused. Losing the vault loses them, so keep a backup of it.',
+    ),
+  ).toBeInTheDocument()
+  expect(vaultSpaceText({ ...receiptStorageFixture, receiptCount: 0, receipts: '0 bytes' })).toBe(
+    '1.2 GB used and 3.8 GB free of 5.0 GB. No receipts yet.',
+  )
+  expect(vaultSpaceText({ ...receiptStorageFixture, receiptCount: 1, receipts: '88.4 KB' })).toBe(
+    '1.2 GB used and 3.8 GB free of 5.0 GB. 1 receipt takes 88.4 KB.',
+  )
+})

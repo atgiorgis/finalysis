@@ -38,5 +38,6 @@
   "taxDeductible": false,
   "taxType": null,
   "taxNote": null,
-  "taxSource": null
+  "taxSource": null,
+  "receiptCount": 0
 }

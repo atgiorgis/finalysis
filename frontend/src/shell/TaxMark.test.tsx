@@ -65,7 +65,7 @@ test('mark all from the merchant: one request, and the counts in words', async (
   const user = userEvent.setup()
   const { writes } = renderApp(`/transactions?month=2026-09&txn=${TXN.id}`, routes(TXN), (w: Write) =>
     w.method === 'PUT'
-      ? Response.json({ merchant: 'TRADER JOE S', taxType: 'OTHER', ruleAction: 'CREATED', marked: 1204, keptYours: 2 })
+      ? Response.json({ merchant: 'TRADER JOE S', taxType: 'OTHER', ruleAction: 'CREATED', marked: 1204, keptYours: 2, transfersSkipped: 0 })
       : undefined,
   )
   const form = await taxForm()
@@ -140,11 +140,11 @@ test('a refused mark shows the API’s reason', async () => {
 })
 
 test('the sentences for one transaction, for none kept, and for a merchant without a rule', () => {
-  expect(merchantMarkText({ merchant: 'CVS', taxType: 'MEDICAL', ruleAction: 'CREATED', marked: 1, keptYours: 1 })).toBe(
+  expect(merchantMarkText({ merchant: 'CVS', taxType: 'MEDICAL', ruleAction: 'CREATED', marked: 1, keptYours: 1, transfersSkipped: 0 })).toBe(
     '1 CVS transaction marked tax deductible: Medical. Future ones will be marked too. ' +
       '1 you set yourself was left as you set it.',
   )
-  expect(merchantMarkText({ merchant: 'CVS', taxType: 'MEDICAL', ruleAction: 'UPDATED', marked: 6, keptYours: 0 })).toBe(
+  expect(merchantMarkText({ merchant: 'CVS', taxType: 'MEDICAL', ruleAction: 'UPDATED', marked: 6, keptYours: 0, transfersSkipped: 0 })).toBe(
     '6 CVS transactions marked tax deductible: Medical. Future ones will be marked too.',
   )
   expect(merchantUnmarkText({ merchant: 'CVS', ruleRemoved: true, unmarked: 1, keptYours: 3 })).toBe(
@@ -152,5 +152,33 @@ test('the sentences for one transaction, for none kept, and for a merchant witho
   )
   expect(merchantUnmarkText({ merchant: 'CVS', ruleRemoved: false, unmarked: 0, keptYours: 0 })).toBe(
     'CVS had no mark for all of its transactions.',
+  )
+})
+
+// ---- transfers can't be marked (docs/plans/phase-10.md §20.6)
+
+test('a transfer between your own accounts shows why it can’t be marked, instead of the form', async () => {
+  const transfer: Transaction = { ...TXN, isTransfer: true }
+  renderApp(`/transactions?month=2026-09&txn=${TXN.id}`, routes(transfer))
+  const dialog = within(await screen.findByRole('dialog', { name: 'TRADER JOE S' }))
+
+  expect(
+    dialog.getByText(
+      'A transfer between your own accounts can’t be marked tax deductible. If it isn’t a transfer, mark it “not a transfer” first.',
+    ),
+  ).toBeInTheDocument()
+  expect(dialog.queryByRole('form', { name: /Tax deductible/ })).not.toBeInTheDocument()
+})
+
+test('a mark already on a transfer can still be removed, and skipped transfers are said', async () => {
+  renderApp(`/transactions?month=2026-09&txn=${TXN.id}`, routes({ ...MARKED, isTransfer: true }))
+  const form = await taxForm()
+  expect(form.getByRole('button', { name: 'Remove the mark' })).toBeInTheDocument()
+
+  expect(
+    merchantMarkText({ merchant: 'CVS', taxType: 'MEDICAL', ruleAction: 'CREATED', marked: 3, keptYours: 0, transfersSkipped: 2 }),
+  ).toBe(
+    '3 CVS transactions marked tax deductible: Medical. Future ones will be marked too. ' +
+      '2 transfers between your own accounts were not marked.',
   )
 })
