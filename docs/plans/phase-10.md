@@ -2853,6 +2853,15 @@ Frontend only: no API, database, tool or prompt change. In the transaction's she
   MERCHANT" stays, inside Edit, on a row a rule marked.
 - **Height of the sheet, unmarked transaction, layout check's fixture:** phone (375 px) 1,333 px before and 1,045
   after; desktop (1280 px) 1,229 before and 897 after, which now fits the 900 px sheet without scrolling.
+- **10-13d, the tax switch (2026-12-08), frontend only.** The owner's screenshot showed the Yes radio wrapped under
+  No at desktop width. The radio pair is now a switch styled like the top bar's theme switch (a real checkbox with
+  `role="switch"` and a visible label): one row that never wraps, the label on the left and the switch at the right
+  end; behaviour as in 10-13c, and a sheet closed before Save opens with the switch off. The "Tax" and "Receipts"
+  headings are gone: each block is one row ("Receipts · none" or the count, with Attach at the right end). In the
+  Transactions list the round "Tax" button under each row is removed; a marked row shows a small tax icon and a row
+  with receipts a paperclip, under the amount at the right end, each with an accessible name, and marking is done in
+  the sheet. A list row that had the button was 109 px at desktop and 127 px at phone width; every row is now 57
+  and 75 (the same with or without the icons). A layout check holds the tax row to one line at both widths.
 
 ---
 

@@ -168,9 +168,7 @@ export default function TxnSheet() {
             <Facts txn={txn} />
             <h3>Correct it</h3>
             <TxnActions key={txn.id} txn={txn} categories={categories} onChanged={changed} />
-            <h3>Tax</h3>
             <TaxMark key={`tax-${txn.id}`} txn={txn} onChanged={changed} />
-            <h3>Receipts</h3>
             <Receipts key={`receipts-${txn.id}`} txn={txn} onChanged={() => dataChanged()} />
             <h3>Statement line</h3>
             {txn.sourceLine ? (

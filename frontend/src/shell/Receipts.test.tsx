@@ -47,7 +47,7 @@ test('a transaction without receipts is one line: the count and Attach, which op
   const { requests } = renderApp(`/transactions?month=2026-09&txn=${TXN.id}`, routes(TXN))
   const s = await section()
 
-  expect(s.getByText('No receipts')).toBeInTheDocument()
+  expect(s.getByText('Receipts · none')).toBeInTheDocument()
   expect(requests).not.toContain(LIST)
   const more = s.getByRole('region', { name: 'Receipt details' })
   expect(more).toBeEmptyDOMElement()
@@ -78,7 +78,7 @@ test('a transaction with receipts shows the count and the list; an image opens i
   renderApp(`/transactions?month=2026-09&txn=${TXN.id}`, routes({ ...TXN, receiptCount: 2 }, [photo, invoice]))
   const s = await section()
 
-  expect(s.getByText('2 receipts')).toBeInTheDocument()
+  expect(s.getByText('Receipts · 2')).toBeInTheDocument()
   const items = await s.findAllByRole('listitem')
   expect(s.queryByLabelText('Attach files')).not.toBeInTheDocument()
   expect(items.map((li) => li.querySelector('.receipt-name')?.textContent)).toEqual([
@@ -122,7 +122,7 @@ test('attaching sends each file by itself; what was stored is listed and a refus
   expect(writes.map((w) => `${w.method} ${w.url}`)).toEqual([`POST ${LIST}`, `POST ${LIST}`])
   expect(writes.map((w) => ((w.body as FormData).get('file') as File).name)).toEqual(['IMG_4471.jpg', 'page.jpg'])
   expect(s.getAllByRole('listitem')).toHaveLength(1)
-  expect(s.getByText('1 receipt')).toBeInTheDocument()
+  expect(s.getByText('Receipts · 1')).toBeInTheDocument()
   await vi.waitFor(() => expect(listReads()).toBeGreaterThan(before))
 })
 
@@ -146,7 +146,7 @@ test('deleting a receipt asks first, then deletes it and says its file went too'
 
   expect(writes).toEqual([{ method: 'DELETE', url: `${LIST}/41`, body: undefined }])
   expect(await s.findByRole('status')).toHaveTextContent('IMG_4471.jpg was deleted, and its file with it.')
-  expect(s.getByText('No receipts')).toBeInTheDocument()
+  expect(s.getByText('Receipts · none')).toBeInTheDocument()
   expect(s.queryByRole('listitem')).not.toBeInTheDocument()
 })
 

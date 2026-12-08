@@ -66,6 +66,15 @@ export const CalculatorIcon = () => (
   </Icon>
 )
 
+/** A percent sign: the transaction is marked tax deductible (step 10-13d). */
+export const TaxIcon = () => (
+  <Icon size={14}>
+    <path d="M19 5 5 19" />
+    <circle cx="6.5" cy="6.5" r="2.5" />
+    <circle cx="17.5" cy="17.5" r="2.5" />
+  </Icon>
+)
+
 /** A paperclip: the transaction has receipts (step 10-13b). */
 export const PaperclipIcon = () => (
   <Icon size={14}>

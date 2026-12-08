@@ -331,53 +331,47 @@ test('the year’s export is a link beside the filters, with the line that this 
   )
 })
 
-test('a row carries the mark’s control: it opens under the row, marks, and the list is read again', async () => {
-  const user = userEvent.setup()
-  const first = fixtures.transactionsPage.items[0]
-  const { writes, requests } = renderApp('/transactions?month=2026-09', ROUTES, (w) =>
-    w.method === 'PUT' ? Response.json({ ...first, taxDeductible: true, taxType: 'EDUCATION', taxSource: 'USER' }) : undefined,
-  )
-  const list = await screen.findByRole('region', { name: 'Transactions list' })
-  const name = first.merchant ?? first.rawDescription
-  const toggle = within(list).getAllByRole('button', { name: `Not marked tax deductible: ${name}, change` })[0]
-  expect(toggle).toHaveTextContent('Tax')
-  expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  const before = requests.filter((r) => r === SEPTEMBER).length
-
-  await user.click(toggle)
-  const form = within(within(list).getAllByRole('form', { name: `Tax deductible (marked by you): ${name}` })[0])
-  await user.selectOptions(form.getByRole('combobox', { name: 'Tax deductible (marked by you)' }), 'Education')
-  await user.click(form.getByRole('button', { name: 'Mark tax deductible' }))
-
-  expect(writes).toEqual([
-    { method: 'PUT', url: `/api/transactions/${first.id}/tax-mark`, body: { taxType: 'EDUCATION', note: '' } },
-  ])
-  await vi.waitFor(() => expect(requests.filter((r) => r === SEPTEMBER).length).toBeGreaterThan(before))
-})
-
-test('a marked row says so on its control', async () => {
+test('a marked row carries a tax icon named for its type; an unmarked row carries nothing, and no button', async () => {
   const marked: Transaction = { ...fixtures.transactionDetail, taxDeductible: true, taxType: 'TAXES_PAID', taxSource: 'RULE' }
-  renderApp('/transactions?month=2026-09', { ...ROUTES, [SEPTEMBER]: { items: [marked], page: 0, size: 50, total: 1 } })
+  const plain: Transaction = { ...fixtures.transactionDetail, id: 9300 }
+  renderApp('/transactions?month=2026-09', {
+    ...ROUTES,
+    [SEPTEMBER]: { items: [marked, plain], page: 0, size: 50, total: 2 },
+  })
   const list = await screen.findByRole('region', { name: 'Transactions list' })
 
-  expect(
-    within(list).getByRole('button', { name: 'Tax deductible: Taxes paid: TRADER JOE S, change' }),
-  ).toHaveTextContent('Tax deductible: Taxes paid')
+  expect(within(list).getAllByRole('img', { name: 'Tax deductible: Taxes paid' })).toHaveLength(1)
+  expect(list.querySelectorAll('.txn-flags')).toHaveLength(1)
+  expect(list.querySelector('.tax-mark-toggle')).toBeNull()
+  expect(within(list).queryByRole('button', { name: /^(Tax|Not marked tax deductible)/ })).not.toBeInTheDocument()
+  expect(within(list).getAllByRole('button')).toHaveLength(2) // the two rows, each opening its sheet
 })
 
 // ---- receipts (docs/plans/phase-10.md §20)
 
-test('a row with receipts carries a paperclip and their count; one without carries none', async () => {
-  const withReceipts: Transaction = { ...fixtures.transactionDetail, receiptCount: 3 }
+test('a row with receipts carries a paperclip named with their count; both marks sit at the right end of the row', async () => {
+  const withBoth: Transaction = {
+    ...fixtures.transactionDetail,
+    receiptCount: 3,
+    taxDeductible: true,
+    taxType: 'MEDICAL',
+    taxSource: 'USER',
+  }
   const without: Transaction = { ...fixtures.transactionDetail, id: 9200, receiptCount: 0 }
   renderApp('/transactions?month=2026-09', {
     ...ROUTES,
-    [SEPTEMBER]: { items: [withReceipts, without], page: 0, size: 50, total: 2 },
+    [SEPTEMBER]: { items: [withBoth, without], page: 0, size: 50, total: 2 },
   })
   const list = await screen.findByRole('region', { name: 'Transactions list' })
 
   expect(within(list).getAllByRole('img', { name: '3 receipts' })).toHaveLength(1)
-  expect(list.querySelectorAll('.txn-receipts')).toHaveLength(1)
+  const flags = list.querySelectorAll('.txn-flags')
+  expect(flags).toHaveLength(1)
+  expect(flags[0].parentElement).toHaveClass('txn-amount')
+  expect(Array.from(flags[0].children).map((el) => el.getAttribute('aria-label'))).toEqual([
+    'Tax deductible: Medical',
+    '3 receipts',
+  ])
 })
 
 test('the export is also offered as a ZIP with the receipts', async () => {

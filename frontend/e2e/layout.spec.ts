@@ -225,6 +225,36 @@ test('the transaction sheet is a bottom sheet on a phone, a side panel on deskto
 })
 
 
+/**
+ * The sheet's tax row (step 10-13d): the label and the switch on one line, the switch at the right end, for an
+ * unmarked transaction and for a marked one with its summary under the row. The owner's screenshot had the second
+ * of two radios wrapped under the first.
+ */
+test('the tax row is a single line with the switch at its right end', async ({ page }) => {
+  const marked = { ...fixtures.transactionDetail, taxDeductible: true, taxType: 'MEDICAL', taxNote: 'copay', taxSource: 'USER' }
+  for (const txn of [fixtures.transactionDetail, marked]) {
+    await mockApi(page, { [`/api/transactions/${txn.id}`]: txn })
+    await page.goto(`/overview?month=2026-09&txn=${txn.id}`)
+    const sheet = page.getByRole('dialog')
+    const toggle = sheet.getByRole('switch', { name: 'Tax deductible (marked by you)' })
+    await expect(toggle).toBeVisible()
+    await toggle.scrollIntoViewIfNeeded()
+    const label = (await sheet.getByText('Tax deductible (marked by you)', { exact: true }).boundingBox())!
+    const control = (await toggle.boundingBox())!
+    const row = (await sheet.locator('.detail-row').first().boundingBox())!
+    const box = (await sheet.boundingBox())!
+
+    expect(row.height, 'one line: no taller than a touch target').toBeLessThanOrEqual(48)
+    expect(label.height, 'the label is not wrapped').toBeLessThanOrEqual(30)
+    const labelMiddle = label.y + label.height / 2
+    expect(Math.abs(labelMiddle - (control.y + control.height / 2)), 'vertically centred on the label').toBeLessThanOrEqual(2)
+    expect(control.x, 'the switch is to the right of the label').toBeGreaterThanOrEqual(label.x + label.width - 1)
+    expect(box.x + box.width - (control.x + control.width), 'at the right end of the sheet').toBeLessThanOrEqual(24)
+    expect(control.height, 'a touch target').toBeGreaterThanOrEqual(44)
+    await expect(toggle).toBeChecked({ checked: txn.taxDeductible })
+  }
+})
+
 /** The Import tab's states that need a click: a result, the mapping step, the add-account form, a delete question. */
 const FILE = { name: 'transfers-northfield-checking_2026-05.csv', mimeType: 'text/csv', buffer: Buffer.from('Date\n') }
 

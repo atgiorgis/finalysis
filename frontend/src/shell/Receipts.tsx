@@ -10,9 +10,9 @@ const ACCEPT = 'image/jpeg,image/png,image/heic,image/heif,application/pdf,.jpg,
 export const RECEIPTS_NOTE =
   'Receipts are kept in the vault on this computer and are never sent anywhere. Up to 10 per transaction, 10 MB each: JPEG, PNG, HEIC or PDF.'
 
-/** The one line's count: "No receipts", "1 receipt", "3 receipts". */
+/** The row's text: "Receipts · none", "Receipts · 3". */
 export function receiptCountText(count: number): string {
-  return count === 0 ? 'No receipts' : count === 1 ? '1 receipt' : `${count} receipts`
+  return count === 0 ? 'Receipts · none' : `Receipts · ${count}`
 }
 
 /** What attaching some files did: how many were stored, and each refusal in the API's own words. */
@@ -110,8 +110,8 @@ export default function Receipts({ txn, onChanged }: { txn: Transaction; onChang
   const count = loading ? txn.receiptCount : list.length
   return (
     <section className="receipts" aria-label="Receipts">
-      <p className="receipt-line">
-        <span>{receiptCountText(count)}</span>
+      <p className="detail-row">
+        <span className="detail-row-label">{receiptCountText(count)}</span>
         <button
           type="button"
           className="link-button"

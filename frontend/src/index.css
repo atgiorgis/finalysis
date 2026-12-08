@@ -2761,36 +2761,6 @@
 
 /* ---- the tax-deductible mark (step 10-13a) ---- */
 
-.txn-item {
-  border-bottom: 1px solid var(--border);
-}
-.txn-item > .txn-row {
-  border-bottom: 0;
-}
-.tax-mark-compact {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-2);
-  padding: 0 0 var(--space-2) calc(4.5rem + var(--space-3));
-}
-.tax-mark-toggle {
-  min-height: var(--touch-target);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 0.8125rem;
-  cursor: pointer;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-.tax-mark-on {
-  background: var(--surface-muted);
-  color: var(--text);
-  font-weight: 600;
-}
 .tax-mark-form {
   display: grid;
   gap: var(--space-3);
@@ -2836,12 +2806,6 @@
 
 /* ---- receipts (step 10-13b) ---- */
 
-.txn-receipts {
-  white-space: nowrap;
-}
-.txn-receipts svg {
-  vertical-align: -2px;
-}
 .receipt-list {
   margin: 0 0 var(--space-3);
   padding: 0;
@@ -2891,46 +2855,91 @@
   font-size: 0.8125rem;
 }
 
-/* ---- the sheet's compact tax and receipts lines (step 10-13c) ---- */
+/* ---- the sheet's tax and receipts rows (steps 10-13c, 10-13d) ---- */
 
-.tax-choice {
-  display: block;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.tax-choice legend {
-  float: left;
-  padding: 0;
-  margin-right: var(--space-3);
-  line-height: var(--touch-target);
-}
-.tax-choice label {
-  display: inline-flex;
+/* One row that never wraps: a label on the left, a control at the right end, centred on it. */
+.detail-row {
+  display: flex;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--space-2);
+  justify-content: space-between;
+  gap: var(--space-3);
   min-height: var(--touch-target);
-  margin-right: var(--space-3);
+  margin: var(--space-3) 0 0;
 }
-.tax-choice input[type='radio'] {
-  width: 20px;
-  height: 20px;
+.detail-row-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.detail-row > .link-button {
+  flex: none;
+}
+
+/* A switch like the top bar's theme switch: a real checkbox over a track with a knob. */
+.switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: 68px;
+  height: var(--touch-target);
+}
+.switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
+  opacity: 0;
+  cursor: pointer;
 }
-.tax-choice:disabled {
-  color: var(--text-muted);
+.switch input:disabled {
+  cursor: default;
+}
+.switch-track {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  pointer-events: none;
+}
+.switch input:checked + .switch-track {
+  justify-content: flex-end;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.switch input:focus-visible + .switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.switch input:disabled + .switch-track {
+  opacity: 0.55;
+}
+.switch-knob {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  background: #ffffff;
 }
 .tax-summary {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-  min-height: var(--touch-target);
+  gap: var(--space-2) var(--space-3);
   min-width: 0;
+  margin: 0;
   overflow-wrap: anywhere;
 }
-.tax-mark-detail > p,
+.tax-mark-detail > p.muted,
 .tax-mark-detail .tax-mark-form {
   margin-top: var(--space-2);
 }
@@ -2938,11 +2947,17 @@
   margin: 0;
   font-size: 0.8125rem;
 }
-.receipt-line {
+
+/* The marks at the right end of a transaction row, under the amount so they never take width from the merchant. */
+.txn-flags {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
-  min-height: var(--touch-target);
-  margin: 0;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  margin-top: 2px;
+  color: var(--text-muted);
+  line-height: 0;
+}
+.txn-flags > span {
+  display: inline-flex;
 }

@@ -17,8 +17,8 @@ import { formatCount, formatDate, formatMoney, formatMonth, formatPeriod } from 
 import { monthDays } from '../months'
 import { useDataVersion, useMonth, useShellData } from '../shell/ShellData'
 import { CATEGORY_GROUPS } from '../shell/TxnActions'
-import { PaperclipIcon } from '../shell/icons'
-import TaxMark from '../shell/TaxMark'
+import { PaperclipIcon, TaxIcon } from '../shell/icons'
+import { taxMarkSummary } from '../shell/TaxMark'
 import { useTxnSheet } from '../shell/TxnSheet'
 import { TAX_DISCLAIMER, TAX_LABEL, TAX_TYPES, taxExportHref } from '../tax'
 
@@ -75,6 +75,9 @@ function usePages(query: Record<string, string | number | boolean | undefined> |
 }
 
 /**
+ * A marked transaction carries a small tax icon at the right end of its row and one with receipts a paperclip, each
+ * with an accessible name; marking is done in the transaction's sheet (step 10-13d).
+ *
  * `withYear` for a list that can span more than one year (the review list, a statement's rows); a list of one chosen
  * month leaves the year to its heading (docs/plans/phase-10.md §16.1).
  */
@@ -88,11 +91,10 @@ function TxnRows({
   withYear?: boolean
 }) {
   const { open } = useTxnSheet()
-  const { dataChanged } = useDataVersion()
   return (
     <ul className="txn-list">
       {items.map((t) => (
-        <li key={t.id} className="txn-item">
+        <li key={t.id}>
           <button type="button" className="txn-row txn-row-wide row-button" onClick={() => open(t.id)}>
             <span className="txn-date">{formatDate(t.txnDate, withYear)}</span>
             <span className="txn-merchant">
@@ -104,21 +106,29 @@ function TxnRows({
                 {t.isTransfer && ' · transfer'}
                 {showReason && t.aiReviewReason && ` · ${REVIEW_REASONS[t.aiReviewReason] ?? t.aiReviewReason}`}
                 {showReason && t.transferExcluded && ' · marked not a transfer'}
-                {t.receiptCount > 0 && (
-                  <span
-                    className="txn-receipts"
-                    role="img"
-                    aria-label={t.receiptCount === 1 ? '1 receipt' : `${formatCount(t.receiptCount)} receipts`}
-                  >
-                    {' · '}
-                    <PaperclipIcon /> {formatCount(t.receiptCount)}
-                  </span>
-                )}
               </span>
             </span>
-            <span className="txn-amount">{formatMoney(t.amount)}</span>
+            <span className="txn-amount">
+              {formatMoney(t.amount)}
+              {(t.taxDeductible || t.receiptCount > 0) && (
+                <span className="txn-flags">
+                  {t.taxDeductible && (
+                    <span role="img" aria-label={taxMarkSummary(t) ?? 'Tax deductible'}>
+                      <TaxIcon />
+                    </span>
+                  )}
+                  {t.receiptCount > 0 && (
+                    <span
+                      role="img"
+                      aria-label={t.receiptCount === 1 ? '1 receipt' : `${formatCount(t.receiptCount)} receipts`}
+                    >
+                      <PaperclipIcon />
+                    </span>
+                  )}
+                </span>
+              )}
+            </span>
           </button>
-          <TaxMark txn={t} onChanged={() => dataChanged()} compact />
         </li>
       ))}
     </ul>
