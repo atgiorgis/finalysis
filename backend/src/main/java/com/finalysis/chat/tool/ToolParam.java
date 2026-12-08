@@ -32,6 +32,13 @@ public record ToolParam(String name, Type type, boolean required, String descrip
 
     static final Pattern MONTH = Pattern.compile("^\\d{4}-(0[1-9]|1[0-2])$");
 
+    /**
+     * The pattern a month parameter's schema carries: the shape only (step 10-15, docs/plans/phase-10.md §21.2). It
+     * is sent 31 times a call, so it is the short one; {@link #MONTH} still decides, and a month 13 is
+     * {@link ToolProblem#NOT_A_MONTH}.
+     */
+    static final String MONTH_SCHEMA = "^\\d{4}-\\d{2}$";
+
     public static ToolParam optional(String name, Type type, String description) {
         return new ToolParam(name, type, false, description);
     }
@@ -103,7 +110,7 @@ public record ToolParam(String name, Type type, boolean required, String descrip
 
         @Override
         public void schema(ObjectNode property) {
-            property.put("type", "string").put("pattern", MONTH.pattern());
+            property.put("type", "string").put("pattern", MONTH_SCHEMA);
         }
 
         @Override
@@ -337,7 +344,7 @@ public record ToolParam(String name, Type type, boolean required, String descrip
         public void schema(ObjectNode property) {
             property.put("type", "object").put("additionalProperties", false);
             ObjectNode properties = property.putObject("properties");
-            KEYS.forEach(key -> properties.putObject(key).put("type", "string").put("pattern", MONTH.pattern()));
+            KEYS.forEach(key -> properties.putObject(key).put("type", "string").put("pattern", MONTH_SCHEMA));
         }
 
         @Override

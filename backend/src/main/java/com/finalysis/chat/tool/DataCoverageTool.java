@@ -23,9 +23,9 @@ class DataCoverageTool implements ChatTool {
 
     @Override
     public String description() {
-        return "Which days each account's statements cover: covered spans and gaps (dates), flagged statements "
-                + "(failed or unverified balance checks) and the latest month and latest complete month with data. Use it "
-                + "to tell the user what data exists before answering about a month.";
+        return "Which days each account's statements cover: spans and gaps (dates), flagged statements (failed "
+                + "or unverified balance checks), the latest month and the latest complete month with data. Use it "
+                + "to say what data exists.";
     }
 
     @Override

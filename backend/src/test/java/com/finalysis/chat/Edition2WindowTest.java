@@ -354,6 +354,11 @@ class Edition2WindowTest {
         JsonNode series = netflix.getFirst();
         assertThat(text(series.get("firstDate"))).startsWith("2016-10");
         assertThat(text(series.get("firstAmount"))).as("d-y07: the price when the data starts").isEqualTo("9.99");
+        assertThat(text(series.get("changeFromFirst"))).as("d-y07: how much it went up, computed (step 10-15)")
+                .isEqualTo("5.50");
+        assertThat(text(series.get("changePercentFromFirst"))).isEqualTo("55.1");
+        assertThat(newest.toString()).as("the list of 25 has no such field, and still fits one result")
+                .doesNotContain("changeFromFirst");
         assertThat(text(series.get("lastAmount"))).as("d-y07: the price now").isEqualTo("15.49");
 
         mockMvc.perform(get("/api/analytics/recurring").param("status", "ACTIVE").param("limit", "5")
@@ -704,6 +709,20 @@ class Edition2WindowTest {
                 + ", 13 tool definitions " + definitionChars + ", of which get_yearly_totals "
                 + (yearly.name().length() + yearly.description().length() + yearly.inputSchema().length())
                 + "); with one whole result " + (fixed + result) + " of " + limits.maxInputTokensPerCall());
+        // each definition's size, and the text itself in target/, for a step that trims them (10-15) to report
+        StringBuilder text = new StringBuilder();
+        for (ToolRegistry.Definition d : definitions) {
+            System.out.println("Edition 2 definition " + d.name() + ": "
+                    + (d.name().length() + d.description().length() + d.inputSchema().length()) + " characters (description "
+                    + d.description().length() + ", schema " + d.inputSchema().length() + ")");
+            text.append("== ").append(d.name()).append('\n').append(d.description()).append('\n')
+                    .append(d.inputSchema()).append("\n\n");
+        }
+        try {
+            java.nio.file.Files.writeString(java.nio.file.Path.of("target", "edition-2-tool-definitions.txt"), text);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
         assertThat(fixed + result).as("the fixed part and one whole 8 KB result, in estimated tokens")
                 .isLessThanOrEqualTo(limits.maxInputTokensPerCall());
         assertThat(limits.maxInputTokensPerCall() + limits.maxOutputTokens()).as("inside the 14B's context window")

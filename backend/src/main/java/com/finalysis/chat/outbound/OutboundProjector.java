@@ -101,7 +101,7 @@ public class OutboundProjector {
             case ToolRead.Trends r -> trends(r.response(), turn);
             case ToolRead.Comparison r -> comparison(r.response(), turn);
             case ToolRead.Transactions r -> transactions(r.response(), r.filter(), r.limit(), r.earlierDataFrom(), turn);
-            case ToolRead.Recurring r -> recurring(r.response(), turn);
+            case ToolRead.Recurring r -> recurring(r.response(), r.byMerchant(), turn);
             case ToolRead.YearlyTotals r -> yearlyTotals(r.response(), r.tax(), turn);
             case ToolRead.Alerts r -> alerts(r.response(), r.earlierDataFrom(), turn);
             case ToolRead.Coverage r -> coverage(r.response(), turn);
@@ -639,16 +639,25 @@ public class OutboundProjector {
     // ------------------------------------------------------------------ get_recurring_charges
 
     public RecurringView recurring(RecurringChargesResponse r, OutboundTurn turn) {
-        return new RecurringView(turn.aliases().aliasOrNull(r.accountId()), r.status().name(),
-                r.items().stream().map(s -> series(s, turn)).toList(), r.truncated());
+        return recurring(r, false, turn);
     }
 
-    private RecurringView.Series series(RecurringCharge s, OutboundTurn turn) {
+    /**
+     * @param byMerchant the call named a merchant: each series then carries the change from its first to its last
+     *                   amount, computed by {@link RecurringCharge} (step 10-15). Without one the list is what it was
+     */
+    public RecurringView recurring(RecurringChargesResponse r, boolean byMerchant, OutboundTurn turn) {
+        return new RecurringView(turn.aliases().aliasOrNull(r.accountId()), r.status().name(),
+                r.items().stream().map(s -> series(s, byMerchant, turn)).toList(), r.truncated());
+    }
+
+    private RecurringView.Series series(RecurringCharge s, boolean withChange, OutboundTurn turn) {
         String ref = turn.refs().ref(new RefRegistry.Series(s.accountId(), s.merchant(),
                 YearMonth.from(s.firstDate()), YearMonth.from(s.lastDate())));
         return new RecurringView.Series(ref, turn.merchant(s.merchant()), turn.aliases().alias(s.accountId()),
                 category(s.category()), s.cadence().name(), money(s.typicalAmount()), money(s.firstAmount()),
-                money(s.lastAmount()),
+                money(s.lastAmount()), withChange ? money(s.changeFromFirst()) : null,
+                withChange ? percent(s.changePercentFromFirst()) : null,
                 s.fixedPrice(), s.occurrences(), date(s.firstDate()), date(s.lastDate()), date(s.nextExpectedDate()),
                 s.status().name());
     }

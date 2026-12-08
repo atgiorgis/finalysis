@@ -148,7 +148,14 @@ class ToolExecutorTest {
             "list_transactions|{\"month\": \"2026-03\", \"from\": \"2026-01\", \"limit\": 5}|month|"
                     + "can't be combined with the parameter named in conflictsWith|2026-01",
             "get_month_totals|{\"from\": \"2026-04\", \"to\": \"2026-01\"}|from|must not be after to|2026-04",
-            "get_month_totals|{\"from\": \"2020-01\"}|from|the range is at most 24 months, both ends included|2020",
+            "get_month_totals|{\"from\": \"2020-01\"}|from|the range is at most 24 months, both ends included; for "
+                    + "more, or by year, call get_yearly_totals|2020",
+            "get_category_totals|{\"from\": \"2016-09\", \"to\": \"2026-10\", \"category\": \"Dining\"}|to|the range is "
+                    + "at most 24 months, both ends included; for more, or by year, call get_yearly_totals|2016",
+            "get_merchant_totals|{\"merchants\": [\"FIXTURE DINER\"], \"fromYear\": 2017, \"toYear\": 2025}|(unknown)|"
+                    + "fromYear and toYear belong to get_yearly_totals; here use month, or from and to (yyyy-MM)|2017",
+            "get_month_totals|{\"toYear\": 2031}|(unknown)|fromYear and toYear belong to get_yearly_totals; here "
+                    + "use month, or from and to (yyyy-MM)|2031",
             "compare_periods|{\"measure\": \"CATEGORY_SPENT\", \"a\": {\"month\": \"2026-03\"}, \"b\": "
                     + "{\"month\": \"2026-02\"}}|measure|needs the parameter named in conflictsWith|2026-03",
             "get_top_merchants|{\"limit\": 500}|limit|is outside the minimum and maximum the schema gives|500",
@@ -222,6 +229,39 @@ class ToolExecutorTest {
                 turns.start());
         assertThat(february.dataNotes()).isEmpty();
         assertThat(json.readTree(february.json()).has("dataNotes")).isFalse();
+    }
+
+    /**
+     * Step 10-15 (docs/plans/phase-10.md §21.4): asked about one merchant, a recurring series carries the change from
+     * its first to its last amount, computed by the app; the list without a merchant has the fields it had, so 25
+     * series of ten years still fit one result.
+     */
+    @Test
+    void aMerchantsRecurringSeriesCarriesItsChangeFromTheFirstAmountAndTheListDoesNot() {
+        OutboundTurn turn = turns.start();
+
+        JsonNode streamco = json.readTree(executor.execute(new ToolCall("get_recurring_charges",
+                "{\"status\": \"ALL\", \"limit\": 25, \"merchant\": \"STREAMCO\"}"), turn).json()).get("result")
+                .get("items").get(0);
+        assertThat(streamco.get("firstAmount").stringValue()).isEqualTo("9.99");
+        assertThat(streamco.get("lastAmount").stringValue()).isEqualTo("11.49");
+        assertThat(streamco.get("changeFromFirst").stringValue()).as("last less first, in Java").isEqualTo("1.50");
+        assertThat(streamco.get("changePercentFromFirst").stringValue()).isEqualTo("15.0");
+        assertThat(streamco.propertyNames().stream().toList()).as("right after the amounts it is the change of")
+                .containsSubsequence("firstAmount", "lastAmount", "changeFromFirst", "changePercentFromFirst",
+                        "fixedPrice");
+
+        JsonNode steady = json.readTree(executor.execute(new ToolCall("get_recurring_charges",
+                "{\"status\": \"ALL\", \"limit\": 25, \"merchant\": \"CLOUDBOX STORAGE\"}"), turn).json())
+                .get("result").get("items").get(0);
+        assertThat(steady.get("changeFromFirst").stringValue()).as("a price that never moved").isEqualTo("0.00");
+        assertThat(steady.get("changePercentFromFirst").stringValue()).isEqualTo("0.0");
+
+        String list = executor.execute(new ToolCall("get_recurring_charges", "{\"status\": \"ALL\", \"limit\": 25}"),
+                turn).json();
+        assertThat(json.readTree(list).get("result").get("items")).hasSize(3);
+        assertThat(list).as("the list is what it was").doesNotContain("changeFromFirst")
+                .doesNotContain("changePercentFromFirst");
     }
 
     @Test

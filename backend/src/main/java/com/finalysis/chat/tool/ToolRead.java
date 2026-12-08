@@ -60,7 +60,17 @@ public sealed interface ToolRead {
         }
     }
 
-    record Recurring(RecurringChargesResponse response) implements ToolRead {
+    /**
+     * @param byMerchant the call named a merchant: its series then carry the change from their first to their last
+     *                   amount (step 10-15, docs/plans/phase-10.md §21.4). The list without a merchant is what it
+     *                   was: 25 series of ten years fill the 8 KB a result may have, and two more fields a series
+     *                   would cut the list short
+     */
+    record Recurring(RecurringChargesResponse response, boolean byMerchant) implements ToolRead {
+
+        public Recurring(RecurringChargesResponse response) {
+            this(response, false);
+        }
     }
 
     /** {@code get_yearly_totals} (docs/plans/phase-10.md §15.2 c): one row a year, and the range's total. */

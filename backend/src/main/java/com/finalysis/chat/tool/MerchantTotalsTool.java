@@ -22,8 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 class MerchantTotalsTool implements ChatTool {
 
     private static final ToolParam MERCHANTS = ToolParam.required("merchants", new ToolParam.Merchants(),
-            "1 to " + ToolParam.Merchants.MAX_MERCHANTS + " merchant names, each copied exactly from a result "
-                    + "(search_transactions, get_top_merchants, list_transactions).");
+            "1 to " + 10 + " merchant names, each copied exactly from a result.");
 
     private final MerchantSpendReader spend;
     private final DataMonths dataMonths;
@@ -40,10 +39,9 @@ class MerchantTotalsTool implements ChatTool {
 
     @Override
     public String description() {
-        return "What these merchants spent over the range: per merchant its category, spent (a positive amount = "
-                + "money out after refunds) and count, then combined (their sum, computed for you). Use combined for \"how much on all "
-                + "of them\"; never add the merchants' figures yourself. Without month or from, it covers every month with data "
-                + "(at most " + ToolParam.MAX_MONTHS + "); from and to in the result say which months it covered. firstSeen and lastSeen: its first and last transaction dates in all the data, with refs.";
+        return "What these merchants spent over the range: per merchant its category, spent (positive = money "
+                + "out after refunds), count, firstSeen and lastSeen (first and last transaction in all the data, "
+                + "with refs); then combined, their sum, computed.";
     }
 
     @Override

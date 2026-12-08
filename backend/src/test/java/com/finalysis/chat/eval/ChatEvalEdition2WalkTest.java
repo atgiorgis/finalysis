@@ -124,8 +124,8 @@ class ChatEvalEdition2WalkTest {
                 guarded.target().withSubset(guarded.subset()));
 
         assertThat(run.stopped()).isNull();
-        assertThat(run.promptVersion()).as("step 10-13a's runs are on chat-13").isEqualTo("chat-13");
-        assertThat(run.setVersion()).isEqualTo(10);
+        assertThat(run.promptVersion()).as("step 10-15's runs are on chat-14").isEqualTo("chat-14");
+        assertThat(run.setVersion()).isEqualTo(11);
         assertThat(run.questions()).hasSize(86);
         assertThat(run.index()).extracting(ChatEvalResults.IndexBuild::dataset)
                 .containsExactlyInAnyOrder(ChatEvalEdition.EDITION_2, "FIXTURE", "INJECTION");

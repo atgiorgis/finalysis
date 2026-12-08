@@ -54,7 +54,7 @@ class SearchTransactionsTool implements ChatTool {
     static final int MAX_CATEGORIES = 3;
 
     private static final ToolParam QUERY = ToolParam.required("query", new ToolParam.Search(),
-            "What to look for, in a few words: a kind of merchant (coffee, rideshare, pharmacy) or part of a name.");
+            "A few words: a kind of merchant (coffee, pharmacy) or part of a name.");
 
     private final MerchantSearchQuery search;
     private final MerchantSpendReader spend;
@@ -76,15 +76,11 @@ class SearchTransactionsTool implements ChatTool {
 
     @Override
     public String description() {
-        return "Finds merchants by name and meaning. Returns matched categories and "
-                + "candidates: merchant, match (NAME: all query words in the name; WORD: some; MEANING; CATEGORY: of a "
-                + "matched category; keep WORD and CATEGORY ones only if they fit), similarity (not a figure), "
-                + "category, spent (positive = out, after refunds), count, and firstSeen and lastSeen: its first and "
-                + "last transaction dates in all the data, with refs. Then get_merchant_totals, list_transactions "
-                + "or get_category_totals. Without month or from: at most "
-                + ToolParam.MAX_MONTHS + " months; from and to say which, earlierDataFrom that the data starts "
-                + "earlier. searchIndex (counts the index, not this search) or byMeaning false: it may have missed "
-                + "some.";
+        return "Finds merchants by name and meaning. Returns matched categories and candidates: merchant, match "
+                + "(NAME: every query word in the name; WORD: some; MEANING; CATEGORY: a merchant of a matched "
+                + "category), similarity (not a figure), category, spent (positive = out, after refunds), count, "
+                + "firstSeen and lastSeen (its first and last transaction in all the data, with refs). searchIndex "
+                + "counts the whole index, not this search.";
     }
 
     @Override

@@ -133,6 +133,7 @@ public final class FallbackAnswer {
             case RecurringView v -> v.items().stream().map(s -> join(s.merchant(), s.account(),
                     s.firstAmount() == null ? null : "first " + signed(s.firstAmount()),
                     "typical " + signed(s.typicalAmount()), "last " + signed(s.lastAmount()),
+                    changeFromFirst(s),
                     s.occurrences() + " charges", s.nextExpectedDate() == null ? null : "next " + s.nextExpectedDate())
                     + marker(s.ref())).toList();
             case AlertsView v -> v.items().stream().map(a -> join(label(a.type()), month(a.month()),
@@ -256,6 +257,15 @@ public final class FallbackAnswer {
     }
 
     /** Parts joined with a middle dot; null parts left out. */
+    /** A series' change from its first to its last amount, as the tool computed it; nothing when it never changed. */
+    private static String changeFromFirst(RecurringView.Series s) {
+        if (s.changeFromFirst() == null || new BigDecimal(s.changeFromFirst()).signum() == 0) {
+            return null;
+        }
+        return "change " + signed(s.changeFromFirst())
+                + (s.changePercentFromFirst() == null ? "" : " (" + s.changePercentFromFirst() + "%)");
+    }
+
     private static String join(String... parts) {
         StringBuilder out = new StringBuilder();
         for (String part : parts) {

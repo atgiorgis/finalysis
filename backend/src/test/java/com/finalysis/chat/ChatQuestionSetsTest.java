@@ -104,7 +104,7 @@ class ChatQuestionSetsTest {
     /** Each set's version: the dev set's revisions are recorded in its header and the plan; the holdout's is 1. */
     /** The categories whose rows are income; Refunds &amp; Rebates is not one (it lowers spending). */
     static final Set<String> INCOME = Set.of("Income", "Interest", "Person-to-Person In");
-    static final Map<String, Integer> VERSIONS = Map.of("dev", 10, "holdout", 1);
+    static final Map<String, Integer> VERSIONS = Map.of("dev", 11, "holdout", 1);
 
     static final Set<String> QUESTION_KEYS = Set.of("id", "author", "category", "dataset", "searchTargets", "turns");
     static final Set<String> TURN_KEYS = Set.of("ask", "expect", "tools", "figures", "forbidden", "citations", "note",

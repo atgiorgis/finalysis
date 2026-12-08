@@ -44,9 +44,11 @@ public class ChatPrompt {
      * several merchants, step 10-12a) and adds one line, rule 8 (step 10-12b: a "nothing found" answer says what was
      * looked for and suggests no reason); chat-13 Phase 10 step 10-13a (docs/plans/phase-10.md §18.4): two tool
      * definitions gain {@code taxDeductible} and {@code taxType}, and the system prompt's text is chat-12's word for
-     * word.
+     * word; chat-14 Phase 10 step 10-15 (docs/plans/phase-10.md §21): the 13 tool definitions and the prompt shortened
+     * without removing a tool, a parameter or a rule (what was said in both is said once), and
+     * {@code get_recurring_charges} carries the change from a series' first to its last amount.
      */
-    public static final String VERSION = "chat-13";
+    public static final String VERSION = "chat-14";
 
     static final String RESOURCE = "chat/system-prompt.txt";
     /** Where the history starts in {@link #start}'s messages: after the system prompt and the context block. */

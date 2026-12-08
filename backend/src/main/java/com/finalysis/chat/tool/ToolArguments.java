@@ -17,6 +17,9 @@ import tools.jackson.databind.JsonNode;
  */
 public final class ToolArguments {
 
+    /** The yearly tool's own range parameters, which models send to the monthly tools on a long range. */
+    private static final List<String> YEAR_PARAMETERS = List.of("fromYear", "toYear");
+
     private final Map<String, Object> values;
 
     private ToolArguments(Map<String, Object> values) {
@@ -42,7 +45,11 @@ public final class ToolArguments {
         }
         List<String> known = params.stream().map(ToolParam::name).toList();
         if (!known.containsAll(json.propertyNames())) {
-            problems.add(new FieldProblem(FieldProblem.UNKNOWN, ToolProblem.UNKNOWN_PARAMETER));
+            // a year sent where months go is named for what it is (step 10-15): the model reached for the yearly tool
+            boolean years = json.propertyNames().stream().anyMatch(YEAR_PARAMETERS::contains)
+                    && YEAR_PARAMETERS.stream().noneMatch(known::contains);
+            problems.add(new FieldProblem(FieldProblem.UNKNOWN,
+                    years ? ToolProblem.YEARS_ON_A_MONTH_TOOL : ToolProblem.UNKNOWN_PARAMETER));
         }
         Map<String, Object> values = new LinkedHashMap<>();
         for (ToolParam param : params) {

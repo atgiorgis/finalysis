@@ -53,7 +53,9 @@ class Edition1ToolResultsTest {
                     + "get_category_totals on the fixture and on the injection data each gain one data note, "
                     + "UNCATEGORIZED_IN_NO_CATEGORY_TOTAL, for the 3 and the 2 uncategorized transactions of their "
                     + "months. No figure that was there moved; the context blocks and the other 38 results are "
-                    + "unchanged");
+                    + "unchanged; and unchanged by step 10-15, whose change on a recurring series is carried only "
+                    + "when the call names a merchant, which none of the 41 does (the shorter definitions and "
+                    + "prompt of chat-14 are not part of this text)");
     static final Path WRITTEN = Path.of("target", "edition-1-tool-results.txt");
 
     private final ChatEvalSeeder seeder;

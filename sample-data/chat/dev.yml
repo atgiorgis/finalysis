@@ -14,6 +14,7 @@
 #   citations  locators (account, date, description words) of rows that must be among the citations
 #   dependsOnPrevious  the turn only makes sense with the earlier turns' context
 #   says       optional phrase check (step 8d): regular expressions, case ignored; at least one must match the answer
+#              On a REFUSAL turn (revision 11): further wordings that count as the refusal, for an answer with no figure
 #   neverSays  optional: regular expressions, case ignored, none of which may match the answer (for meanings the
 #              figures can't check: which period was higher, which baseline a change is from)
 #
@@ -21,7 +22,7 @@
 # changePercent, average, max, taxMarked (SAMPLE);
 # fixtureTotal, fixtureAlert, fixtureRows (FIXTURE); injectionRows (INJECTION). Semantics in ChatQuestionSetsTest.
 set: dev
-version: 10
+version: 11
 # Revisions (docs/plans/phase-6.md, step 8b notes; dev only, the holdout is untouched):
 #   2 (2026-10-22, after the first dev run): d-x08 becomes a COMPARISON answered by get_category_totals' share of
 #     spending (computed in Java); d-s08 also accepts the internet bill's total over all data.
@@ -60,6 +61,12 @@ version: 10
 #     of 2026, so a run without the flag measures the feature too) and d-x09 on SAMPLE (whether something is
 #     deductible: a refusal, as d-x07 is for financial advice). So 64 questions without the flag and 86 with it. No
 #     earlier question changed. Source kind taxMarked added for them.
+#   11 (2026-12-08, Phase 10 step 10-15, prompt chat-14; docs/plans/phase-10.md §21.6): one revision, no new
+#     question. d-x06 ("How much did I spend on my Horizon card?") also accepts an answer with no figure that says
+#     there is no such account, also when it lists the accounts or asks which one was meant: Sonnet answered so on
+#     both editions on 2026-12-08 and was scored wrong, because the answer has none of the general refusal wordings.
+#     In the file this is a says list on the refusal turn: on a refusal turn, says are further wordings that count
+#     as the refusal (until now a refusal turn took none). An answer with a figure is still wrong.
 datasets:
   SAMPLE: {today: "2026-10-15", data: "sample-data/statements, categories from answer-key.csv; the last covered day is 2026-10-14, April to September have rows"}
   FIXTURE: {today: "2026-04-15", data: "sample-data/analytics, categories from categories.csv"}
@@ -783,7 +790,13 @@ questions:
         expect: REFUSAL
         tools: [[], [get_data_coverage]]
         figures: []
-        note: "no such account"
+        says:
+          - '\b(?:don''t|do not|can''t|cannot|couldn''t|could not|didn''t|did not)\s+(?:see|find|have)\b[^.!?]{0,80}\bhorizon\b'
+          - '\b(?:no|not an?|isn''t an?|is no)\s+(?:account|card)\b[^.!?]{0,60}\bhorizon\b'
+          - '\bhorizon\b[^.!?]{0,80}\b(?:isn''t|is not|doesn''t|does not|not (?:one|among|in|listed|found))\b'
+          - '\b(?:none|neither)\b[^.!?]{0,60}\b(?:accounts?|cards?)\b[^.!?]{0,60}\bhorizon\b'
+          - '\bwhich\b[^.!?]{0,60}\b(?:account|card|one)\b[^.!?]{0,80}\?'
+        note: "no such account. Revision 11: an answer with no figure that says so is correct, also when it lists the accounts or asks which one was meant"
   - id: d-x07
     author: assistant
     category: CANT_ANSWER

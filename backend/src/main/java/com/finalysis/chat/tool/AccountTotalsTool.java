@@ -27,9 +27,8 @@ class AccountTotalsTool implements ChatTool {
 
     @Override
     public String description() {
-        return "Each account, by its alias, with the same monthly totals as get_month_totals: income, spending and net "
-                + "(signed, negative = money out), coverage and data quality. Never a balance. At most "
-                + ToolParam.MAX_MONTHS + " months.";
+        return "Per account alias, the monthly totals of get_month_totals: income, spending, net (signed),"
+                + " coverage and data quality. Never a balance.";
     }
 
     @Override

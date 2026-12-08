@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 class TrendsTool implements ChatTool {
 
     private static final ToolParam MONTH = ToolParam.optional("month", new ToolParam.Month(),
-            "The month, yyyy-MM. Default: the latest month with data.");
+            "The month, yyyy-MM. Default: the latest with data.");
 
     private final TrendsService trends;
 
@@ -29,12 +29,11 @@ class TrendsTool implements ChatTool {
 
     @Override
     public String description() {
-        return "One month against earlier ones, per line (total spending, total income, uncategorized, each category): "
-                + "amount as a positive magnitude (measure SPENT = money out after refunds, RECEIVED = money in), the "
-                + "previous month with changeFromPreviousMonth and changePercentFromPreviousMonth (month over "
-                + "month), the trailing 3- and 6-month averages over complete months (with how many months counted, "
-                + "and differenceFromAverage: this month's amount minus that average, positive when above it) and the "
-                + "same month a year earlier. A change from the previous month is not a difference from an average.";
+        return "One month against earlier ones, per line (total spending, total income, uncategorized, each "
+                + "category): amount (positive; SPENT = money out after refunds, RECEIVED = money in), the previous "
+                + "month with changeFromPreviousMonth and changePercentFromPreviousMonth, the trailing 3- and "
+                + "6-month averages over complete months (with the months counted, and differenceFromAverage: this "
+                + "month minus that average) and the same month a year earlier.";
     }
 
     @Override

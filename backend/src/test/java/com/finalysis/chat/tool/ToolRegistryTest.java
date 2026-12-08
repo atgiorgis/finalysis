@@ -119,14 +119,14 @@ class ToolRegistryTest {
         assertThat(JSON.readTree(definition("get_month_totals").inputSchema())).isEqualTo(JSON.readTree("""
                 {"type": "object",
                  "properties": {
-                   "month": {"type": "string", "pattern": "^\\\\d{4}-(0[1-9]|1[0-2])$",
-                             "description": "One month, yyyy-MM: \\"2026-08\\" for August 2026. The same as from and to both that month. Not with from or to."},
-                   "from": {"type": "string", "pattern": "^\\\\d{4}-(0[1-9]|1[0-2])$",
-                            "description": "First month of a range, yyyy-MM: \\"2026-06\\" for June 2026. Default: 6 months ending at `to`; give it to be sure. Not with month."},
-                   "to": {"type": "string", "pattern": "^\\\\d{4}-(0[1-9]|1[0-2])$",
-                          "description": "Last month of a range, yyyy-MM: \\"2026-08\\" for August 2026. Default: the latest month with data (latestMonth in the context block). At most 24 months from `from` to `to`, both included. Not with month."},
+                   "month": {"type": "string", "pattern": "^\\\\d{4}-\\\\d{2}$",
+                             "description": "One month, yyyy-MM (\\"2026-08\\"). Not with from or to."},
+                   "from": {"type": "string", "pattern": "^\\\\d{4}-\\\\d{2}$",
+                            "description": "First month, yyyy-MM. Default: 6 months ending at `to`; give it to be sure."},
+                   "to": {"type": "string", "pattern": "^\\\\d{4}-\\\\d{2}$",
+                          "description": "Last month, yyyy-MM. Default: latestMonth of the context block. At most 24 months from `from`, both included."},
                    "account": {"type": "string", "maxLength": 20,
-                               "description": "Only this account, by its alias from the context block (CHECKING-1). Default: every account."}},
+                               "description": "Only this account, by its alias (CHECKING-1)."}},
                  "required": [],
                  "additionalProperties": false}"""));
         JsonNode measure = JSON.readTree(definition("compare_periods").inputSchema()).get("properties").get("measure");

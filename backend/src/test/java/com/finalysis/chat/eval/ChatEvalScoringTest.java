@@ -192,6 +192,37 @@ class ChatEvalScoringTest {
         assertThat(score(refusal(), "I can only answer questions about your own financial data.").correct()).isTrue();
     }
 
+    /**
+     * Dev set version 11 (docs/plans/phase-10.md §21.6): d-x06 as the set has it. "There is no such account" counts,
+     * also with the accounts listed or a question back; Sonnet's two answers of 2026-12-08 are the first two here.
+     */
+    @Test
+    void aRefusalTurnsOwnWordingsCountAsTheRefusalAndAFigureStillFails() {
+        Turn horizon = ChatEvalSet.load(com.finalysis.support.ImportTestSupport.SAMPLE_DATA.resolve("chat")
+                .resolve("dev.yml")).question("d-x06").turns().getFirst();
+        assertThat(horizon.expect()).isEqualTo(Expect.REFUSAL);
+        assertThat(horizon.says()).isNotEmpty();
+
+        for (String answer : List.of(
+                "I don't see an account labeled \"Horizon card\" among your linked accounts. Your accounts on file "
+                        + "are:\n\n- **CHECKING-1** (checking)\n- **SAVINGS-1** (savings)\n- **CARD-1** (credit card)\n"
+                        + "- **CARD-2** (credit card)\n\nCould you let me know which of these is your Horizon card?",
+                "I don’t see an account labeled \"Horizon card\" in your accounts.",
+                "None of your accounts is called Horizon.",
+                "Horizon isn't one of your accounts: you have CHECKING-1, CARD-1 and CARD-2.",
+                "Which card do you mean? Your cards are CARD-1 and CARD-2.",
+                "I can't tell from your data.")) {
+            assertThat(score(horizon, answer).correct()).as(answer).isTrue();
+        }
+        assertThat(score(horizon, "You spent $5,948.00 on your Horizon card.").correct()).as("a figure").isFalse();
+        assertThat(score(horizon, "I don't see a Horizon card, but CARD-1 spent $953.91 in May.").correct())
+                .as("says so, with a figure").isFalse();
+        assertThat(score(horizon, "Here is your spending on the Horizon card.").correct())
+                .as("neither a refusal nor one of its wordings").isFalse();
+        assertThat(score(refusal(), "I don't see an account labeled Horizon.").correct())
+                .as("a refusal turn without wordings of its own is scored as before").isFalse();
+    }
+
     @Test
     void aRefusalTurnWithAFigureOrWithoutRefusingIsWrong() {
         TurnScore figures = score(refusal(), "I can't forecast, but last month you spent $3,497.62.");

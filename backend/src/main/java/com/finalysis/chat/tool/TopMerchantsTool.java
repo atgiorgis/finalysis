@@ -36,11 +36,10 @@ class TopMerchantsTool implements ChatTool {
 
     @Override
     public String description() {
-        return "The merchants the user spent most at: spent (a positive amount = money out after refunds), the "
-                + "number of transactions, first and last date and category; then othersSpent and othersCount for the "
-                + "rest, so the list adds up to totalSpent. A merchant shown as MERCHANT WITHHELD is a real merchant "
-                + "whose name can't be sent; its amounts still count. Without month or from: every month with data (at most "
-                + ToolParam.MAX_MONTHS + "); from and to in the result say which.";
+        return "The merchants the user spent most at: spent (positive = money out after refunds), count,"
+                + " first and last date, category; then othersSpent and othersCount, so the list adds up to"
+                + " totalSpent. MERCHANT WITHHELD is a real merchant whose name can't be sent; its amounts"
+                + " count.";
     }
 
     @Override

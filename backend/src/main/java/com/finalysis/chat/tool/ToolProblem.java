@@ -19,6 +19,8 @@ public enum ToolProblem {
     CUT("removed from the conversation to keep it within its size limit; call the tool again if you still need it"),
     // one argument
     UNKNOWN_PARAMETER("not a parameter of this tool; use only the schema's properties"),
+    /** {@code fromYear} or {@code toYear} sent to a tool that takes months (step 10-15, §21.5). */
+    YEARS_ON_A_MONTH_TOOL("fromYear and toYear belong to get_yearly_totals; here use month, or from and to (yyyy-MM)"),
     REQUIRED("is required"),
     NOT_A_MONTH("must be a month written yyyy-MM, 01 to 12"),
     NOT_AN_ACCOUNT("not an account alias; see the context block"),
@@ -31,7 +33,7 @@ public enum ToolProblem {
     TEXT_TOO_LONG("is too long"),
     NOT_A_PERIOD("must be an object with either month, or from and to"),
     REVERSED_RANGE("must not be after to"),
-    RANGE_TOO_LONG("the range is at most 24 months, both ends included"),
+    RANGE_TOO_LONG("the range is at most 24 months, both ends included; for more, or by year, call get_yearly_totals"),
     TOO_MANY_YEARS("the range is at most 30 years, both ends included"),
     REVERSED_YEARS("must not be after toYear"),
     CONFLICT("can't be combined with the parameter named in conflictsWith"),

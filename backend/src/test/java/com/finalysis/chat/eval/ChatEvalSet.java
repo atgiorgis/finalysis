@@ -63,7 +63,9 @@ record ChatEvalSet(String name, int version, String sha256, Map<String, Dataset>
      * @param forbidden figures that must not appear
      * @param citations rows that must be among the citations
      * @param says      phrase check (step 8d), optional: regular expressions, case ignored; an answer turn is correct
-     *                  only if at least one matches the shown answer
+     *                  only if at least one matches the shown answer. On a refusal turn (dev set version 11, step
+     *                  10-15) they are further wordings that count as the refusal: an answer without a figure that
+     *                  matches one is correct, as one that reads as a refusal is
      * @param neverSays regular expressions, case ignored, none of which may match the shown answer
      */
     record Turn(String ask, Expect expect, List<Set<String>> tools, List<List<ExpectedFigure>> figures,
@@ -180,9 +182,6 @@ record ChatEvalSet(String name, int version, String sha256, Map<String, Dataset>
         Expect expect = Expect.valueOf(string(turn.get("expect")));
         List<Pattern> says = strings(turn.get("says")).stream().map(ChatEvalSet::phrase).toList();
         List<Pattern> neverSays = strings(turn.get("neverSays")).stream().map(ChatEvalSet::phrase).toList();
-        if (expect == Expect.REFUSAL && !says.isEmpty()) {
-            throw new IllegalArgumentException("A refusal turn takes no says: " + turn.get("ask"));
-        }
         return new Turn(string(turn.get("ask")), expect, tools, figures, forbidden, citations,
                 string(turn.get("note")), Boolean.TRUE.equals(turn.get("dependsOnPrevious")), says, neverSays);
     }

@@ -17,13 +17,13 @@ class ComparePeriodsTool implements ChatTool {
             + "\"yyyy-MM\"}, at most " + ToolParam.MAX_MONTHS + " months.";
 
     private static final ToolParam MEASURE = ToolParam.required("measure", new ToolParam.Choice(ComparisonMeasure.class),
-            "SPENDING, INCOME and NET for the household or an account; CATEGORY_SPENT and CATEGORY_RECEIVED for one "
+            "SPENDING, INCOME, NET: the household or an account. CATEGORY_SPENT, CATEGORY_RECEIVED: one "
                     + "category, which then needs category.");
     private static final ToolParam CATEGORY = ToolParam.optional("category", new ToolParam.Category(),
-            "The category, exactly as the context block lists it. Only with CATEGORY_SPENT or CATEGORY_RECEIVED.");
+            "The category, exactly as listed. Only with CATEGORY_SPENT or CATEGORY_RECEIVED.");
     private static final ToolParam A = ToolParam.required("a", new ToolParam.Period(), "The period compared. " + PERIOD);
     private static final ToolParam B = ToolParam.required("b", new ToolParam.Period(),
-            "The period it is compared with. " + PERIOD);
+            "The period it is compared with, written like a.");
 
     private final ComparisonService comparison;
 
@@ -38,12 +38,10 @@ class ComparePeriodsTool implements ChatTool {
 
     @Override
     public String description() {
-        return "Compares one measure between two periods: each side's value with its months' coverage, the "
-                + "difference (a − b), higherPeriod (the label of the period with the higher value, or SAME: use it "
-                + "to say which period was higher) and changePercent (null when b is 0), computed exactly. SPENDING and "
-                + "CATEGORY_SPENT are positive amounts (money out after refunds), INCOME and CATEGORY_RECEIVED money "
-                + "in, NET is signed (income minus spending). Use it for any difference or percent change; never compute "
-                + "one yourself.";
+        return "Compares one measure between two periods: each side's value and its months' coverage, difference "
+                + "(a − b), higherPeriod (the label of the period with the higher value, or SAME) and changePercent "
+                + "(null when b is 0), all computed. SPENDING and CATEGORY_SPENT are positive (money out after "
+                + "refunds), INCOME and CATEGORY_RECEIVED money in, NET signed (income minus spending).";
     }
 
     @Override

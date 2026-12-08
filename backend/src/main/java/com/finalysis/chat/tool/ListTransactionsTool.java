@@ -30,9 +30,10 @@ class ListTransactionsTool implements ChatTool {
     private static final ToolParam BUCKET = ToolParam.optional("bucket", new ToolParam.Choice(TxnBucket.class),
             "Only this bucket. UNCATEGORIZED not with category.");
     private static final ToolParam MEASURE = ToolParam.optional("measure", new ToolParam.Choice(TrendMeasure.class),
-            "SPENT: only spending rows (expenses, refunds, uncategorized money out); RECEIVED: only income rows.");
+            "SPENT: only spending rows (expenses, refunds, uncategorized money out). RECEIVED: only income "
+                    + "rows.");
     private static final ToolParam MERCHANT = ToolParam.optional("merchant", new ToolParam.Merchant(),
-            "Only this merchant, copied exactly from an earlier result of this turn.");
+            "Only this merchant, copied exactly from a result of this turn.");
 
     private final DrillDownService drillDown;
     private final DataMonths dataMonths;
@@ -49,10 +50,9 @@ class ListTransactionsTool implements ChatTool {
 
     @Override
     public String description() {
-        return "The transactions behind a total, newest first: total over every match (moneyOut negative, moneyIn "
-                + "positive, net, count), then the first rows (ref, date, signed amount, merchant, category, bucket, "
-                + "account alias); truncated is true when more matched than were listed. Filters combine with AND. Without month or "
-                + "from: every month with data, at most " + ToolParam.MAX_MONTHS + ".";
+        return "The transactions behind a total, newest first: total over every match (moneyOut negative, "
+                + "moneyIn, net, count), then the first rows (ref, date, signed amount, merchant, category, bucket, "
+                + "account alias); truncated when more matched than are listed. Filters combine with AND.";
     }
 
     @Override

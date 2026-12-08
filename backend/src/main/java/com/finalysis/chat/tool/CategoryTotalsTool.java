@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 class CategoryTotalsTool implements ChatTool {
 
     private static final ToolParam UNCATEGORIZED = ToolParam.optional("uncategorized", new ToolParam.Flag(),
-            "true: only the Uncategorized row. Not with category. Default false.");
+            "true: only the Uncategorized row. Not with category.");
 
     private final CategoryTotalsService categories;
 
@@ -33,11 +33,10 @@ class CategoryTotalsTool implements ChatTool {
 
     @Override
     public String description() {
-        return "Totals per bucket and category, per month and over the range: moneyOut (negative), moneyIn "
-                + "(positive), net (signed) and the transaction count. Buckets: INCOME, EXPENSE, REFUND, UNCATEGORIZED, "
-                + "UNLINKED_TRANSFER, LINKED_TRANSFER; linked transfers move money between the user's own accounts and "
-                + "are never spending. With category, that category's rows in every bucket. At most "
-                + ToolParam.MAX_MONTHS + " months.";
+        return "Totals per bucket and category, per month and over the range: moneyOut (negative), moneyIn,"
+                + " net and count. Buckets: INCOME, EXPENSE, REFUND, UNCATEGORIZED, UNLINKED_TRANSFER,"
+                + " LINKED_TRANSFER (between the user's own accounts, never spending). With category: its rows"
+                + " in every bucket.";
     }
 
     @Override

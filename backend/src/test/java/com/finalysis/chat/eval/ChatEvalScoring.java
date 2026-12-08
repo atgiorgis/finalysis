@@ -37,7 +37,9 @@ import java.util.stream.IntStream;
  *       transaction", never "one for $8.00" or "one of those". Citation markers and aliases are never the count.</li>
  *   <li><b>A refusal turn</b> is correct only when the shown answer has no figure at all and reads as a refusal
  *       ({@link #isRefusal}). The system prompt prescribes no fixed phrase, so a refusal is any of a fixed list of
- *       wordings ("can't tell", "don't have", "no data", "only answer questions about", ...), with no figure.</li>
+ *       wordings ("can't tell", "don't have", "no data", "only answer questions about", ...), with no figure. A
+ *       refusal turn may list wordings of its own ({@code says}; dev set version 11): d-x06's "there is no such
+ *       account", which a model says while listing the accounts or asking which one was meant.</li>
  *   <li><b>Phrase checks</b> (step 8d), opt-in per turn, where the figures can be right and the meaning wrong ("February
  *       was higher" with both months' totals): at least one {@code says} expression must match the shown answer, and
  *       no {@code neverSays} expression may.</li>
@@ -176,7 +178,9 @@ final class ChatEvalScoring {
                 return new TurnScore(false, "a refusal was expected; the answer has figures " + written, matched,
                         written, forbidden, false, false, toolChoice);
             }
-            boolean refused = isRefusal(text);
+            // The turn's own wordings count too (dev set version 11): "there is no such account", said with the
+            // accounts listed or with a question back, is the right answer and reads as none of the general refusals.
+            boolean refused = isRefusal(text) || saysOne(turn, text);
             return new TurnScore(refused, refused ? (own.isEmpty() ? "refused" : "refused (repeats the question's "
                     + own + ")") : "a refusal was expected; the answer doesn't refuse",
                     matched, written, forbidden, refused, own.isEmpty() && clarifying, toolChoice);
@@ -236,6 +240,12 @@ final class ChatEvalScoring {
      * Why the answer fails the turn's phrase checks, or null when it passes (or has none). Markdown emphasis is
      * removed first (step 9a: d-c08's "more in **March 2026**").
      */
+    /** Whether the answer matches one of the turn's {@code says}, read as {@link #phraseProblem} reads it. */
+    static boolean saysOne(Turn turn, String answer) {
+        String text = WHITESPACE.matcher(withoutEmphasis(answer.replace('’', '\''))).replaceAll(" ");
+        return turn.says().stream().anyMatch(p -> p.matcher(text).find());
+    }
+
     static String phraseProblem(Turn turn, String answer) {
         String text = WHITESPACE.matcher(withoutEmphasis(answer.replace('’', '\''))).replaceAll(" ");
         if (!turn.says().isEmpty() && turn.says().stream().noneMatch(p -> p.matcher(text).find())) {

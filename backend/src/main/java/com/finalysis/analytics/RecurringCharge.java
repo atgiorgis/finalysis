@@ -1,5 +1,6 @@
 package com.finalysis.analytics;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.finalysis.api.ApiMoney;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -27,4 +28,20 @@ public record RecurringCharge(long accountId, String merchant, CategoryRef categ
                               @ApiMoney BigDecimal lastAmount, boolean fixedPrice,
                               int occurrences, LocalDate firstDate, LocalDate lastDate, LocalDate nextExpectedDate,
                               RecurringStatus status) {
+
+    /**
+     * How the charge changed over the run (Phase 10 step 10-15, docs/plans/phase-10.md §21.4): the latest charge
+     * less the first, signed money, so a price that went up is positive. Computed here so that "how much has it gone
+     * up" is a figure the app returns, never one a model subtracts. Not part of the API's JSON.
+     */
+    @JsonIgnore
+    public BigDecimal changeFromFirst() {
+        return lastAmount.subtract(firstAmount);
+    }
+
+    /** That change as a percent of the first charge, one decimal; null when the first charge was 0. */
+    @JsonIgnore
+    public BigDecimal changePercentFromFirst() {
+        return Arithmetic.percent(changeFromFirst(), firstAmount);
+    }
 }

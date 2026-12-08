@@ -93,6 +93,31 @@ class FallbackAnswerTest {
         assertThat(e.check(FallbackAnswer.render(e.build())).grounded()).isTrue();
     }
 
+    /**
+     * Step 10-15 (docs/plans/phase-10.md §21.4): a series' change from its first to its last amount is printed as the
+     * tool computed it, and grounded; a series whose price never changed prints none.
+     */
+    @Test
+    void aRecurringSeriesPrintsItsChangeFromTheFirstAmount() {
+        Evidence e = new Evidence();
+        e.result(ToolName.GET_RECURRING_CHARGES, "{\"status\": \"ALL\", \"limit\": 25}",
+                new com.finalysis.chat.tool.view.RecurringView(null, "ALL", List.of(
+                        new com.finalysis.chat.tool.view.RecurringView.Series(e.cell("netflix"), "NETFLIX.COM",
+                                "CARD-1", "Subscriptions", "MONTHLY", "13.99", "9.99", "15.49", "5.50", "55.1",
+                                false, 120, "2016-10-05", "2026-09-05", "2026-10-05", "ACTIVE"),
+                        new com.finalysis.chat.tool.view.RecurringView.Series(e.cell("gym"), "FIXTURE GYM",
+                                "CARD-1", "Health", "MONTHLY", "30.00", "30.00", "30.00", "0.00", "0.0", true, 12,
+                                "2025-10-01", "2026-09-01", "2026-10-01", "ACTIVE")), false));
+
+        List<String> lines = FallbackAnswer.render(e.build()).lines().toList();
+
+        assertThat(lines.get(1)).startsWith("- NETFLIX.COM · CARD-1 · first 9.99 · typical 13.99 · last 15.49 · "
+                + "change 5.50 (55.1%) · 120 charges");
+        assertThat(lines.get(2)).startsWith("- FIXTURE GYM · CARD-1 · first 30.00 · typical 30.00 · last 30.00 · "
+                + "12 charges");
+        assertThat(e.check(FallbackAnswer.render(e.build())).grounded()).isTrue();
+    }
+
     @Test
     void longResultsAreCut() {
         Evidence e = new Evidence();

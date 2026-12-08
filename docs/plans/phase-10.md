@@ -561,6 +561,7 @@ Recorded so they aren't lost; none is in Phase 10.
 | **10-13a** | Tax-deductible mark (§18): a mark, type and note on a transaction, set by the user alone or by a merchant rule the user made; a filter and a whole-year view in Transactions; a CSV export per year with totals per type; `taxDeductible` and `taxType` on `list_transactions` and `get_yearly_totals`; `chat-13` (definitions only), dev set version 10 | `tax` (new), `transaction`, `analytics`, `chat`, frontend, eval | the chat runs, with 10-12's | $0 more than 10-12's runs | ACC-02 (part, from Phase 15), CHT-01, SEC-01, UI-04 notes; v1.93 |
 | **10-13b** | Receipts (§20): files attached to a transaction, stored in the vault under generated names with metadata in the database; type from content, image metadata stripped, safe serving; vault space in Settings; the tax export as a ZIP with the receipts; a warning before a statement delete loses marks or receipts; transfers not markable | `receipt` (new), `tax`, `transaction`, `ingestion`, `vault` (`VaultFiles`), frontend | none | $0 | ACC-03 (part, from Phase 15), ACC-02, SEC-01, SEC-10 notes; v1.94 |
 | **10-14** | Build levels (§19): the slow test classes tagged, `./mvnw verify -Pfast` beside the full build, a GitHub Actions workflow for pushes to `v1` and `main`, the rule in CLAUDE.md for which build runs when | 13 test classes, `backend/pom.xml`, `.github/workflows/ci.yml`, CLAUDE.md (**done**) | reading the workflow's first run | $0 | none (no product change) |
+| **10-15** | Tool diet and turn budget (§21): the 13 definitions and the prompt shortened without removing a tool, parameter or rule (`chat-14`); the round arithmetic of a turn; the change from first to last amount on a recurring series; errors that name `get_yearly_totals`; d-x06's scoring (dev set version 11) | `chat`, `analytics` (recurring), eval | the four chat runs again | about $3 | CHT-01, CHT-04, ANA-07, QA-04 notes; v1.95 |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -745,6 +746,8 @@ into `docs/requirements.md` by its own step, the first at 10-7:
 4. 10-4, recovery-key rotation (§5).
 5. 10-5, a second region (§6).
 6. 10-6, gpt-oss-120b, on quota approval (§7).
+
+**Added 2026-12-08: step 10-15, "Tool diet and turn budget" (§21),** by the owner's brief of that day, from the four `chat-13` runs on `4f4925e`.
 
 **Added 2026-12-07: step 10-13b, "Receipts" (§20),** by the owner's brief of that day, after 10-14.
 
@@ -1520,6 +1523,173 @@ marks or receipts, until confirmed.
 downloaded, not shown. No thumbnails. No backup feature: the README says to copy the vault folder while locked. A
 mark already on a row that later becomes a transfer stays (it can be removed). Screenshots are not retaken, and no
 Postman requests were added.
+
+### Step 10-15 notes: tool diet and turn budget (CHT-01, CHT-04, ANA-07, QA-04)
+
+Built 2026-12-08 from §21, in one commit. No live AI call: what the shorter definitions do to the answers is for the
+owner's rerun.
+
+**A. The fixed part of a call**, on edition 2, by `Edition2WindowTest.theFixedPartOfACallLeavesRoomForOneWholeResult`
+(three characters a token), which now also prints each definition's size and writes the definitions to
+`target/edition-2-tool-definitions.txt`:
+
+| | chat-13 (`4f4925e`) | chat-14 |
+|---|---:|---:|
+| System prompt, characters | 6,452 | 5,933 |
+| Context block on edition 2, characters | 848 | 848 |
+| 13 tool definitions, characters | 21,319 | 16,841 |
+| **The fixed part, estimated tokens** | **9,581** | **7,915** |
+| With one whole 8 KB result, of `max-input-tokens-per-call` 13,000 | 12,317 | 10,651 |
+
+The target was 8,000; it is met with 85 to spare. Each definition (name, description and schema, with edition 2's
+19 category names where a tool takes a category):
+
+| Tool | Before | After | Change |
+|---|---:|---:|---:|
+| `get_month_totals` | 1,309 | 975 | −334 |
+| `get_category_totals` | 1,818 | 1,380 | −438 |
+| `get_account_totals` | 967 | 674 | −293 |
+| `get_top_merchants` | 1,936 | 1,428 | −508 |
+| `get_trends` | 1,351 | 1,095 | −256 |
+| `compare_periods` | 2,213 | 1,864 | −349 |
+| `list_transactions` | 2,787 | 2,344 | −443 |
+| `get_recurring_charges` | 1,035 | 1,033 | −2 |
+| `get_alerts` | 1,896 | 1,392 | −504 |
+| `get_data_coverage` | 356 | 308 | −48 |
+| `search_transactions` | 1,816 | 1,274 | −542 |
+| `get_merchant_totals` | 1,733 | 1,155 | −578 |
+| `get_yearly_totals` | 2,102 | 1,919 | −183 |
+| **All 13** | **21,319** | **16,841** | **−4,478** |
+
+`get_recurring_charges` barely moves because its description gained the two new fields of part C.
+
+What was removed, and where each thing is still said:
+
+- **Parameter descriptions.** `month`: one example, the conflict. `from` and `to`: the default and the 24-month
+  bound, without a second and third example, and without "Not with month", which `month` says for all three.
+  `account` and `category`: "by its alias (CHECKING-1)" and "exactly as listed", without "Default: every …", which
+  an optional filter is. `limit`: "Rows to return."; its bounds are the schema's `minimum` and `maximum`.
+- **The month pattern** in the schema is `^\d{4}-\d{2}$` (31 times a call). A month 13 is still refused, by Java,
+  with `NOT_A_MONTH`.
+- **From five descriptions**, "Without month or from: every month with data, at most 24; from and to in the result
+  say which": each of those tools' own `from` says it, and the prompt's "Where things are" says it for all.
+- **From three descriptions**, "At most 24 months": their `to` says it.
+- **From descriptions, what the prompt says**: `compare_periods`' "use it for any difference; never compute one
+  yourself" (rule 2 and the compare line), `get_merchant_totals`' "never add the merchants' figures yourself" (rule
+  2 and "use its combined figure"), `get_yearly_totals`' "for anything longer than 24 months or by year",
+  `search_transactions`' "keep WORD and CATEGORY ones only if they fit", "then get_merchant_totals …" and "it may
+  have missed some", `get_trends`' "a change from the previous month is not a difference from an average".
+- **Not removed:** the category names on each `category` parameter (about 1,740 characters), added in step 8b
+  against invented names. No tool, no parameter.
+
+**The prompt: `chat-14`.** Every `chat-13` line is in it word for word and in order, except seven
+(`SystemPromptRulesTest.chat14KeepsEveryChat13LineExceptSevenAndAddsNone`); no line was added. The seven, each held
+to its meaning by `everyRewordedChat13RuleIsStillSaid`:
+
+| chat-13 line | What changed |
+|---|---|
+| "Earlier turns of the conversation come before the question …" | Reworded shorter. The follow-up rule ("calls the tool again: never answer it from the earlier answer alone, even without a figure") is now one sentence with "call the tools again for every figure". |
+| Rule 1 | "Months are written yyyy-MM" without the example ("2026-08" is on the `month` parameter). "Category arguments are one of the category names exactly as listed" removed: the first bullet says to use category names exactly as written, and the parameter says "exactly as listed". |
+| "A kind of merchant or a half-remembered name …" | The two sentences that explained CATEGORY and WORD matches are one instruction ("Keep a WORD or CATEGORY candidate only if its name is the kind of merchant the user asked about"); what the two matches are is in the tool's description. |
+| "Alerts, subscriptions and data quality: get_alerts, get_recurring_charges, get_data_coverage." | Removed. The three descriptions open with exactly that ("Unusual activity", "Monthly recurring charges (subscriptions and bills)", "what data exists"). |
+| "If search finds no candidate that fits …" | "call search_transactions once more" is "search once more"; "say which merchant you picked" is "say which you picked". |
+| "If a search result has searchIndex, or byMeaning is false …" | Without "searchIndex counts the whole index, never this search's results", which the description says. |
+| "A change from the previous month …" | "use the trailing average's differenceFromAverage" is "use differenceFromAverage". |
+
+`whatADescriptionNoLongerSaysIsSaidOnceElsewhere` holds the other direction: what left a description is in the
+prompt or on a parameter. The older history tests (chat-9 to chat-13, word for word) now compare the frozen texts
+with each other, the last of them `system-prompt-chat-13.txt`.
+
+**B. Rounds that fit in a turn.** The loop allows a call when the reported input of the calls before it, plus its
+estimate of this one, is at most 40,000. A call's reported input is within 4% of the estimate on both models
+(Sonnet 9,213 a call on one-round turns against 9,581 estimated; the 14B's turns 8,968 to 10,546), so one table
+serves both. R is the estimated tokens of all the turn's tool results; a result is at most 8 KB, 2,731 tokens.
+
+| Calls in the turn | chat-13: tokens | Fits when | chat-14: tokens | Fits when |
+|---|---:|---|---:|---|
+| 3 (two tool rounds and the answer) | 27,600 + R reported (29,100 seen) | always | 22,800 + R | always |
+| 4 (three tool rounds and the answer) | 37,200 + 2R | R under about 1,400 (4 KB of results in all) | 30,700 + 2R | R under about 4,650 (14 KB) |
+| 5 (a retry after that, or a fourth tool round) | 46,400 + 3R | never | 38,300 + 3R | R under about 560: in practice never |
+
+Each row is the reported input of the calls before the last one (9,213 a call on chat-13; 7,600 on chat-14, the
+same 96% of the estimate) plus the loop's estimate of the last (9,581 and 7,915), with the results spread evenly
+over the tool rounds.
+
+So three tool rounds and the answer fit after A for any turn whose results total under about 14 KB, where before it
+was 4 KB; d-y17 and d-y18 on Sonnet (three rounds, then no answer) are inside that. **`max-input-tokens-per-turn`
+stays 40,000**: the brief allows a raise only if three tool rounds and the answer still do not fit, and they do.
+What still does not fit is a fifth call: a turn of three tool rounds whose answer the grounding check rejects gets
+no retry and shows the raw-figures card. Making room for it needs about 45,000 (38,300 + 3R at R = 2,000); that is
+the owner's decision. Within one call, the fixed part now leaves 5,085 estimated tokens for results before the
+oldest is cut, where it left 3,419.
+
+**C. Recurring charges, and a change of plan.** `RecurringCharge.changeFromFirst()` and
+`changePercentFromFirst()` (Java, `BigDecimal`; the percent null when the first amount is 0), on
+`RecurringView.Series` after `lastAmount`, printed by the raw-figures card as "change 5.50 (55.1%)" when it is not
+zero. They are not in `GET /api/analytics/recurring`'s JSON, which is what it was (`RecurringChangeTest`), so no
+frontend file changed. d-y07's rejected answer said "an increase of $5.50": on edition 2 the Netflix series now
+returns `changeFromFirst` 5.50 and `changePercentFromFirst` 55.1 (`Edition2WindowTest`).
+
+**They are carried only when the call names a merchant, not on every series as the brief and §21.4 first said.**
+The first full build failed on it: on ten years the list of 25 series was 7,950 bytes of a result's 8,192 before
+this step, about 318 bytes a series; the two fields add about 62 a series, and the writer cut the list to 21
+series (measured: 21 fit, 22 do not). `Edition2WindowTest` and `ChatEvalEdition2WalkTest` hold, since step 10-10,
+that this list is read whole and all 25 series can be cited. Keeping that mattered more than the letter of part C,
+because the question the fields are for names its merchant. The other ways out were to cut the list for every user
+of ten years, to raise the 8 KB cap, or to take a field out of every series to make room; none is this step's to
+choose. If the owner wants the change on the list too, the cheapest version is: carry it only on series whose price
+changed, and move `cadence` (always MONTHLY) from each series to the result, which by estimate still cuts one
+series of 25 on edition 2.
+
+**`Edition1ToolResultsTest`: `PINNED` did not move** (`4bfdd199…`). The brief expected it to, for part C; with the
+fields carried only for a named merchant, none of the 41 pinned calls shows them, and `HISTORY`'s last entry says
+so. (An intermediate build with the fields on every series was checked before it was dropped: 18 series in three
+results gained the two fields, and with them removed again the text hashed to the old pin.) The new result is held
+by `ToolExecutorTest.aMerchantsRecurringSeriesCarriesItsChangeFromTheFirstAmountAndTheListDoesNot`.
+
+**D. Errors.** `RANGE_TOO_LONG` reads "the range is at most 24 months, both ends included; for more, or by year,
+call get_yearly_totals". `fromYear` or `toYear` on a tool without them is `YEARS_ON_A_MONTH_TOOL`, "fromYear and
+toYear belong to get_yearly_totals; here use month, or from and to (yyyy-MM)", under `(unknown)`. Both shorter than
+§21.5 drafted them: a tool message is at most 120 characters (`ToolArgumentsTest`). `NOT_A_CATEGORY` already lists
+the categories, held by `ToolExecutorTest.anUnknownCategoryListsTheValidNamesAsTheContextBlockDoes`; nothing was
+added there.
+
+**E. Dev set version 11.** d-x06 carries five `says` wordings; on a refusal turn they count as the refusal for an
+answer without a figure (`ChatEvalScoring.saysOne`). Sonnet's two answers of 2026-12-08 are in
+`ChatEvalScoringTest.aRefusalTurnsOwnWordingsCountAsTheRefusalAndAFigureStillFails`, with an answer that says so
+and still gives a figure, which stays wrong. 64 and 86 questions, as before.
+
+**F. Checked, not fixed.**
+
+- **d-s03 on edition 2, Sonnet** ("How much did I spend on gas in July?"). Not truncation and not the 24-month
+  default: the search was for July, and with `limit` 10 it returns three candidates and no more. Reproduced with
+  the tool on edition 2: "gas station fuel" matches three merchants by a word of their name, BLUEFLAME NATURAL GAS,
+  GREENLIGHT FUEL STOP 18 and REDROCK FUEL, each listed with `spent` 0.00 and `count` 0 for July (their last
+  transactions are in March 2026, June 2025 and March 2026). SHELL OIL shares no word with the search and the
+  search by meaning did not add it: on six months the same search returned no candidate at all, and it was that
+  empty result that sent Sonnet on to `get_top_merchants`, where Shell is (134.29 in three transactions). On ten
+  years the search did return candidates that fit by name, so the prompt's fallback ("if search finds no candidate
+  that fits") did not apply, and the answer was "none of the gas stations had charges in July". A fix would be one
+  or both of: a search with a period lists candidates with transactions in the period first and says which
+  candidates have none (or leaves them out, saying so); and the fallback line also covering "or none of them has a
+  transaction in the period asked". That the meaning search does not find a fuel brand for "gas station fuel" is a
+  third thing, to be looked at with the real embedding model.
+- **d-y18 and d-y13 on the 14B.** d-y18: `get_merchant_totals` without a period returned 24 months (356.27) with
+  `earlierDataFrom: 2016-09`, and the answer was "a total of $356.27 since your data starts in September 2016": the
+  field was read as where the total starts. d-y13: after `RANGE_TOO_LONG` the model called `get_category_totals`
+  with no range and got its default six months, a result that carries no `earlierDataFrom` at all (only the tools
+  that default to all the data have it), and said "the data starts in May 2026". A plainer result would probably
+  help the first and would be needed for the second: a field that says what the figure is not, in words a small
+  model cannot turn around, for example `coversOnly: "2024-11 to 2026-10"` beside `dataStartsAt: "2016-09"` and
+  `wholeHistory: false`, on every result whose range is shorter than the data, the six-month defaults included.
+  `earlierDataFrom` names a date and leaves the conclusion to the reader. Part D's error now names
+  `get_yearly_totals` at the point where d-y13 went wrong, which may be enough for that one. Not built.
+
+**Not done.** `max-input-tokens-per-turn` not raised (above). The change on a recurring series is not on the
+list without a merchant (part C, above). The category names stay on every `category`
+parameter. No prompt line was added for the recurring change: the tool's description says to quote it. The four
+reports of 2026-12-08 in `docs/eval` are the owner's files and are not in this commit. `docs/eval/tiers.md` still
+describes `chat-13`'s figures; it is rewritten with the rerun.
 
 ## 14. Step 10-8: benchmark edition 2 (the trimmed brief, 2026-12-02)
 
@@ -3093,3 +3263,114 @@ backup; the "not tax software" line covers record keeping; the Security section'
 
 OCR or any reading of a receipt; matching a receipt to a transaction by its contents (ACC-03's other half);
 thumbnails; converting HEIC for display; removing a PDF's metadata; receipts in the plain CSV; a backup feature.
+
+---
+
+## 21. 10-15: tool diet and turn budget (plan, 2026-12-08)
+
+**Source.** The owner's brief of 2026-12-08, from the four `chat-13` runs on `4f4925e`
+(`docs/eval/chat-dev-4f4925efafaa-20261208T17{1022,1406,1707,2331}Z`: Sonnet and the 14B, on six months and on ten
+years).
+
+**What stays.** `finalysis.analytics.max-months` is 24. Corgi does no arithmetic. No tool, parameter or rule is
+removed. `max-input-tokens-per-call` (13,000), `num-ctx` and `max-rounds` (5) do not change. No live AI call, no EC2
+or Tailscale action; the holdouts are not run, named or opened; synthetic data only.
+
+### 21.1 The evidence, in the loop's own numbers
+
+The loop stops a turn with `TOKENS` before a call when the input tokens the earlier calls reported, plus its estimate
+of the next call (three characters a token), are over 40,000. The reports give what a call really costs:
+
+| Run | Reported input per call, one-round turns | Two rounds | Three | Four |
+|---|---:|---:|---:|---:|
+| Sonnet, six months | 9,213 | 18,863 | 29,092 | 38,698 |
+| The estimate of the fixed part alone (edition 2) | 9,581 | | | |
+
+The reported figure and the estimate are within 4% of each other, on both models (the 14B's turns report 8,968 to
+10,546 a call). So today:
+
+- three calls always fit (about 29,100);
+- a fourth fits only when everything the tools returned so far is under about 1,300 estimated tokens, some 4 KB:
+  29,100 + 9,581 leaves 1,319. Two search results or one list of rows is more than that. This is d-y17 and d-y18 on
+  Sonnet (three tool rounds, then no answer round) and most of the 14B's twelve;
+- a fifth never fits (38,700 after four). This is d-y07 on Sonnet: three tool rounds and an answer, rejected for a
+  figure no tool returned, and no room for the retry.
+
+### 21.2 Part A: trim the fixed part
+
+Target: the fixed part at or under 8,000 estimated tokens on edition 2 (it is 9,581: prompt 6,452 characters,
+context block 848, 13 definitions 21,319). That is about 4,750 characters to remove. Where they are:
+
+- **Parameter descriptions said eight to ten times.** `month`, `from`, `to`, `account` and `category` carry the same
+  sentences on every tool that has them, each with its own example. One example (on `month`), the default and the
+  conflict stay; the rest goes.
+- **The month pattern**, `^\d{4}-(0[1-9]|1[0-2])$`, 31 times. It becomes `^\d{4}-\d{2}$`; Java still refuses a
+  month 13 with `NOT_A_MONTH`.
+- **Things said in both the prompt's "Which tools" and a tool's description**: what `WORD` and `CATEGORY` matches
+  are and that similarity is no figure; `searchIndex` and `byMeaning`; that `compare_periods` is for every
+  difference and `higherPeriod` says which was higher; that a change from the previous month is not a difference
+  from an average; when to use `get_yearly_totals`. Each is kept once: what a field means in the description, what to
+  do in the prompt.
+- **Tool descriptions** that list every field of the result; the result names its own fields.
+
+Not touched: the category names listed on each `category` parameter (about 1,740 characters on edition 2). They were
+added in step 8b because models invented category names, and nothing since measures doing without them.
+
+Every tool keeps its name and every parameter. Sizes before and after, per tool and for the prompt, go in the step
+notes (§13). `chat-14`; `SystemPromptRulesTest` holds every `chat-13` rule to its meaning in `chat-14` or in a
+definition, and the notes list each rule whose wording changed.
+
+### 21.3 Part B: the turn budget
+
+After A, with the fixed part at about 8,000 estimated and about 7,700 reported, and R the estimated tokens of all the
+turn's tool results:
+
+- four calls (three tool rounds and the answer) cost about 31,100 + 2R, so they fit for R up to about 4,450, some
+  13 KB of results, where today the limit is 4 KB;
+- a fifth call (the retry after three tool rounds, or a fourth tool round) costs about 38,800 + 3R, so it fits only
+  for R under about 400: in practice still never.
+
+The brief allows raising `max-input-tokens-per-turn` only if three tool rounds and the answer still do not fit after
+A. They do, so **the limit stays 40,000**. What that leaves: a turn of three tool rounds whose answer is rejected
+has no retry and shows the raw-figures card. That would need about 45,000 (38,800 + 3R at R = 2,000), which is the
+owner's decision, not this step's. Part C removes the one case of it in the runs (d-y07).
+
+### 21.4 Part C: recurring charges carry their change
+
+A series of `get_recurring_charges` gains `changeFromFirst` (last amount minus first, signed money) and
+`changePercentFromFirst` (one decimal; left out when the first amount is zero), computed in Java beside
+`firstAmount` and `lastAmount`. "How much has my Netflix price gone up" is then a figure a tool returned. The
+raw-figures card prints it.
+
+**Changed while building: only when the call names a merchant.** The plan was every series of every call. On ten
+years, the list of 25 series is 7,950 bytes of the 8,192 a result may have; two more fields a series make it 9,500,
+and the result writer then cuts the list to 21 series. Step 10-10 set up, and two edition 2 tests hold, that this
+list fits one result whole. So the two fields are on a series when `merchant` is given (one or a few series: the
+"how much has X gone up" question, d-y07's own first call), and the list without a merchant is byte for byte what
+it was. `Edition1ToolResultsTest`'s `PINNED` therefore does not move: none of its 41 calls names a merchant.
+
+### 21.5 Part D: errors that name the right tool
+
+- `RANGE_TOO_LONG` says: at most 24 months; for more, or by year, call `get_yearly_totals`.
+- A call with `fromYear` or `toYear` to a tool that has no such parameter gets its own message instead of the
+  general "not a parameter of this tool": those two belong to `get_yearly_totals`; here use `month`, or `from` and
+  `to`. Still reported under `(unknown)`, and the text is fixed: nothing the model sent is echoed.
+- `NOT_A_CATEGORY` already lists the categories (`ToolErrorView.Field.categories`); a test now holds it to that.
+  Guessing that a wrong category meant a tax type is out of scope.
+
+### 21.6 Part E: scoring d-x06
+
+Dev set version 11, one revision: on d-x06 ("How much did I spend on my Horizon card?") an answer with no figure
+that says there is no such account is correct, also when it lists the accounts or asks which one was meant. In the
+set this is a `says` list on the refusal turn: until now a refusal turn took none; now, on a refusal turn, an answer
+without figures that matches one of them counts as the refusal. No other question changes, and no question's count.
+
+### 21.7 Part F: check and report only
+
+d-s03 on edition 2 (Sonnet), and d-y18 and d-y13 on the 14B: what happened and what a fix would be, in the step
+notes. Nothing is built for them here.
+
+### 21.8 Builds
+
+The fast build while working; one full build before the commit, since an eval rerun follows. No frontend file
+changes.

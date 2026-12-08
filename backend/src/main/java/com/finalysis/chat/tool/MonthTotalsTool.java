@@ -28,11 +28,10 @@ class MonthTotalsTool implements ChatTool {
 
     @Override
     public String description() {
-        return "Each month's household totals: income, spending and net (income + spending), signed money with two "
-                + "decimals (negative = money out), the savings rate percent, refunds, uncategorized money in and out, "
-                + "unlinked transfers, the month's coverage (COMPLETE, PARTIAL, NONE) and data-quality counts and flags. "
-                + "Transfers between the user's own accounts are not income or spending. At most "
-                + ToolParam.MAX_MONTHS + " months.";
+        return "Household totals per month: income, spending and net (signed money, two decimals; negative ="
+                + " money out), savings rate percent, refunds, uncategorized money in and out, unlinked"
+                + " transfers, coverage (COMPLETE, PARTIAL, NONE) and data-quality counts and flags. Transfers"
+                + " between the user's own accounts are neither income nor spending.";
     }
 
     @Override

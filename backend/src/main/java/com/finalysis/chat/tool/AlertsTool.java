@@ -22,9 +22,9 @@ class AlertsTool implements ChatTool {
     static final int MAX_LIMIT = 20;
 
     private static final ToolParam TYPE = ToolParam.optional("type", new ToolParam.Choice(AlertType.class),
-            "Only this kind of alert. Default: every kind.");
+            "Only this kind of alert.");
     private static final ToolParam INCLUDE_DISMISSED = ToolParam.optional("includeDismissed", new ToolParam.Flag(),
-            "true: also alerts the user dismissed (marked dismissed). Default false.");
+            "true: also alerts the user dismissed.");
 
     private final AlertQueryService alerts;
     private final DataMonths dataMonths;
@@ -42,11 +42,9 @@ class AlertsTool implements ChatTool {
     @Override
     public String description() {
         return "Unusual activity, newest month first: category spikes, large transactions, possible duplicates, "
-                + "recurring price increases and new recurring charges. Each alert has its month, its basis (observed, "
-                + "baseline and threshold with units; amounts are positive magnitudes), typed details, up to 5 "
-                + "transactions and data flags; counts per type cover every match. Without month or from, it covers "
-                + "every month with data (at most " + ToolParam.MAX_MONTHS + "); from and to in the result say which "
-                + "months it covered.";
+                + "recurring price increases, new recurring charges. Each alert: its month, basis (observed, "
+                + "baseline, threshold, with units; amounts positive), typed details, up to 5 transactions, data "
+                + "flags; counts per type cover every match.";
     }
 
     @Override

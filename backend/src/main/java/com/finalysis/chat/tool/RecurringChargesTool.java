@@ -17,10 +17,10 @@ class RecurringChargesTool implements ChatTool {
 
     private static final ToolParam STATUS = ToolParam.required("status",
             new ToolParam.Choice(RecurringStatusFilter.class),
-            "ACTIVE: still charging; ENDED: stopped; ALL: both.");
+            "ACTIVE: still charging. ENDED: stopped. ALL: both.");
 
     static final ToolParam MERCHANT = ToolParam.optional("merchant", new ToolParam.Merchant(),
-            "Only this merchant's series, by its name, whatever status says.");
+            "Only this merchant's series, by name, whatever status says.");
 
     private final RecurringChargesService recurring;
 
@@ -35,11 +35,12 @@ class RecurringChargesTool implements ChatTool {
 
     @Override
     public String description() {
-        return "Monthly recurring charges (subscriptions and bills) found in all the data: merchant, account alias, "
-                + "category, typicalAmount, firstAmount and lastAmount (positive = money out), whether the price is "
-                + "fixed, how many charges, first and last date, the next expected date and status (ACTIVE or ENDED). "
-                + "Newest first, at most " + MAX_LIMIT + "; truncated says there are more. With merchant: that "
-                + "merchant's series, however old.";
+        return "Monthly recurring charges (subscriptions and bills) in all the data: merchant, account alias, category, "
+                + "typicalAmount, firstAmount, lastAmount (positive = money out), fixedPrice, occurrences, first and "
+                + "last date, next expected date and status (ACTIVE or ENDED). Newest first, at most " + MAX_LIMIT
+                + "; truncated says there are more. With merchant: its series, however old, each with "
+                + "changeFromFirst and changePercentFromFirst (last less first, computed: quote them for a price "
+                + "change).";
     }
 
     @Override
@@ -52,6 +53,6 @@ class RecurringChargesTool implements ChatTool {
     public ToolRead read(ToolArguments arguments) {
         return new ToolRead.Recurring(recurring.recurring(arguments.id("account"),
                 arguments.choice("status", RecurringStatusFilter.class).orElseThrow(), arguments.number("limit"),
-                arguments.text("merchant").map(List::of).orElse(List.of())));
+                arguments.text("merchant").map(List::of).orElse(List.of())), arguments.has("merchant"));
     }
 }

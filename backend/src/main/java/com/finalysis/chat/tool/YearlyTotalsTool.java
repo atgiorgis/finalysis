@@ -23,13 +23,12 @@ class YearlyTotalsTool implements ChatTool {
 
     static final ToolParam FROM_YEAR = ToolParam.optional("fromYear",
             new ToolParam.WholeNumber(YearlyTotalsService.MIN_YEAR, YearlyTotalsService.MAX_YEAR),
-            "First calendar year: 2017. Default: the year the data starts.");
+            "First calendar year (2017). Default: the year the data starts.");
     static final ToolParam TO_YEAR = ToolParam.optional("toYear",
             new ToolParam.WholeNumber(YearlyTotalsService.MIN_YEAR, YearlyTotalsService.MAX_YEAR),
-            "Last calendar year: 2025. Default: the latest year with data. At most " + YearlyTotalsService.MAX_YEARS
-                    + " years.");
+            "Last calendar year. Default: the latest with data. At most " + YearlyTotalsService.MAX_YEARS + " years.");
     static final ToolParam MERCHANTS = ToolParam.optional("merchants", new ToolParam.Merchants(),
-            "Only these merchants, 1 to " + ToolParam.Merchants.MAX_MERCHANTS + " names, together. Not with category.");
+            "Only these merchants together, 1 to " + ToolParam.Merchants.MAX_MERCHANTS + " names. Not with category.");
 
     private final YearlyTotalsService years;
 
@@ -44,13 +43,12 @@ class YearlyTotalsTool implements ChatTool {
 
     @Override
     public String description() {
-        return "Totals per calendar year over any number of years, with the total over the range already added "
-                + "up: spent and received (positive), each with its own count, net (signed) and count of both, for "
-                + "everything, one category, account "
-                + "or merchants together (merchants then gives each one's own total); transfers between the user's own "
-                + "accounts never count. For anything longer than "
-                + ToolParam.MAX_MONTHS + " months or by year. highestSpentYear and highestReceivedYear name the largest "
-                + "full year; partialYears lists the years with under 12 monthsWithData, which they leave out.";
+        return "Totals per calendar year over any number of years, and the range's total already added up: spent "
+                + "and received (positive), each with its count, net (signed) and count, for everything, one "
+                + "category, one account, or merchants together (merchants then lists each one's own total). "
+                + "Transfers between the user's own accounts never count. highestSpentYear and highestReceivedYear "
+                + "are the largest full years; partialYears lists the years with under 12 monthsWithData, which "
+                + "they leave out.";
     }
 
     @Override
