@@ -2833,6 +2833,27 @@ question), UI-04 (the filter). v1.93.
 - Known limitation, as for a category the user set: deleting a statement deletes its rows and their marks. A rule's
   marks come back when the statement is imported again; marks set one by one do not.
 
+### 18.9 10-13c: the compact tax section (2026-12-08)
+
+Frontend only: no API, database, tool or prompt change. In the transaction's sheet the tax section was always open
+(type, note, the merchant checkbox, the buttons) and made the sheet long.
+
+- **The tax section is one line**: "Tax deductible (marked by you)" with a radio pair, No and Yes. Unmarked: No,
+  and nothing else. Yes opens the type, the note, "Mark all from this merchant" and Save; nothing is saved before
+  Save, since a mark needs a type, and No closes it again. Marked: Yes with the type and note in a line and an Edit
+  control that opens the fields. No on a marked transaction removes the mark, after a confirmation when it has a
+  note, which goes with it. A transfer is the line, disabled, with the reason.
+- **Receipts are one line too**: the count and Attach. The list shows when the transaction has receipts; the file
+  and camera pickers when Attach is used.
+- **Accessibility.** Real radio inputs in a `fieldset` with a `legend`, so the arrow keys move between them. What
+  opens under each line is a region with `aria-live="polite"`, named, and pointed at by `aria-controls`; Edit and
+  Attach carry `aria-expanded`.
+- **The control under each row of the Transactions list is unchanged.**
+- **"Remove the mark"** is no longer a button in the sheet: choosing No is the way. "Remove the mark from all of
+  MERCHANT" stays, inside Edit, on a row a rule marked.
+- **Height of the sheet, unmarked transaction, layout check's fixture:** phone (375 px) 1,333 px before and 1,045
+  after; desktop (1280 px) 1,229 before and 897 after, which now fits the 900 px sheet without scrolling.
+
 ---
 
 ## 19. 10-14: build levels (2026-12-07)

@@ -2890,3 +2890,59 @@
   margin: var(--space-2) 0 0;
   font-size: 0.8125rem;
 }
+
+/* ---- the sheet's compact tax and receipts lines (step 10-13c) ---- */
+
+.tax-choice {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tax-choice legend {
+  float: left;
+  padding: 0;
+  margin-right: var(--space-3);
+  line-height: var(--touch-target);
+}
+.tax-choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+  margin-right: var(--space-3);
+}
+.tax-choice input[type='radio'] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.tax-choice:disabled {
+  color: var(--text-muted);
+}
+.tax-summary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tax-mark-detail > p,
+.tax-mark-detail .tax-mark-form {
+  margin-top: var(--space-2);
+}
+.tax-mark-detail .tax-mark-form > p {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+.receipt-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: var(--touch-target);
+  margin: 0;
+}

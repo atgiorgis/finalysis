@@ -42,12 +42,23 @@ async function section() {
 /** A generated file: a few bytes, never a real document. */
 const file = (name: string, type: string) => new File([new Uint8Array([1, 2, 3])], name, { type })
 
-test('a transaction without receipts says so, asks the API for nothing, and offers files and the camera', async () => {
+test('a transaction without receipts is one line: the count and Attach, which opens files and the camera', async () => {
+  const user = userEvent.setup()
   const { requests } = renderApp(`/transactions?month=2026-09&txn=${TXN.id}`, routes(TXN))
   const s = await section()
 
-  expect(s.getByText('No receipts attached.')).toBeInTheDocument()
+  expect(s.getByText('No receipts')).toBeInTheDocument()
   expect(requests).not.toContain(LIST)
+  const more = s.getByRole('region', { name: 'Receipt details' })
+  expect(more).toBeEmptyDOMElement()
+  expect(more).toHaveAttribute('aria-live', 'polite')
+  const attach = s.getByRole('button', { name: 'Attach' })
+  expect(attach).toHaveAttribute('aria-expanded', 'false')
+  expect(attach).toHaveAttribute('aria-controls', more.id)
+  expect(s.queryByLabelText('Attach files')).not.toBeInTheDocument()
+
+  await user.click(attach)
+  expect(s.getByRole('button', { name: 'Close' })).toHaveAttribute('aria-expanded', 'true')
   const files = s.getByLabelText('Attach files')
   expect(files).toHaveAttribute('type', 'file')
   expect(files).toHaveAttribute('multiple')
@@ -62,12 +73,14 @@ test('a transaction without receipts says so, asks the API for nothing, and offe
   ).toBeInTheDocument()
 })
 
-test('the receipts are listed; an image opens in the viewer, a PDF is only a download', async () => {
+test('a transaction with receipts shows the count and the list; an image opens in the viewer, a PDF is only a download', async () => {
   const user = userEvent.setup()
   renderApp(`/transactions?month=2026-09&txn=${TXN.id}`, routes({ ...TXN, receiptCount: 2 }, [photo, invoice]))
   const s = await section()
 
+  expect(s.getByText('2 receipts')).toBeInTheDocument()
   const items = await s.findAllByRole('listitem')
+  expect(s.queryByLabelText('Attach files')).not.toBeInTheDocument()
   expect(items.map((li) => li.querySelector('.receipt-name')?.textContent)).toEqual([
     'IMG_4471.jpgJPEG image · 1.2 MB · added Oct 2, 2026',
     'invoice.pdfPDF · 88.4 KB · added Oct 2, 2026',
@@ -99,6 +112,7 @@ test('attaching sends each file by itself; what was stored is listed and a refus
   const listReads = () => requests.filter((r) => r === SEPTEMBER).length
   const before = listReads()
 
+  await user.click(s.getByRole('button', { name: 'Attach' }))
   await user.upload(s.getByLabelText('Attach files'), [file('IMG_4471.jpg', 'image/jpeg'), file('page.jpg', 'image/jpeg')])
 
   expect(await s.findByRole('status')).toHaveTextContent('1 receipt attached.')
@@ -108,7 +122,7 @@ test('attaching sends each file by itself; what was stored is listed and a refus
   expect(writes.map((w) => `${w.method} ${w.url}`)).toEqual([`POST ${LIST}`, `POST ${LIST}`])
   expect(writes.map((w) => ((w.body as FormData).get('file') as File).name)).toEqual(['IMG_4471.jpg', 'page.jpg'])
   expect(s.getAllByRole('listitem')).toHaveLength(1)
-  expect(s.queryByText('No receipts attached.')).not.toBeInTheDocument()
+  expect(s.getByText('1 receipt')).toBeInTheDocument()
   await vi.waitFor(() => expect(listReads()).toBeGreaterThan(before))
 })
 
@@ -132,7 +146,8 @@ test('deleting a receipt asks first, then deletes it and says its file went too'
 
   expect(writes).toEqual([{ method: 'DELETE', url: `${LIST}/41`, body: undefined }])
   expect(await s.findByRole('status')).toHaveTextContent('IMG_4471.jpg was deleted, and its file with it.')
-  expect(s.getByText('No receipts attached.')).toBeInTheDocument()
+  expect(s.getByText('No receipts')).toBeInTheDocument()
+  expect(s.queryByRole('listitem')).not.toBeInTheDocument()
 })
 
 test('the sentence for what was attached', () => {
