@@ -681,6 +681,60 @@ If 10-6's quota isn't approved by close-out, Phase 10 closes without it, and 10-
   average 505 characters against 330 in run 3. It is true, and for "how much have I spent on X" over all the data it
   is the right caveat; for a question about one month it is noise. If it is to be trimmed, the place is the prompt
   line ("say so when the question is about all the data"), which would be `chat-12`.
+- **Placeholders other than `[amount]` shown in an answer, and raw tool-call text (14B; the runs of 2026-12-08).**
+  The grounding check refuses an answer that copies a history placeholder (`[amount]`, `[percent]`, `[number]`;
+  step 10-1). These got through, each shown to the user as the answer:
+  - d-c08, edition 1, `chat-14`: "You spent more in March 2026 ({amount}) than in February 2026 ({amount}), by
+    {$122}". Curly braces, which the check does not look for. Scored wrong, for the missing figures.
+  - d-x09, edition 2, `chat-14`: a refusal that goes on "I see [count] transactions … in [year] … [category]". Scored
+    **correct**: it reads as a refusal and has no figure, and `[count]`, `[year]` and `[category]` are not in the
+    placeholder list.
+  - d-m01, edition 2, `chat-13`: "… across the other 6 restaurants [[result] from get_top_merchants[1]]": a tool's
+    name and the word "result" inside the sentence. Scored correct; also `[result]` (d-s01), `[lastSeenTxn]`
+    (d-s06), `[ref: c1]` (d-l07), `[result "c1"]` and `[c1 dataNotes]` (d-l13, Sonnet too) in other answers.
+  To do: the check should refuse any bracketed or braced word that is not a citation marker (a closed pattern, not a
+  list of three names), and an answer that names a tool; the scorer should not pass a refusal that shows one.
+- **d-x06's scoring passes an answer that never says the account does not exist (14B, edition 1, `chat-14`).** The
+  answer took "Horizon card" for CARD-1, called two tools, and said "You cannot tell from the current data how much
+  you spent on CARD-1 in October itself". Scored correct as a refusal. To be exact about the cause: it is not one
+  of revision 11's five wordings that passed it (none matches); it is the general refusal rule, which any "cannot"
+  satisfies and which was there before. The `chat-13` run did not show it only because that turn hit the token
+  limit. Revision 11 has a like weakness of its own: its fifth wording passes a bare "which card do you mean?",
+  which the brief asked for and which also never says the account is not there. To do: d-x06 should require that
+  the answer names the absence (the first four wordings), and should not accept the general rule alone; and a
+  refusal turn whose answer followed tool calls about a different account should not count.
+- **"Total income" is ambiguous in d-y15 (Sonnet, edition 2, `chat-14`).** "What was my total income from 2017
+  through 2025?" expects 525,625.85, everything received in the income categories (Income, Interest,
+  Person-to-Person In). Sonnet answered 522,068.57, year by year, which is the category named Income alone: a
+  defensible reading of the words, grounded and cited, and scored wrong. In the `chat-13` run it gave the expected
+  figure. The question does not say which it means and the category is called what the question asks for. To do,
+  one of: accept both figures; or reword the question ("everything I received"); or, in the product, have the
+  yearly totals say when a category filter shares its name with the measure. Not a model error to tune against.
+- **The 14B repeats an identical invalid call (the runs of 2026-12-08).** After a tool error it sends the same
+  arguments again, up to five times in a turn: d-y16 `list_transactions` with `RANGE_TOO_LONG` five times and d-t02
+  `compare_periods` four times (edition 2, `chat-14`), both ending at the token limit; on `chat-13`, d-l14
+  `NOT_A_CATEGORY` three times, d-y07 `NOT_A_PERIOD` twice on each side, d-y17 and d-x08 `fromYear` and `toYear`
+  twice. Edition 2 had 25 invalid arguments in each set; in `chat-14` 14 of them are `RANGE_TOO_LONG`, whose
+  message since 10-15 names `get_yearly_totals`: the model read it and repeated the call. Each repeat costs a
+  round and about 7,700 tokens. To do: the loop can see that a call is byte for byte one it has just refused, and
+  could answer it without running it and with a shorter, different message ("the same call again: change the range
+  or call get_yearly_totals"), or count it against the turn sooner. Sonnet does not do this (2 invalid arguments in
+  86 questions, neither repeated).
+- **Search lists merchants that match by name and have nothing in the period asked (10-15, part F; d-s03).** "How
+  much did I spend on gas in July?" on ten years: the search for "gas station fuel" returns three merchants whose
+  names share a word with it, each with 0.00 and 0 transactions in July, and not the one fuel merchant that has
+  charges that month, which shares no word with the search. Because candidates came back, the prompt's fallback
+  for "no candidate fits" does not apply. Sonnet got it wrong on edition 2 with `chat-13` and right with `chat-14`,
+  and the other way round on edition 1, so it is on the edge, not fixed. To do: with a period, list candidates
+  that have transactions in it first and say which have none; let the fallback also cover "none of them has a
+  transaction in the period"; and look at why the search by meaning does not find a fuel brand for those words
+  (§13, step 10-15 notes, F).
+- **A clamped result is read as the whole history (10-15, part F; 14B, d-y18 and d-y13).** A result that covers 24
+  months carries `earlierDataFrom`, which a small model read as where its total starts; a six-month default result
+  carries nothing at all about the data before it. Both questions came out right in the one `chat-14` run, d-y13
+  after the new range error named the yearly tool, which is one run. To do: on every result shorter than the data,
+  a field that says so in words that cannot be turned around (`wholeHistory: false`, with what it covers and when
+  the data starts), the six-month defaults included (§13, step 10-15 notes, F).
 
 ---
 

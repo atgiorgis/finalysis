@@ -83,7 +83,8 @@ supported GPU.
 
 ## Edition 2: the same models on ten years
 
-Phase 10 steps 10-8 and 10-10 (`docs/plans/phase-10.md` §14 and §15). One question: what changes when the same
+Phase 10 steps 10-8 and 10-10 (`docs/plans/phase-10.md` §14 and §15); the runs after steps 10-12 to 10-15, on a
+larger question set, are in ["After 10-12 to 10-15"](#after-10-12-to-10-15-chat-13-and-chat-14-2026-12-08) below. One question: what changes when the same
 models answer from ten years of data instead of six months? Two models on Cloud, Sonnet 4.6 and Ministral 3 14B, each
 on both editions, before and after the step that the first runs led to. Every number is from a report in this folder.
 
@@ -291,6 +292,98 @@ Thirteen tools and a longer prompt are more to read on every call. All four colu
 - **d-x06, "How much did I spend on my Horizon card?", both models, both editions, before and after:** there is no
   such card. Sonnet asks which card is meant, which the scorer does not count as a refusal; the 14B answers with
   another card's figures.
+
+### After 10-12 to 10-15: `chat-13` and `chat-14` (2026-12-08)
+
+Two sets of four runs on the same day, the same two models on both editions.
+
+- **`chat-13`, commit `4f4925e`, dev set version 10.** Everything since the 10-10 runs above: citations only for the
+  sources an answer marks, dates grounded, the prompt-leak guard and rule 8 (10-12); the tax-deductible mark, with
+  two new parameters on two tools and five new questions (10-13a).
+- **`chat-14`, commit `99fe110`, dev set version 11.** Step 10-15: the 13 tool definitions and the prompt
+  shortened (the fixed part of a call from 9,581 to 7,915 estimated tokens), errors that name `get_yearly_totals`,
+  the change on a merchant's recurring series, and d-x06's scoring revised.
+
+The set is 64 questions on edition 1 and 86 with `-Deval.edition=2` (the same 64 and 22 MULTI_YEAR ones), so
+these scores are **not on the same questions as the tables above** (60 and 75). Two of the 64 can't be right on
+edition 2 against edition 1's key (d-x03 and d-x08), so 84 of 86 is the most a model can score there.
+
+**Scoring.** Each column is as its report scored it. Version 11 changed one thing: on d-x06 ("How much did I spend
+on my Horizon card?") an answer without a figure that says there is no such account now counts. Sonnet gave that
+answer in all four of its runs, so its two `chat-13` scores would each be one higher under version 11; that score
+is in parentheses.
+
+**Sonnet 4.6**
+
+| | `chat-13` | `chat-14` |
+|---|---:|---:|
+| Edition 1, 64 questions | 63 (64) | 63 |
+| Edition 2, 86 questions | 82 (83) | 83 |
+| Edition 2: the 64, and the 22 MULTI_YEAR | 60 (61) and 22 | 62 and 21 |
+| Grounded on the first try: edition 1, edition 2 | 69 of 72, 82 of 94 | 69 of 72, 86 of 94 |
+| Raw-figures card shown: edition 1, edition 2 | 2, 5 | 0, 3 |
+| Token limit reached: edition 1, edition 2 | 1, 5 | 0, 1 |
+| Input tokens a call, cache included: edition 1, edition 2 | 9,442, 9,571 | 7,968, 8,119 |
+| Expected citations found: edition 1, edition 2 | 3 of 3, 7 of 7 | 3 of 3, 5 of 7 |
+| Cost: edition 1, edition 2 | $0.90, $1.33 | $0.84, $1.26 |
+| Report, edition 1 | [`chat-dev-4f4925efafaa-20261208T171022Z`](chat-dev-4f4925efafaa-20261208T171022Z.md) | [`chat-dev-99fe11030911-20261208T231159Z`](chat-dev-99fe11030911-20261208T231159Z.md) |
+| Report, edition 2 | [`chat-dev-4f4925efafaa-20261208T171707Z`](chat-dev-4f4925efafaa-20261208T171707Z.md) | [`chat-dev-99fe11030911-20261208T231838Z`](chat-dev-99fe11030911-20261208T231838Z.md) |
+
+Question by question, with d-x06 set aside: on edition 1 Sonnet lost d-s03 (gas in July) and nothing else moved; on
+edition 2 it gained d-s03 and lost d-y15 ("total income", below). So `chat-14` cost Sonnet nothing that the reports
+can show and gained it nothing in score: what it bought is the rest of the table. The raw-figures card went from 7
+turns to 3, the token limit from 6 turns to 1, and a call is about 1,450 tokens lighter. d-y07, d-y17 and d-y18,
+which `chat-13` answered only through the card, each stopped by the token limit, are answered by the model; d-y07
+in one tool round, from the change the recurring series now carries.
+
+**Ministral 3 14B. Each figure is a single run.**
+
+| | `chat-13` | `chat-14` |
+|---|---:|---:|
+| Edition 1, 64 questions | 47 | 53 |
+| Edition 2, 86 questions | 65 | 67 |
+| Edition 2: the 64, and the 22 MULTI_YEAR | 48 and 17 | 49 and 18 |
+| Grounded on the first try: edition 1, edition 2 | 55 of 72, 70 of 94 | 60 of 72, 69 of 92 |
+| Raw-figures card shown: edition 1, edition 2 | 13, 11 | 9, 14 |
+| Token limit reached: edition 1, edition 2 | 12, 5 | 3, 8 |
+| Another limit reached: edition 1, edition 2 | 0, 2 (tool calls) | 1, 1 (rounds) |
+| Invalid tool arguments: edition 1, edition 2 | 11, 25 | 4, 25 |
+| Turns with no answer: edition 1, edition 2 | 0, 0 | 0, 1 |
+| Input tokens a call: edition 1, edition 2 | 9,134, 9,224 | 7,617, 7,677 |
+| Expected citations found: edition 1, edition 2 | 2 of 3, 4 of 7 | 3 of 3, 4 of 7 |
+| Cost: edition 1, edition 2 | $0.31, $0.44 | $0.26, $0.36 |
+| Report, edition 1 | [`chat-dev-4f4925efafaa-20261208T171406Z`](chat-dev-4f4925efafaa-20261208T171406Z.md) | [`chat-dev-99fe11030911-20261208T231558Z`](chat-dev-99fe11030911-20261208T231558Z.md) |
+| Report, edition 2 | [`chat-dev-4f4925efafaa-20261208T172331Z`](chat-dev-4f4925efafaa-20261208T172331Z.md) | [`chat-dev-99fe11030911-20261208T232501Z`](chat-dev-99fe11030911-20261208T232501Z.md) |
+
+**How to read the 14B's columns.** No run here was repeated. On `9b90948` the same model, commit and data gave
+51, 58 and 53 of 72 ("Run-to-run movement", above): a spread of seven questions. So 65 to 67 on edition 2 is inside
+what one more run could give, in either direction, and says nothing by itself. 47 to 53 on edition 1 is larger than
+any spread measured on edition 1 (46 and 46), but edition 1 was only ever run once per commit, so that is one
+observation too. What moved underneath is larger than the totals show: on edition 1 ten questions went from wrong
+to right and four from right to wrong; on edition 2 ten and eight. Read as counts, not as trends:
+
+- On edition 1 the token limit was reached in 3 turns where it had been 12, and invalid arguments fell from 11 to 4.
+  That is what a lighter call was meant to do.
+- On edition 2 the token limit was reached in 8 turns where it had been 5, and the card was shown 14 times where it
+  had been 11. A lighter call left room for more rounds, and this model spent them: 14 of its 25 invalid arguments
+  are `RANGE_TOO_LONG`, the same call sent again after the error that now names `get_yearly_totals` (d-y16 sent it
+  five times, d-t02 four). The error's new wording did not change what the model did next.
+- d-y13, d-y18 and d-y22, three of the four 14B failures the step was written from, are right in this run; d-y17 is
+  still wrong.
+- One turn had no answer (d-m01's second turn, "ai-unavailable"), which also ended that dialogue a turn early.
+
+**Citations, and why "found" can go down (the A3 note).** Since step 10-12a a source is cited only when the answer
+marks it; a figure the answer quotes without a marker no longer earns its row a place in the list. The eval's
+"expected citations found" counts rows that must be among an answer's citations, so it now also measures whether
+the model marked them. Sonnet on edition 2 went from 7 of 7 to 5 of 7 between the two sets: d-y04 and d-y08 were
+answered correctly, with the right figures, and without a marker on the row the set expects. Nothing in 10-15
+touches citations; this is the model's marking, which varies run to run, on a rule that has been in force since
+10-12a. The owner accepted that cost when the rule was made (`docs/plans/phase-10.md` §13, step 10-12b notes). It
+is not a regression in what an answer is grounded on: both answers were grounded on the first try.
+
+**What these runs do not show.** Whether the trimming changed any answer for the worse on a question the set does
+not ask. Whether the 14B's edition 2 movement is the prompt or the day. Anything about Self-hosted or Local: all
+eight runs are on Cloud. The findings the runs left open are in `docs/plans/phase-10.md` §11, "Known issues".
 
 ### Carried forward from edition 1 without a rerun
 
