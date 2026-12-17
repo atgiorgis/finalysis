@@ -17,7 +17,7 @@ function fieldErrors(problem: ApiProblem): string[] {
  * Adds an account with the fields `POST /api/accounts` takes (name, institution, type, last four); `closedOn` is
  * never set here. The API validates; its refusal is shown as returned.
  */
-function AddAccountForm({ onAdded, onCancel }: { onAdded: (account: Account) => void; onCancel: () => void }) {
+export function AddAccountForm({ onAdded, onCancel }: { onAdded: (account: Account) => void; onCancel: () => void }) {
   const [name, setName] = useState('')
   const [institution, setInstitution] = useState('')
   const [type, setType] = useState<AccountType>('CHECKING')

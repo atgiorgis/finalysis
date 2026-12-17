@@ -33,7 +33,7 @@ function csvFile(name = 'transfers-northfield-checking_2026-05.csv') {
 /** Picks Northfield Bank Checking (id 1) and a file, ready to import. */
 async function chooseAccountAndFile(user: ReturnType<typeof userEvent.setup>, file = csvFile()) {
   await user.selectOptions(await screen.findByLabelText('Account'), '1')
-  await user.upload(screen.getByLabelText('Choose a file'), file)
+  await user.upload(screen.getByLabelText('Choose files'), file)
 }
 
 // ---------------------------------------------------------------------------- account picker
@@ -115,14 +115,14 @@ test('the privacy line under the drop zone says what leaves the machine', async 
   expect(PRIVACY_LINE).toBe(
     'The file is read on this computer. With cloud AI on, only merchant names and amounts leave it, for categorization.',
   )
-  expect(screen.getByLabelText('Choose a file')).toHaveAttribute('accept', '.ofx,.qfx,.csv,.txt,.pdf')
+  expect(screen.getByLabelText('Choose files')).toHaveAttribute('accept', '.ofx,.qfx,.csv,.txt,.pdf')
 })
 
-test('a chosen or dropped file shows its name and size; two at once are refused', async () => {
+test('a chosen or dropped file shows its name and size, as the single import; two at once start a batch', async () => {
   const user = userEvent.setup()
   renderApp('/import', ROUTES)
 
-  await user.upload(await screen.findByLabelText('Choose a file'), csvFile('statement.csv'))
+  await user.upload(await screen.findByLabelText('Choose files'), csvFile('statement.csv'))
   expect(screen.getByText('statement.csv')).toBeInTheDocument()
   expect(screen.getByText('· 38 bytes')).toBeInTheDocument()
 
@@ -130,9 +130,15 @@ test('a chosen or dropped file shows its name and size; two at once are refused'
   fireEvent.drop(zone, { dataTransfer: { files: [csvFile('april.csv')] } })
   expect(screen.getByText('april.csv')).toBeInTheDocument()
 
+  // One file never opens the batch list: the single import is as it was.
+  expect(screen.queryByTestId('batch-row')).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Account')).toBeInTheDocument()
+  expect(screen.getByLabelText('Choose files')).toHaveAttribute('multiple')
+
   fireEvent.drop(zone, { dataTransfer: { files: [csvFile('a.csv'), csvFile('b.csv')] } })
-  expect(screen.getByRole('alert')).toHaveTextContent('One file at a time')
-  expect(screen.queryByText('april.csv')).not.toBeInTheDocument()
+  // The file that was waiting joins the two (BatchImport.test.tsx has the batch itself).
+  expect(await screen.findByRole('heading', { name: 'Import 3 files' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Import' })).not.toBeInTheDocument()
 })
 
 test('import: one multipart part named file to the account’s imports, progress while it runs, then the result', async () => {

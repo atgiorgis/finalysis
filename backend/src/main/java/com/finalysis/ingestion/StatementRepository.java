@@ -1,6 +1,7 @@
 package com.finalysis.ingestion;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
@@ -51,4 +52,17 @@ public interface StatementRepository extends JpaRepository<Statement, Long> {
             select s from Statement s join fetch s.account
             where s.status = com.finalysis.ingestion.StatementStatus.NEEDS_REVIEW and s.reviewedAt is null""")
     List<Statement> findAwaitingReview();
+
+    /** Every statement's account id and file name, for the batch import's account suggestion (phase-10.md §22.2). */
+    @Query("select s.account.id, s.sourceFileName from Statement s")
+    List<Object[]> findFileNamesByAccount();
+
+    long countByIdIn(Collection<Long> ids);
+
+    /** Those of {@code ids} that wait in the review queue, as {@link #findAwaitingReview()} lists them. */
+    @Query("""
+            select count(s) from Statement s
+            where s.id in :ids and s.status = com.finalysis.ingestion.StatementStatus.NEEDS_REVIEW
+              and s.reviewedAt is null""")
+    long countAwaitingReview(@Param("ids") Collection<Long> ids);
 }

@@ -562,6 +562,7 @@ Recorded so they aren't lost; none is in Phase 10.
 | **10-13b** | Receipts (§20): files attached to a transaction, stored in the vault under generated names with metadata in the database; type from content, image metadata stripped, safe serving; vault space in Settings; the tax export as a ZIP with the receipts; a warning before a statement delete loses marks or receipts; transfers not markable | `receipt` (new), `tax`, `transaction`, `ingestion`, `vault` (`VaultFiles`), frontend | none | $0 | ACC-03 (part, from Phase 15), ACC-02, SEC-01, SEC-10 notes; v1.94 |
 | **10-14** | Build levels (§19): the slow test classes tagged, `./mvnw verify -Pfast` beside the full build, a GitHub Actions workflow for pushes to `v1` and `main`, the rule in CLAUDE.md for which build runs when | 13 test classes, `backend/pom.xml`, `.github/workflows/ci.yml`, CLAUDE.md (**done**) | reading the workflow's first run | $0 | none (no product change) |
 | **10-15** | Tool diet and turn budget (§21): the 13 definitions and the prompt shortened without removing a tool, parameter or rule (`chat-14`); the round arithmetic of a turn; the change from first to last amount on a recurring series; errors that name `get_yearly_totals`; d-x06's scoring (dev set version 11) | `chat`, `analytics` (recurring), eval | the four chat runs again | about $3 | CHT-01, CHT-04, ANA-07, QA-04 notes; v1.95 |
+| **10-16** | Bulk statement upload (§22): several files in one action on the Import tab, each with a suggested account the user can correct; imported one at a time through the existing import, in account and period order; one summary | `ingestion` (`check`, `totals`, `AccountSuggester`), `BatchImport.tsx`, the Import page | none | $0 | ING-04, UI-02 notes |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -1744,6 +1745,48 @@ list without a merchant (part C, above). The category names stay on every `categ
 parameter. No prompt line was added for the recurring change: the tool's description says to quote it. The four
 reports of 2026-12-08 in `docs/eval` are the owner's files and are not in this commit. `docs/eval/tiers.md` still
 describes `chat-13`'s figures; it is rewritten with the rerun.
+
+### Step 10-16 notes: bulk statement upload (ING-04, UI-02)
+
+Built 2026-12-17 as §22 plans it; requirements v1.96.
+
+**How the account is decided.** The user chooses it, as for a single import; the batch pre-fills each file from
+`POST /api/imports/check` (`AccountSuggester`, §22.2) and every file's account can be set or corrected in the list.
+
+**Backend.** Two reads, `POST /api/imports/check` and `GET /api/statements/totals`, with `ImportCheck`,
+`ImportTotals`, `AccountSuggester`, `AccountMatch` and three repository queries. `importStatement`, the writer, the
+listeners and `transfer` are unchanged.
+
+**Batch and one by one.** The batch is the single import's request once per file, by account and period, so it is
+the one-by-one import by construction. Transfer detection stays after each file: `BatchTransferDetectionTest` shows
+that once after the last file gives the same 18 links on the sample data and a different result with a rival
+deposit (§22.3). The cost is one detection run per file, on the query §19.5 lists as slow.
+
+**Choices made while building.**
+- The file button reads "Choose files" and the drop text names the whole page, also for one file.
+- A file waiting in the single import joins the batch when more files are added.
+- One question after the batch covers every imported file's original (`AfterBatch`); the Settings default is applied
+  once and deletion is confirmed once.
+- A CSV file whose account has no column mapping fails with that reason and a button that hands it to the single
+  import, where the mapping step is.
+- A PDF no layout recognizes is "held for review", a fourth outcome.
+- A link click mid-batch asks first through a capture listener, since the routes are declarative; the browser's
+  Back button is not caught.
+
+**Not done.** No Postman folder for the two endpoints. A file's period is not shown before an account is set when
+no account fits it. The 20-file limit is held by the page; the server limits the totals call to 20 ids.
+
+**New tests.** `AccountSuggesterTest` (11), `ImportCheckApiTest` (11), `BatchTransferDetectionTest` (2);
+`BatchImport.test.tsx` (11), `AfterBatch.test.tsx` (4); two layout checks, each at both sizes. Changed:
+`ImportPage.test.tsx` (two files at once start a batch), `AfterImport.test.tsx` (the picker takes several).
+
+**Counts.** Fast build 3,940 tests, 0 failures, 1 skipped (3,916 before: the 24 new ones), 5 min 27 s. Full build
+(`clean verify`) 4,047 tests, 0 failures, 1 skipped, 16 min 18 s. `Edition1ToolResultsTest` passed unchanged.
+Frontend 423 tests in 40 files (408 in 38 on the clean tree, measured before the step). Layout 192 checks: 191
+passed, 1 skipped (188 before). The two builds ran in one chain under one wake lock, each started with the load
+under 6 and after the 8080 and process check. Two slips on the way, both redone: the first layout run started at a
+load of 12 (its one failure, a 26 px select on the phone, was real and fixed; the rerun started under 5 and passed),
+and a fast build started right after it, at a load of 82, was stopped after a minute and run again in the chain.
 
 ## 14. Step 10-8: benchmark edition 2 (the trimmed brief, 2026-12-02)
 
@@ -3428,3 +3471,133 @@ notes. Nothing is built for them here.
 
 The fast build while working; one full build before the commit, since an eval rerun follows. No frontend file
 changes.
+
+---
+
+## 22. 10-16: bulk statement upload (plan, 2026-12-17)
+
+**Source.** The owner's brief of 2026-12-17: five to ten statement files for one month, imported in one action.
+
+**What stays.** The single-file import: one file dropped or chosen is today's flow, unchanged. The statement formats,
+the upload checks and the 10 MB limit per file. Corgi's tools and prompt. No folder picker, no ZIP, no background
+job. No live AI call, no EC2 or Tailscale action; the holdouts are not run, named or opened; synthetic data only.
+
+### 22.1 What the code does today (read before planning)
+
+- **The account is chosen by the user.** `POST /api/accounts/{id}/imports` takes the account in its path; the file
+  is then checked against it (`checkHints`: an OFX or PDF file's account type and last four must be the account's,
+  else 422 `account-mismatch`; a CSV file carries neither and is read with the account's saved column mapping).
+  Nothing detects the account. So brief B's second branch applies: pre-fill, and let the user correct.
+- **Each import is one request and one transaction** (`StatementImportWriter.write`, under the account's lock). After
+  it commits, three listeners run in order on `StatementImported`: transfer detection (10), merchant cleaning and
+  rules (20), the user's tax mark rules (30).
+- **Corgi is not started by an import**: `finalysis.ai.categorization.run-after-import` is false, so the listener's
+  request for the AI stage does nothing. A batch therefore starts no run either, with no code for it.
+- **The vault gate unmounts the app** on any 423 (`VaultGate`): a page's state does not survive a lock.
+- **The routes are declarative** (`<Routes>`), so the router's own navigation blocker is not available.
+
+### 22.2 Part A and B: the batch list and each file's account
+
+One file with an empty batch is the single import. Several files at once (the file control now accepts several, and
+the whole Import page is a drop target), or a file added while a batch is listed, make a batch: at most 20 files;
+the ones over 20 are left out and the page says how many. The same file chosen twice is listed once.
+
+For each file the page asks a new read-only endpoint, `POST /api/imports/check` (multipart `file`, optional
+`accountId`), which writes nothing:
+
+| Field | Meaning |
+|---|---|
+| `format` | the parser that would read it |
+| `accountId`, `matchedBy` | the account suggested (no `accountId` sent) or checked (sent); `matchedBy` only for a suggestion |
+| `periodStart`, `periodEnd`, `transactionCount` | as the import would read them, when it can |
+| `alreadyImported` | the statement this same file already is, with its account |
+| `problem` | what the import into that account would refuse (`account-mismatch`, `mapping-required`, `mapping-mismatch`, `parse-error`, ...), as slug, title and detail |
+
+A file no import could take (wrong type, too large, an encrypted PDF) is refused as the import refuses it, and the
+row shows that refusal.
+
+**The suggestion** (`AccountSuggester`, plain Java, bank-agnostic: it reads no bank name):
+
+1. Accounts the import would refuse for this file are out (the file's type and last four against the account's,
+   through the import's own check).
+2. *Contents.* An account whose last four the file states, or, for a CSV file, whose saved mapping reads this
+   file's header. Exactly one such account: it is suggested (`CONTENT`). Several: only they stay in the running.
+3. One account left in the running: it is suggested (`CONTENT`, or `ONLY_ACCOUNT` when the vault has one account).
+4. *The last four in the name* (`LAST_FOUR_IN_NAME`): as a whole run of digits, for exactly one account.
+5. *An earlier statement's file name* (`EARLIER_FILE_NAME`): the name equals an earlier statement's of exactly one
+   account once every run of digits is replaced by a placeholder (`checking_2026-05.csv` and
+   `checking_2026-04.csv`).
+6. *The account's name in the file name* (`ACCOUNT_NAME`): the account with the most of its name's words in the
+   file name, when one account has strictly the most.
+7. Otherwise no suggestion: the user chooses.
+
+The list shows, per file: name and size, an account select (pre-filled, with the reason in words), the period or
+"read at import", what is already known (already imported; a problem), and Remove. "Add an account" is the same
+form as today. Changing a file's account checks it again against that account. Import is disabled until every file
+has an account and no check is running.
+
+### 22.3 Part C: importing
+
+The page imports the files one at a time through `POST /api/accounts/{id}/imports`, unchanged, ordered by account
+(the order of the account list), then by period start, oldest first (a file whose period is not known last, by
+name). Since it is the single import called N times, a batch is by construction the same as importing its files one
+by one in that order.
+
+- A refusal or a failed request marks that file and the batch goes on.
+- 409 `already-imported` is the outcome "duplicate", with the statement it already is; not an error.
+- 202 (a PDF no layout recognizes) is the outcome "held for review", as a single import.
+- **No pause per file.** A single import can end in three follow-ups: the statement needs review; the file itself
+  (keep a copy in the vault, delete the original); a CSV account without a mapping. In a batch: the review queue
+  below the summary covers the first, as it already lists every statement to review; one question after the batch
+  covers every imported file's original (the Settings default applied once, deletion confirmed once); a file whose
+  account needs a mapping fails with that reason and a button that hands it to the single import, where the mapping
+  step is.
+- **Transfer detection stays per file.** Detection after the last file only is *not* always the same as detection
+  after each file, so by the brief it is left as it is. The counterexample: a withdrawal in checking, the matching
+  deposit in savings A, and a second equal deposit in account B within the window. File by file, the first two
+  link when the second arrives, and B's deposit later shows as a rival of that link. Detected once at the end, the
+  withdrawal has two candidate deposits in two accounts, nothing is linked, and all three wait in the review
+  queue: a different `is_transfer`, so different spending totals. `BatchTransferDetectionTest` holds both halves:
+  the counterexample differs, and on the sample data (no such rivals) the two give the same links.
+  Merchant cleaning, rules and tax rules are per statement already and look across no accounts.
+- **Corgi** is not started (§22.1). The Overview's notice appears as after any import.
+
+### 22.4 Part D: progress and result
+
+While it runs: "Importing 3 of 8" with the file's name and a progress bar; the list shows each finished file's
+outcome as it lands. Leaving is warned about: the browser's own prompt on close or reload, and a confirmation on a
+click on any link of the app (the router cannot block navigation here, §22.1; the browser's Back button is not
+caught).
+
+At the end, per file: imported with its transaction count (and its status), duplicate, held for review, or failed
+with the reason. Then totals, which the page does not add up: `GET /api/statements/totals?ids=` returns the
+statements imported, their transactions and how many need review, counted in SQL. Links: each statement's
+transactions, the statements list, the review queue. "Try the failed files again" re-runs the failed ones only.
+
+**A failed request** (network error, a 5xx) fails that file only. If the server did import it and only the answer
+was lost, the retry reports it as a duplicate with its statement, which is true.
+
+**The vault locks, or the page is closed, part-way.** Every file already answered is committed and stays. The file
+in flight is either wholly imported or not at all (one transaction). The files after it never start. Nothing
+remembers the batch: the page comes back empty after the unlock. Choosing the same files again finishes the job:
+the ones already in are reported as duplicates, the rest are imported.
+
+### 22.5 Backend changes
+
+- `StatementImportService.check` and `ImportCheck`; `AccountSuggester`; `POST /api/imports/check`.
+- `StatementImportService.totals` and `ImportTotals`; `GET /api/statements/totals`.
+- Nothing in `importStatement`, the writer, the listeners or `transfer` changes.
+
+### 22.6 Tests
+
+| Part | Tests |
+|---|---|
+| Suggestion | `AccountSuggesterTest` (each rule, ties, an account the file rules out); `ImportCheckApiTest` (OFX by last four, CSV by mapping and by earlier file name, a mismatch on a chosen account, mapping required, already imported, a refused file, nothing written) |
+| Totals | `ImportTotalsApiTest` |
+| Same result | `BatchTransferDetectionTest` |
+| Page | `BatchImport.test.tsx`, `ImportPage.test.tsx` (one file is still the single import), a layout check |
+
+### 22.7 Builds
+
+Backend import code changes, so: the fast build and the area's classes while working, the frontend suites, and one
+full build before the commit. `Edition1ToolResultsTest` unchanged.

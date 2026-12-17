@@ -276,7 +276,7 @@ async function chooseFile(page: Page) {
       { name, getFile: async () => file, requestPermission: async () => 'granted', remove: async () => {} },
     ]
   }, { name: FILE.name, text: FILE.buffer.toString() })
-  await page.getByRole('button', { name: 'Choose a file' }).click()
+  await page.getByRole('button', { name: 'Choose files' }).click()
   await expect(page.getByText(FILE.name)).toBeVisible()
 }
 
@@ -329,6 +329,62 @@ test('import: the already-imported notice fits', async ({ page }, info) => {
   await importFile(page)
   await expect(page.getByText('Nothing was imported again.')).toBeVisible()
   await fitsAt375(page, info.project.name === 'phone')
+})
+
+/** Several synthetic files with long names through the app's own picker, as `chooseFile` does for one. */
+async function chooseBatch(page: Page) {
+  const names = [
+    'northfield-bank-checking-account-activity-export_2026-05-01_to_2026-05-31.csv',
+    'northfield-bank-savings-account-activity-export_2026-05-01_to_2026-05-31.csv',
+    'apex-visa-travel-card-statement-download_2026-05.csv',
+  ]
+  await page.evaluate((list) => {
+    ;(window as unknown as { showOpenFilePicker: unknown }).showOpenFilePicker = async () =>
+      list.map((name) => {
+        const file = new File(['Date\n'], name, { type: 'text/csv' })
+        return { name, getFile: async () => file, requestPermission: async () => 'granted', remove: async () => {} }
+      })
+  }, names)
+  await page.getByRole('button', { name: 'Choose files' }).click()
+  await expect(page.getByRole('heading', { name: 'Import 3 files' })).toBeVisible()
+}
+
+const BATCH_CHECK = {
+  format: 'csv',
+  accountId: 1,
+  matchedBy: 'EARLIER_FILE_NAME',
+  periodStart: '2026-05-01',
+  periodEnd: '2026-05-31',
+  transactionCount: 12,
+  problem: { type: 'urn:finalysis:problem:mapping-required', title: 'CSV mapping required', detail: 'x' },
+}
+
+test('import: a batch’s list, with long file names and a note on every row, fits', async ({ page }, info) => {
+  await mockApi(page, { '/api/imports/check': BATCH_CHECK })
+  await page.goto('/import')
+  await chooseBatch(page)
+  await expect(page.getByText('Suggested from an earlier statement’s file name.').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Import 3 files' })).toBeEnabled()
+  await fitsAt375(page, info.project.name === 'phone')
+  expect(await outsideTheirCard(page), 'controls inside their card').toEqual([])
+})
+
+test('import: a batch’s result, its totals and the question about the files fit', async ({ page }, info) => {
+  await mockApi(page, {
+    '/api/status': vaultStatus('UNLOCKED'),
+    '/api/imports/check': { ...BATCH_CHECK, problem: undefined },
+    '/api/accounts/1/imports': withStatus(201, fixtures.importNeedsReview),
+    '/api/statements/totals': { statements: 3, transactions: 36, needsReview: 3 },
+    '/api/imports/settings': { afterImport: 'ASK' },
+  })
+  await page.goto('/import')
+  await chooseBatch(page)
+  await page.getByRole('button', { name: 'Import 3 files' }).click()
+  await expect(page.getByRole('heading', { name: 'Batch import: the result' })).toBeVisible()
+  await expect(page.getByTestId('batch-totals')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Keep copies in the vault' })).toBeVisible()
+  await fitsAt375(page, info.project.name === 'phone')
+  expect(await outsideTheirCard(page), 'controls inside their card').toEqual([])
 })
 
 test('import: the add-account form fits', async ({ page }, info) => {

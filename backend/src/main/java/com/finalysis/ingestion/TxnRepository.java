@@ -18,6 +18,8 @@ public interface TxnRepository extends JpaRepository<Txn, Long> {
 
     long countByStatementId(long statementId);
 
+    long countByStatementIdIn(Collection<Long> statementIds);
+
     /** The statement's txns on a transfer link ({@code is_transfer}, kept by the V9 trigger). */
     @Query("select count(t) from Txn t where t.statement.id = :statementId and t.isTransfer = true")
     long countTransfersByStatementId(@Param("statementId") long statementId);

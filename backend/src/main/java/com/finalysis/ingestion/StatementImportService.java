@@ -2,6 +2,7 @@ package com.finalysis.ingestion;
 
 import com.finalysis.account.Account;
 import com.finalysis.account.AccountRepository;
+import com.finalysis.account.AccountType;
 import com.finalysis.api.InvalidField;
 import com.finalysis.api.InvalidRequestException;
 import com.finalysis.api.MoneyJson;
@@ -21,9 +22,11 @@ import com.finalysis.ingestion.pdf.PdfTextExtractor;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -50,6 +53,8 @@ public class StatementImportService {
 
     private static final Logger log = LoggerFactory.getLogger(StatementImportService.class);
     private static final String SUPPORTED_CURRENCY = "USD";
+    /** The most files in one batch import (docs/plans/phase-10.md §22.2); the page holds the same limit. */
+    static final int MAX_BATCH = 20;
     private static final InvalidField PERIOD_END_BEFORE_START = new InvalidField("periodEnd", "must not be before periodStart");
 
     private final AccountRepository accounts;
@@ -166,6 +171,166 @@ public class StatementImportService {
         }
         log.info("Previewed a {} file for account {}", preview.format(), accountId);
         return preview;
+    }
+
+    /**
+     * What an import of the file would do, and into which account (docs/plans/phase-10.md §22.2); writes nothing.
+     * A file no import could take is refused as the import refuses it. Otherwise: the statement it already is;
+     * or the account ({@code accountId}, or the one {@link AccountSuggester} suggests), with the period and row
+     * count the import into it would read, or the problem it would be refused with.
+     *
+     * @param accountId the account the user chose for the file, or null to have one suggested
+     */
+    @Transactional(readOnly = true)
+    public ImportCheck check(Long accountId, String fileName, byte[] bytes) {
+        Account chosen = accountId == null ? null : account(accountId);
+        CheckedFile checked = checkedFile(fileName, bytes);
+        ImportFile file = checked.file();
+        Optional<Statement> existing = statements.findByFileHash(file.sha256());
+        if (existing.isPresent()) {
+            return ImportCheck.alreadyImported(existing.get());
+        }
+
+        String format;
+        boolean usesCsvMapping;
+        UnparsedReason unrecognized = null;
+        AccountReading reading;
+        if (checked.kind() == FileKind.PDF) {
+            PdfDocumentText text = extract(file);
+            Optional<PdfStatementParser> pdfParser = selectPdf(text);
+            usesCsvMapping = false;
+            if (pdfParser.isEmpty()) {
+                format = ImportPreview.UNRECOGNIZED_PDF_FORMAT;
+                unrecognized = UnparsedReason.of(text);
+                reading = null;
+            } else {
+                format = pdfParser.get().id();
+                reading = byAccountType(account -> {
+                    ParseContext context = new ParseContext(account.getType());
+                    return parse(() -> pdfParser.get().parse(text, context), file, context, account);
+                });
+            }
+        } else {
+            StatementParser parser = select(file);
+            format = parser.id();
+            usesCsvMapping = parser.usesCsvMapping();
+            AccountReading parsing = account -> {
+                ParseContext context = new ParseContext(account.getType(),
+                        parser.usesCsvMapping() ? csvMappings.snapshot(account.getId()) : null);
+                return parse(() -> parser.parse(file, context), file, context, account);
+            };
+            reading = usesCsvMapping ? parsing : byAccountType(parsing);
+        }
+
+        AccountMatch matchedBy = null;
+        List<Account> all = chosen != null ? List.of(chosen) : accounts.findAll();
+        Map<Long, Attempt> attempts = new HashMap<>();
+        for (Account account : all) {
+            attempts.put(account.getId(), reading == null ? Attempt.NOT_READ : attempt(reading, account));
+        }
+        if (chosen == null) {
+            Map<Long, List<String>> earlierNames = new HashMap<>();
+            for (Object[] row : statements.findFileNamesByAccount()) {
+                earlierNames.computeIfAbsent((Long) row[0], id -> new ArrayList<>()).add((String) row[1]);
+            }
+            List<AccountSuggester.Candidate> candidates = all.stream()
+                    .sorted(Comparator.comparing(Account::getId))
+                    .map(account -> {
+                        Attempt attempt = attempts.get(account.getId());
+                        boolean read = attempt.parsed() != null;
+                        return new AccountSuggester.Candidate(account.getId(), account.getName(),
+                                account.getLastFour(),
+                                attempt.refusal() == null
+                                        || attempt.refusal().getProblem() != ImportProblem.ACCOUNT_MISMATCH,
+                                read && (usesCsvMapping || attempt.parsed().hints().lastFour() != null),
+                                earlierNames.getOrDefault(account.getId(), List.of()));
+                    })
+                    .toList();
+            Optional<AccountSuggester.Suggestion> suggestion = AccountSuggester.suggest(file.fileName(), candidates);
+            if (suggestion.isPresent()) {
+                matchedBy = suggestion.get().matchedBy();
+                long suggested = suggestion.get().accountId();
+                chosen = all.stream().filter(account -> account.getId() == suggested).findFirst().orElseThrow();
+            }
+        }
+
+        ImportCheck check;
+        if (chosen != null) {
+            Attempt attempt = attempts.get(chosen.getId());
+            ParsedStatement parsed = attempt.parsed();
+            check = new ImportCheck(format, chosen.getId(), matchedBy,
+                    parsed == null ? null : parsed.periodStart(), parsed == null ? null : parsed.periodEnd(),
+                    parsed == null ? null : parsed.txns().size(), null, unrecognized,
+                    attempt.refusal() == null ? null : ImportCheck.Problem.of(attempt.refusal()));
+        } else {
+            // No account: the period as the file states it, when every account's reading agrees on one.
+            List<ParsedStatement> read = attempts.values().stream().map(Attempt::parsed).filter(Objects::nonNull)
+                    .toList();
+            boolean onePeriod = !read.isEmpty() && read.stream().allMatch(p ->
+                    p.periodStart().equals(read.getFirst().periodStart())
+                            && p.periodEnd().equals(read.getFirst().periodEnd()));
+            check = new ImportCheck(format, null, null, onePeriod ? read.getFirst().periodStart() : null,
+                    onePeriod ? read.getFirst().periodEnd() : null, null, null, unrecognized, null);
+        }
+        log.info("Checked a {} file: account {}, {}", format, check.accountId() == null ? "none" : check.accountId(),
+                matchedBy == null ? "not suggested" : matchedBy);
+        return check;
+    }
+
+    /** Reads the file for one account as the import would, before the account's hints are checked. */
+    private interface AccountReading {
+        ParsedStatement read(Account account);
+    }
+
+    /** What reading the file for one account gave: the statement, the refusal, or neither (a PDF no layout reads). */
+    private record Attempt(ParsedStatement parsed, ImportRejectedException refusal) {
+        static final Attempt NOT_READ = new Attempt(null, null);
+    }
+
+    /** The reading and the hint check of an import into {@code account}; a refusal is the answer, not an error. */
+    private static Attempt attempt(AccountReading reading, Account account) {
+        try {
+            ParsedStatement parsed = reading.read(account);
+            checkHints(parsed.hints(), account);
+            return new Attempt(parsed, null);
+        } catch (ImportRejectedException refusal) {
+            return new Attempt(null, refusal);
+        }
+    }
+
+    /**
+     * A format that reads no CSV mapping knows the account only by its type, so the file is read once for each
+     * type, not once for each account.
+     */
+    private static AccountReading byAccountType(AccountReading reading) {
+        Map<AccountType, Attempt> byType = new HashMap<>();
+        return account -> {
+            Attempt attempt = byType.computeIfAbsent(account.getType(), type -> {
+                try {
+                    return new Attempt(reading.read(account), null);
+                } catch (ImportRejectedException refusal) {
+                    return new Attempt(null, refusal);
+                }
+            });
+            if (attempt.refusal() != null) {
+                throw attempt.refusal();
+            }
+            return attempt.parsed();
+        };
+    }
+
+    /**
+     * A batch's totals over the statements it imported (docs/plans/phase-10.md §22.4), counted in SQL.
+     *
+     * @throws InvalidRequestException for no ids, or more than a batch holds
+     */
+    @Transactional(readOnly = true)
+    public ImportTotals totals(List<Long> ids) {
+        if (ids == null || ids.isEmpty() || ids.size() > MAX_BATCH) {
+            throw new InvalidRequestException(List.of(new InvalidField("ids", "must be 1 to " + MAX_BATCH + " statement ids")));
+        }
+        return new ImportTotals(statements.countByIdIn(ids), txns.countByStatementIdIn(ids),
+                statements.countAwaitingReview(ids));
     }
 
     /** The account's statements, newest period first, optionally only those with {@code status}. */

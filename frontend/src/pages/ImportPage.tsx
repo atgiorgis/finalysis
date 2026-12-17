@@ -11,8 +11,10 @@ import {
 } from '../api'
 import AccountPicker from '../components/import/AccountPicker'
 import AfterImport from '../components/import/AfterImport'
+import BatchImport, { batchKey, type BatchFile } from '../components/import/BatchImport'
 import FileDrop from '../components/import/FileDrop'
 import type { PickedFile } from '../components/import/fileHandles'
+import { MAX_BATCH } from '../components/import/importText'
 import ImportResult, { type ImportResultState, type SignChoice } from '../components/import/ImportResult'
 import ReviewSections from '../components/import/ReviewSections'
 import StatementsList, { type StatementsByAccount } from '../components/import/StatementsList'
@@ -50,7 +52,8 @@ function useStatements(accounts: Account[], version: number): StatementsByAccoun
 
 /**
  * Import (UI-02, docs/plans/phase-7.md step 7d): pick or add an account, drop one statement file, import it and see
- * the result as the API returns it; every statement by account, with delete; and the review queue's statements,
+ * the result as the API returns it; several files at once are a batch, listed with each file's account and imported
+ * one after another (docs/plans/phase-10.md §22); every statement by account, with delete; and the review queue's statements,
  * uploads and transfer matches. Writes: an account, an import, a CSV mapping (the suggested one, when the API asks for
  * one), and the review and delete actions that already existed.
  */
@@ -61,6 +64,10 @@ export default function ImportPage() {
   const asked = params.get('account')
   const accountId = accounts.find((a) => String(a.id) === asked)?.id ?? null
   const [file, setFile] = useState<PickedFile | null>(null)
+  /** Several files chosen at once (docs/plans/phase-10.md §22); empty for the single import. */
+  const [batch, setBatch] = useState<BatchFile[]>([])
+  const [leftOut, setLeftOut] = useState(0)
+  const [batchRunning, setBatchRunning] = useState(false)
   /** The file just imported, for the choice of what happens to it (Phase 8 §7); dropped with the next import. */
   const [imported, setImported] = useState<{ statementId: number; picked: PickedFile } | null>(null)
   const [running, setRunning] = useState(false)
@@ -183,6 +190,38 @@ export default function ImportPage() {
     await runImport(accountId, file)
   }
 
+  /**
+   * Files for the batch: a file waiting in the single import joins them, the same file chosen twice is listed once,
+   * and the ones over the limit are left out and counted.
+   */
+  const addToBatch = (picked: PickedFile[]) => {
+    const all = [...batch]
+    for (const one of [...(file ? [file] : []), ...picked]) {
+      const key = batchKey(one.file)
+      if (!all.some((b) => b.key === key)) {
+        all.push({ key, picked: one })
+      }
+    }
+    setBatch(all.slice(0, MAX_BATCH))
+    setLeftOut(all.slice(MAX_BATCH).length)
+    setFile(null)
+    setResult(null)
+    setImported(null)
+  }
+
+  const clearBatch = () => {
+    setBatch([])
+    setLeftOut(0)
+    setBatchRunning(false)
+  }
+
+  /** A batch file whose account needs its CSV columns set up goes through the single import, which has that step. */
+  const importAlone = (target: number, picked: PickedFile) => {
+    selectAccount(target)
+    setFile(picked)
+    void runImport(target, picked)
+  }
+
   const added = (account: Account) => {
     dataChanged({ shell: true })
     selectAccount(account.id)
@@ -193,26 +232,33 @@ export default function ImportPage() {
       <h1>Import</h1>
       <section className="card" aria-labelledby="import-title">
         <h2 id="import-title">Import a statement</h2>
-        <AccountPicker accounts={accounts} accountId={accountId} onChange={selectAccount} onAdded={added} />
+        {batch.length === 0 && (
+          <AccountPicker accounts={accounts} accountId={accountId} onChange={selectAccount} onAdded={added} />
+        )}
         <FileDrop
-          file={file}
+          file={batch.length === 0 ? file : null}
+          many={batch.length > 0}
+          disabled={batchRunning}
           onFile={(f) => {
             setFile(f)
             setResult(null)
             setImported(null)
           }}
+          onFiles={addToBatch}
         />
-        <div className="import-actions">
-          <button
-            type="button"
-            className="button-primary"
-            disabled={running || accountId === null || file === null}
-            onClick={() => accountId !== null && file && void runImport(accountId, file)}
-          >
-            Import
-          </button>
-          {accountId === null && <span className="muted">Choose an account first.</span>}
-        </div>
+        {batch.length === 0 && (
+          <div className="import-actions">
+            <button
+              type="button"
+              className="button-primary"
+              disabled={running || accountId === null || file === null}
+              onClick={() => accountId !== null && file && void runImport(accountId, file)}
+            >
+              Import
+            </button>
+            {accountId === null && <span className="muted">Choose an account first.</span>}
+          </div>
+        )}
         {running && (
           <div className="import-progress" role="status">
             <progress aria-label="Importing" />
@@ -220,6 +266,22 @@ export default function ImportPage() {
           </div>
         )}
       </section>
+      {batch.length > 0 && (
+        <BatchImport
+          files={batch}
+          accounts={accounts}
+          leftOut={leftOut}
+          onRemove={(key) => {
+            setBatch((current) => current.filter((b) => b.key !== key))
+            setLeftOut(0)
+          }}
+          onClear={clearBatch}
+          onAccountAdded={() => dataChanged({ shell: true })}
+          onImportAlone={importAlone}
+          onRunning={setBatchRunning}
+          onImported={() => dataChanged({ shell: true })}
+        />
+      )}
       {result && <ImportResult result={result} saving={saving} saveError={saveError} onUseMapping={(sign) => void applySuggestedMapping(sign)} />}
       {imported && <AfterImport key={imported.statementId} statementId={imported.statementId} picked={imported.picked} />}
       <ReviewSections queue={queue} statements={statementsById} />

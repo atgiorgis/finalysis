@@ -183,18 +183,18 @@ test('Chromium: the app’s own picker gives the file with its handle', async ()
   const picker = vi.fn(async () => [original])
   vi.stubGlobal('showOpenFilePicker', picker)
   const onFile = vi.fn()
-  render(<FileDrop file={null} onFile={onFile} />)
+  render(<FileDrop file={null} onFile={onFile} onFiles={vi.fn()} />)
 
-  await user.click(screen.getByRole('button', { name: 'Choose a file' }))
+  await user.click(screen.getByRole('button', { name: 'Choose files' }))
 
   await waitFor(() => expect(onFile).toHaveBeenCalledWith({ file: FILE, handle: original }))
-  expect(picker).toHaveBeenCalledWith(expect.objectContaining({ multiple: false }))
+  expect(picker).toHaveBeenCalledWith(expect.objectContaining({ multiple: true }))
 })
 
 test('a drop shows the file at once and adds its handle when the browser gives one', async () => {
   const { original } = handle()
   const onFile = vi.fn()
-  render(<FileDrop file={null} onFile={onFile} />)
+  render(<FileDrop file={null} onFile={onFile} onFiles={vi.fn()} />)
 
   fireEvent.drop(screen.getByTestId('drop-zone'), {
     dataTransfer: { files: [FILE], items: [{ getAsFileSystemHandle: async () => original }] },

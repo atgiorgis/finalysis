@@ -66,6 +66,23 @@ public class StatementController {
         return imports.preview(accountId, file.getOriginalFilename(), file.getBytes());
     }
 
+    /**
+     * What an import of the file would do, and into which account, for the batch import's list
+     * (docs/plans/phase-10.md §22.2); writes nothing. Without {@code accountId} an account is suggested.
+     */
+    @PostMapping(path = "/api/imports/check", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ImportCheck check(@RequestPart("file") MultipartFile file,
+                             @RequestParam(required = false) Long accountId) throws IOException {
+        UploadCheck.checkSize(file.getSize());
+        return imports.check(accountId, file.getOriginalFilename(), file.getBytes());
+    }
+
+    /** A batch's totals over the statements it imported, counted in SQL (docs/plans/phase-10.md §22.4). */
+    @GetMapping("/api/statements/totals")
+    public ImportTotals totals(@RequestParam List<Long> ids) {
+        return imports.totals(ids);
+    }
+
     /** The account's statements, newest period first; {@code status} filters (ING-07's queue comes in 3c). */
     @GetMapping("/api/accounts/{accountId}/statements")
     public List<StatementListItem> list(@PathVariable long accountId,

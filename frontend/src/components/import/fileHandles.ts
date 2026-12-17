@@ -56,6 +56,48 @@ export async function pickWithHandle(extensions: string[]): Promise<PickedFile |
   }
 }
 
+/** Opens the browser's picker for one or several statement files; empty when the user cancels. */
+export async function pickManyWithHandle(extensions: string[]): Promise<PickedFile[]> {
+  const open = picker()
+  if (!open) {
+    return []
+  }
+  try {
+    const handles = await open({
+      multiple: true,
+      excludeAcceptAllOption: false,
+      types: [{ description: 'Statement files', accept: { 'application/octet-stream': extensions } }],
+    })
+    return Promise.all(handles.map(async (handle) => ({ file: await handle.getFile(), handle })))
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') {
+      return []
+    }
+    throw e
+  }
+}
+
+/**
+ * The handles behind several dropped files, in the order of `files`, null where the browser offers none. Asked for
+ * during the drop event itself, as for one file; an item that is not a file (dragged text) has no handle.
+ */
+export function handlesFromDrop(
+  items: DataTransferItemList | undefined,
+  count: number,
+): Promise<(OriginalFile | null)[]> {
+  const fileItems = items ? Array.from(items).filter((item) => item.kind === 'file') : []
+  if (fileItems.length !== count) {
+    return Promise.resolve(Array.from({ length: count }, () => null))
+  }
+  return Promise.all(
+    fileItems.map((item) => {
+      const getHandle = (item as unknown as { getAsFileSystemHandle?: () => Promise<OriginalFile | null> })
+        .getAsFileSystemHandle
+      return typeof getHandle === 'function' ? getHandle.call(item).catch(() => null) : Promise.resolve(null)
+    }),
+  )
+}
+
 /**
  * The handle behind a dropped file, where the browser offers one. Must be asked for during the drop event itself;
  * the promise may settle later.

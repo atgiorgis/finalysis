@@ -935,6 +935,20 @@ export const imports = {
     }
     return res.json()
   },
+  /**
+   * What an import of the file would do, for the batch list (phase-10.md §22.2); writes nothing. Without an account
+   * the API suggests one. A file no import could take throws its problem.
+   */
+  check: async (file: File, accountId?: number): Promise<ImportCheck> => {
+    const query = accountId === undefined ? '' : `?accountId=${accountId}`
+    const res = await apiFetch(`/api/imports/check${query}`, { method: 'POST', body: fileBody(file) })
+    if (!res.ok) {
+      throw await problemOf(res)
+    }
+    return res.json()
+  },
+  /** A batch's totals over the statements it imported, counted by the API. */
+  totals: (statementIds: number[]) => getJson<ImportTotals>(`/api/statements/totals?ids=${statementIds.join(',')}`),
   /** Saves a mapping for an account that has none (201); the page never replaces a used one. */
   saveMapping: (accountId: number, mapping: CsvMapping) =>
     send<unknown>('PUT', `/api/accounts/${accountId}/csv-mapping`, mapping),
@@ -967,6 +981,32 @@ export const imports = {
   },
   settings: () => getJson<{ afterImport: AfterImport }>('/api/imports/settings'),
   saveSettings: (afterImport: AfterImport) => send<null>('PUT', '/api/imports/settings', { afterImport }),
+}
+
+/** Why the API suggested an account for a file (`AccountSuggester`). */
+export type AccountMatch = 'CONTENT' | 'ONLY_ACCOUNT' | 'LAST_FOUR_IN_NAME' | 'EARLIER_FILE_NAME' | 'ACCOUNT_NAME'
+
+/** `POST /api/imports/check`: what an import of one file would do; absent members are unknown or don't apply. */
+export interface ImportCheck {
+  format: string
+  /** The account suggested (with `matchedBy`) or the one sent. */
+  accountId?: number
+  matchedBy?: AccountMatch
+  periodStart?: IsoDate
+  periodEnd?: IsoDate
+  transactionCount?: number
+  alreadyImported?: { statementId: number; accountId: number }
+  /** Why a PDF would be held for review instead of imported. */
+  unrecognized?: UnparsedReason
+  /** What the import into `accountId` would be refused with. */
+  problem?: { type: string; title: string; detail: string }
+}
+
+/** `GET /api/statements/totals`: a batch's statements, their transactions and the ones to review, counted in SQL. */
+export interface ImportTotals {
+  statements: number
+  transactions: number
+  needsReview: number
 }
 
 /** What happens to a statement file after a successful import (Phase 8 §7); ASK offers the choices each time. */

@@ -68,6 +68,7 @@ const NAME_IN_A_FILE = /Finalysis/
 const SAYS_THE_SHORT_NAME = [
   'components/chat/ChatTurnView.tsx',
   'components/corgi/CorgiSettings.tsx',
+  'components/import/AfterBatch.tsx',
   'components/import/AfterImport.tsx',
   'components/import/AfterImportSettings.tsx',
   'pages/GoalsPage.tsx',

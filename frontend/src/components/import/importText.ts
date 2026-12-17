@@ -11,6 +11,9 @@ export const PRIVACY_LINE =
 export const ACCEPTED = '.ofx,.qfx,.csv,.txt,.pdf'
 export const ACCEPTED_TEXT = 'OFX, QFX, CSV, TXT or PDF, up to 10 MB. Scanned images can’t be read yet.'
 
+/** The most files in one batch import (the backend's `StatementImportService.MAX_BATCH`). */
+export const MAX_BATCH = 20
+
 export const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
   { value: 'CHECKING', label: 'Checking' },
   { value: 'SAVINGS', label: 'Savings' },

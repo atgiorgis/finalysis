@@ -132,7 +132,7 @@ test('the Import result offers it when the uncategorized count is above zero', a
           : undefined,
   )
   await user.selectOptions(await screen.findByLabelText('Account'), '1')
-  await user.upload(screen.getByLabelText('Choose a file'), new File(['x'], 'a.csv', { type: 'text/csv' }))
+  await user.upload(screen.getByLabelText('Choose files'), new File(['x'], 'a.csv', { type: 'text/csv' }))
   await user.click(screen.getByRole('button', { name: 'Import' }))
 
   const result = await screen.findByRole('region', { name: 'Imported a.csv' })
