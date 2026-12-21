@@ -825,7 +825,9 @@ class AiCategorizerTest {
         assertThat(result.txnsRemaining()).isEqualTo(2);
         assertThat(storedWithoutTime("tearoom")).as("not for review: the next run retries").isEqualTo(UNTOUCHED);
         assertThat(output).contains("AI categorization call failed (java.lang.IllegalStateException)");
-        assertThat(output).doesNotContain("Throttled", "TEAROOM", "18.40");
+        // The amount with its sign, as the message has it: "18.40" alone is also in a log timestamp (10:29:18.409),
+        // which failed this test about one run in a few hundred. No timestamp has "-18." (after a day comes "T").
+        assertThat(output).doesNotContain("Throttled", "TEAROOM", "-18.40");
 
         model.answering(sensible(SURE), 300, 40);
         assertThat(categorizer.run(false).txnsCategorized()).isEqualTo(2);
