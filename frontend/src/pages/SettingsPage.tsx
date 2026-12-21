@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { reads, type AiStatus, type ChatDailyUsage } from '../api'
 import { AI_NAME, costText } from '../corgi'
 import CorgiSettings from '../components/corgi/CorgiSettings'
+import McpSettings from '../components/mcp/McpSettings'
 import { formatCount, formatDate, formatMoney, formatMonth } from '../format'
 import { useShellData } from '../shell/ShellData'
 import PhoneAccessSettings from '../vault/PhoneAccessSettings'
@@ -66,7 +67,8 @@ function UsageSection({ usage, error, ai }: { usage: ChatDailyUsage | null; erro
 
 /**
  * Settings: the vault first (editable since Phase 8 step 3: auto-lock, password, Lock now), then where Corgi runs
- * (Phase 9: a choice, switched without a restart) and the chat costs, read-only (docs/plans/phase-7.md §2.8).
+ * (Phase 9: a choice, switched without a restart) and the chat costs, read-only (docs/plans/phase-7.md §2.8). Last,
+ * the MCP server's switch for outside AI clients (Phase 10 step 10-18), off by default.
  */
 export default function SettingsPage() {
   const { status } = useShellData()
@@ -89,6 +91,7 @@ export default function SettingsPage() {
       <p className="muted">{AI_NAME}’s models and the spending limits below are set in the backend’s configuration.</p>
       {status && <CorgiSettings ai={status.ai} />}
       <UsageSection usage={usage} error={error} ai={status?.ai ?? null} />
+      <McpSettings />
     </section>
   )
 }

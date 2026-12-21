@@ -15,6 +15,10 @@ import type {
   DashboardResponse,
   DrillDownResponse,
   ReceiptStorage,
+  McpCallsPage,
+  McpRefusalsPage,
+  McpStatus,
+  McpSummary,
   MerchantTotalsResponse,
   MonthlyTotalsResponse,
   RecurringChargesResponse,
@@ -269,6 +273,110 @@ export function fetchFrom(routes: Record<string, unknown>) {
     }
     return Response.json(body)
   }
+}
+
+/** `GET /api/mcp/status` as it is by default: allowed, off, nothing called or refused (hand-written). */
+export const mcpOffFixture: McpStatus = {
+  allowed: true,
+  enabled: false,
+  enabledAt: null,
+  endpoint: '/mcp',
+  address: 'http://127.0.0.1:8080/mcp',
+  lastCallAt: null,
+  refusedSinceSeen: 0,
+}
+
+/** The server on, with a call made and three requests refused since the list was last opened. */
+export const mcpOnFixture: McpStatus = {
+  ...mcpOffFixture,
+  enabled: true,
+  enabledAt: '2026-10-20T09:15:00-04:00',
+  lastCallAt: '2026-10-23T14:05:31.25-04:00',
+  refusedSinceSeen: 3,
+}
+
+/** `GET /api/mcp/calls`: made-up calls of two made-up clients, one without a name, one with long arguments. */
+export const mcpCallsFixture: McpCallsPage = {
+  clientNameIs: 'SELF_REPORTED',
+  page: 1,
+  pages: 3,
+  size: 50,
+  total: 124,
+  previousPage: null,
+  nextPage: 2,
+  calls: [
+    {
+      id: 41,
+      calledAt: '2026-10-23T14:05:31.25-04:00',
+      clientName: 'example-coding-assistant/2.1 (darwin; arm64) a-long-client-name-that-has-to-wrap-on-a-phone',
+      tool: 'search_transactions',
+      arguments: `{"query":"${'coffee and groceries near the office '.repeat(12)}","from":"2026-08","to":"2026-10"}`,
+      argumentsCut: true,
+      status: 'OK',
+      resultBytes: 7412,
+      embeddingRequest: true,
+    },
+    {
+      id: 40,
+      calledAt: '2026-10-23T14:05:02-04:00',
+      clientName: null,
+      tool: 'get_month_totals',
+      arguments: '{"nope":1}',
+      argumentsCut: false,
+      status: 'INVALID_ARGUMENTS',
+      resultBytes: 1,
+      embeddingRequest: false,
+    },
+    {
+      id: 39,
+      calledAt: '2026-10-22T08:00:00-04:00',
+      clientName: 'example-cli/0.9',
+      tool: 'get_data_coverage',
+      arguments: '{}',
+      argumentsCut: false,
+      status: 'OK',
+      resultBytes: 512,
+      embeddingRequest: false,
+    },
+  ],
+}
+
+export const mcpSummaryFixture: McpSummary = {
+  clientNameIs: 'SELF_REPORTED',
+  day: '2026-10-23',
+  callsToday: 2,
+  callsLast30Days: 124,
+  clients: [
+    {
+      clientName: 'example-coding-assistant/2.1 (darwin; arm64) a-long-client-name-that-has-to-wrap-on-a-phone',
+      callsToday: 1,
+      callsLast30Days: 1100,
+    },
+    { clientName: 'example-cli/0.9', callsToday: 0, callsLast30Days: 23 },
+    { clientName: null, callsToday: 1, callsLast30Days: 1 },
+  ],
+  tools: ['get_data_coverage', 'get_month_totals', 'search_transactions'],
+  lastCallAt: '2026-10-23T14:05:31.25-04:00',
+}
+
+/** `GET /api/mcp/refusals`: one of each reason. */
+export const mcpRefusalsFixture: McpRefusalsPage = {
+  clientNameIs: 'SELF_REPORTED',
+  page: 1,
+  pages: 2,
+  size: 50,
+  total: 56,
+  previousPage: null,
+  nextPage: 2,
+  kept: 1000,
+  refusals: [
+    { id: 6, refusedAt: '2026-10-23T13:00:05-04:00', reason: 'WRONG_TOKEN', clientName: 'example-cli/0.9' },
+    { id: 5, refusedAt: '2026-10-23T12:00:04-04:00', reason: 'LOCKED', clientName: 'example-cli/0.9' },
+    { id: 4, refusedAt: '2026-10-23T11:00:03-04:00', reason: 'ORIGIN', clientName: 'Mozilla/5.0 (a browser)' },
+    { id: 3, refusedAt: '2026-10-23T10:00:02-04:00', reason: 'NOT_LOCAL', clientName: null },
+    { id: 2, refusedAt: '2026-10-23T09:00:01-04:00', reason: 'OFF', clientName: 'example-cli/0.9' },
+    { id: 1, refusedAt: '2026-10-22T09:00:00-04:00', reason: 'HOST', clientName: 'Mozilla/5.0 (a browser)' },
+  ],
 }
 
 /** `GET /api/receipts/storage` with the vault on: a made-up volume. */

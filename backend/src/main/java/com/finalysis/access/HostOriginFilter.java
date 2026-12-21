@@ -1,5 +1,6 @@
 package com.finalysis.access;
 
+import com.finalysis.config.RefusedRequest;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -22,6 +24,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *   <li>on localhost, such a request with an {@code Origin} that isn't the app's own (Vite in development, the backend
  *       itself) gets 403; tools that send none (curl, newman) still work.</li>
  * </ul>
+ *
+ * <p>Each refusal is published as a {@link RefusedRequest} once it is answered (docs/plans/phase-10.md §24.2); what is
+ * refused, and how, is unchanged by that.
  */
 final class HostOriginFilter extends OncePerRequestFilter {
 
@@ -30,10 +35,12 @@ final class HostOriginFilter extends OncePerRequestFilter {
 
     private final LanListener listener;
     private final List<String> localOrigins;
+    private final ApplicationEventPublisher events;
 
-    HostOriginFilter(LanListener listener, List<String> localOrigins) {
+    HostOriginFilter(LanListener listener, List<String> localOrigins, ApplicationEventPublisher events) {
         this.listener = listener;
         this.localOrigins = localOrigins;
+        this.events = events;
     }
 
     @Override
@@ -45,6 +52,7 @@ final class HostOriginFilter extends OncePerRequestFilter {
         boolean hostAllowed = lan ? lanAddress.map(host::equals).orElse(false) : LOCAL_HOSTS.contains(host);
         if (!hostAllowed) {
             refuse(response, 421, "host-refused", "Misdirected Request");
+            RefusedRequest.publish(events, request, "host-refused");
             return;
         }
         if (!SAFE_METHODS.contains(request.getMethod())) {
@@ -54,6 +62,7 @@ final class HostOriginFilter extends OncePerRequestFilter {
                     : origin == null || localOrigins.contains(origin) || isOwnLocalOrigin(origin, request);
             if (!originAllowed) {
                 refuse(response, 403, "origin-refused", "Forbidden");
+                RefusedRequest.publish(events, request, "origin-refused");
                 return;
             }
         }

@@ -23,7 +23,8 @@ import tools.jackson.databind.json.JsonMapper;
  * backend. Stateless because the server only answers tool calls: no session, no event stream held open (the vault's
  * lock waits for requests in flight), nothing to notify. Built by hand and not by Spring AI's starter, so its tools
  * are exactly {@link ToolRegistry#definitions()}: name, description and input schema as chat sends them, without the
- * category names a turn adds from its context block. Who may reach it is {@code com.finalysis.mcp}'s gate; this class
+ * category names a turn adds from its context block. The one thing a listed tool has that chat's definition
+ * doesn't is the protocol's read-only annotation, {@link #READ_ONLY}. Who may reach it is {@code com.finalysis.mcp}'s gate; this class
  * is always wired and answers only what the gate lets through.
  */
 @Configuration(proxyBeanMethods = false)
@@ -34,6 +35,14 @@ public class McpToolServer {
     static final String SERVER_NAME = "finalysis";
     static final String SERVER_VERSION = "1";
     private static final String USER_AGENT = "user-agent";
+
+    /**
+     * The protocol's read-only marker, the same on every tool (docs/plans/phase-10.md §24.2): no tool changes anything,
+     * which {@code ChatReadOnlyTest} and the executor's read-only transaction hold, and which this only tells the
+     * client. Added here and nowhere else: chat's definitions have no such field, so what Corgi's model is sent, and
+     * its token figures, are untouched. Only this hint is set; the others stay absent, since nothing here decides them.
+     */
+    static final McpSchema.ToolAnnotations READ_ONLY = McpSchema.ToolAnnotations.builder().readOnlyHint(true).build();
 
     @Bean
     WebMvcStatelessServerTransport mcpTransport() {
@@ -77,6 +86,7 @@ public class McpToolServer {
                 .name(definition.name())
                 .description(definition.description())
                 .inputSchema(json, definition.inputSchema())
+                .annotations(READ_ONLY)
                 .build();
         return SyncToolSpecification.builder()
                 .tool(tool)

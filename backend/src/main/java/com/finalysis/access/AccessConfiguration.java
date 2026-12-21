@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
@@ -73,9 +74,10 @@ class AccessConfiguration {
     }
 
     @Bean
-    FilterRegistrationBean<HostOriginFilter> hostOriginFilter(LanListener listener) {
+    FilterRegistrationBean<HostOriginFilter> hostOriginFilter(LanListener listener,
+                                                               ApplicationEventPublisher events) {
         FilterRegistrationBean<HostOriginFilter> registration = new FilterRegistrationBean<>(
-                new HostOriginFilter(listener, List.of("http://localhost:5173", "http://127.0.0.1:5173")));
+                new HostOriginFilter(listener, List.of("http://localhost:5173", "http://127.0.0.1:5173"), events));
         registration.addUrlPatterns("/*");
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
         registration.setName("hostOriginFilter");

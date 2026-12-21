@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component;
 /**
  * The call log's retention (docs/plans/phase-10.md §23.3, decision 5): the same as chat history's,
  * {@code finalysis.chat.retention-days} (default 90), read as a property so this package depends on no feature. A call
- * older than that is deleted each time the database opens and every night while it is open. One count-only log line.
+ * or a refused request (§24.2) older than that is deleted each time the database opens and every night while it is
+ * open. One count-only log line.
  */
 @Component
 public class McpRetention {
@@ -23,13 +24,15 @@ public class McpRetention {
     private static final Logger log = LoggerFactory.getLogger(McpRetention.class);
 
     private final McpCallLog calls;
+    private final McpRefusalLog refusals;
     private final int retentionDays;
     private final Clock clock;
     private volatile boolean open;
 
-    public McpRetention(McpCallLog calls, @Value("${finalysis.chat.retention-days:90}") int retentionDays,
+    public McpRetention(McpCallLog calls, McpRefusalLog refusals, @Value("${finalysis.chat.retention-days:90}") int retentionDays,
                         Clock clock) {
         this.calls = calls;
+        this.refusals = refusals;
         this.retentionDays = retentionDays;
         this.clock = clock;
     }
@@ -53,11 +56,12 @@ public class McpRetention {
         }
     }
 
-    /** Deletes the calls older than the retention; returns how many went. */
+    /** Deletes the calls and the refused requests older than the retention; returns how many calls went. */
     public int purge() {
-        int purged = calls.purgeBefore(OffsetDateTime.now(clock).minusDays(retentionDays)
-                .truncatedTo(ChronoUnit.MICROS));
-        log.info("mcp retention days={} calls={}", retentionDays, purged);
+        OffsetDateTime before = OffsetDateTime.now(clock).minusDays(retentionDays).truncatedTo(ChronoUnit.MICROS);
+        int purged = calls.purgeBefore(before);
+        int refused = refusals.purgeBefore(before);
+        log.info("mcp retention days={} calls={} refusals={}", retentionDays, purged, refused);
         return purged;
     }
 }

@@ -161,6 +161,18 @@ export function formatDate(value: string | null | undefined, withYear = false): 
   return `${MONTHS[index].slice(0, 3)} ${day}${withYear ? `, ${match[1]}` : ''}`
 }
 
+/**
+ * A time the API wrote at this computer's offset: `"2026-12-21T09:05:31.2-05:00"` → `Dec 21, 2026, 09:05`. By string
+ * handling, so the time of day is the one sent and no zone is applied here.
+ */
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) {
+    return EMPTY
+  }
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(value)
+  return match ? `${formatDate(match[1], true)}, ${match[2]}` : value
+}
+
 /** A statement's period: `May 1, 2026 to May 27, 2026`, as the transaction sheet writes it. */
 export function formatPeriod(start: string | null | undefined, end: string | null | undefined): string {
   return `${formatDate(start, true)} to ${formatDate(end, true)}`

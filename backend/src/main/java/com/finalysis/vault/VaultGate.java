@@ -1,5 +1,6 @@
 package com.finalysis.vault;
 
+import com.finalysis.config.RefusedRequest;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -7,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -18,6 +20,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <p>The MCP server's path ({@code /mcp}, docs/plans/phase-10.md §23.3 decisions 2 and 4) is gated like any other, with
  * two differences: its calls are not activity, so an outside client that keeps calling can't keep the vault open, and
  * its 423 carries a {@code detail}, since the reader is a client's log and not the app's lock screen.
+ *
+ * <p>Each 423 is published as a {@link RefusedRequest} once it is answered (docs/plans/phase-10.md §24.2), so the MCP
+ * server can count the calls it refused while locked; the gate itself keeps nothing.
  */
 final class VaultGate extends OncePerRequestFilter {
 
@@ -43,10 +48,12 @@ final class VaultGate extends OncePerRequestFilter {
 
     private final VaultService vault;
     private final VaultRequests requests;
+    private final ApplicationEventPublisher events;
 
-    VaultGate(VaultService vault, VaultRequests requests) {
+    VaultGate(VaultService vault, VaultRequests requests, ApplicationEventPublisher events) {
         this.vault = vault;
         this.requests = requests;
+        this.events = events;
     }
 
     static boolean allowed(String method, String path) {
@@ -69,6 +76,7 @@ final class VaultGate extends OncePerRequestFilter {
         byte[] locked = client ? LOCKED_FOR_A_CLIENT : LOCKED;
         if (vault.lockIfSlept() || vault.state() != VaultState.UNLOCKED) {
             refuse(response, locked);
+            RefusedRequest.publish(events, request, "vault-locked");
             return;
         }
         // The vault's own gated endpoints (password, activity) take the transition lock; a lock waiting for them
@@ -80,6 +88,7 @@ final class VaultGate extends OncePerRequestFilter {
         try {
             if (vault.state() != VaultState.UNLOCKED) { // a lock began between the check and enter()
                 refuse(response, locked);
+                RefusedRequest.publish(events, request, "vault-locked");
                 return;
             }
             if (!client) {

@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { fixtures, merchantGroupsFixture, usageFixture } from '../src/test/fixtures'
+import {
+  fixtures,
+  mcpCallsFixture,
+  mcpOnFixture,
+  mcpRefusalsFixture,
+  mcpSummaryFixture,
+  merchantGroupsFixture,
+  usageFixture,
+} from '../src/test/fixtures'
 import { mockApi, withStatus } from './mockApi'
 import { NAME_REST, PRODUCT_NAME, SHORT_NAME } from '../src/brand'
 
@@ -14,6 +22,14 @@ const GROCERIES = fixtures.detailsCategory.category?.id
 const CLOUD = {
   ...fixtures.statusOff,
   ai: { path: 'CLOUD', provider: 'bedrock', models: { main: 'm', categorization: 'c', embedding: 'e' } },
+}
+
+const MCP_LOG = {
+  '/api/mcp/status': mcpOnFixture,
+  '/api/mcp/calls': mcpCallsFixture,
+  '/api/mcp/calls/summary': mcpSummaryFixture,
+  '/api/mcp/refusals': mcpRefusalsFixture,
+  '/api/mcp/refusals/seen': withStatus(204, null),
 }
 
 /** Every screen, with the state that makes it widest: open panels, a sheet, long text. */
@@ -63,6 +79,20 @@ const SCREENS: { name: string; path: string; ready: string; overrides?: Record<s
     overrides: { '/api/transactions': fixtures.transactionsStatement },
   },
   { name: 'settings', path: '/settings', ready: 'Chat costs' },
+  // Phase 10 step 10-18: the access log's two views, with a long client name and arguments cut at 4,000 characters.
+  { name: 'outside clients: calls', path: '/settings/outside-clients', ready: '124 calls, newest first', overrides: MCP_LOG },
+  {
+    name: 'outside clients: refused requests',
+    path: '/settings/outside-clients?view=refused',
+    ready: 'Addressed to another host name',
+    overrides: MCP_LOG,
+  },
+  {
+    name: 'outside clients: on the phone listener',
+    path: '/settings/outside-clients',
+    ready: 'Available only on this computer',
+    overrides: { '/api/mcp/status': withStatus(403, { type: 'urn:finalysis:problem:local-only', status: 403 }) },
+  },
 ]
 
 /** Interactive elements under 44 px tall that aren't inline links in running text (WCAG 2.5.8's inline exception). */
@@ -1041,4 +1071,67 @@ test('import: an account’s closing date, set and shown, fits', async ({ page }
   await checking.getByRole('button', { name: /Mark .* as closed/ }).click()
   await expect(checking.getByLabel('Last day it was open')).toHaveValue('2026-09-30')
   await fitsAt375(page, info.project.name === 'phone')
+})
+
+// ---------------------------------------------------------------------------- Phase 10 step 10-18: outside AI clients
+
+/**
+ * With `isMobile`, Chromium widens the layout viewport to the content, so `scrollWidth <= innerWidth` holds even for
+ * a page wider than the phone (found in this step: a select as wide as a 100-character client name). This compares
+ * every element's right edge with the device's own width instead; what scrolls inside a `.table-scroll` or a `pre` is
+ * meant to.
+ */
+async function nothingWiderThanTheScreen(page: Page) {
+  const wide = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth
+    return [...document.querySelectorAll<HTMLElement>('body *')]
+      .filter((el) => !el.closest('.table-scroll > *, pre > *') && el.getBoundingClientRect().right > width + 1)
+      .map((el) => `${el.tagName.toLowerCase()}.${el.className} ends at ${Math.round(el.getBoundingClientRect().right)} of ${width}`)
+      .slice(0, 5)
+  })
+  expect(wide, 'nothing wider than the screen').toEqual([])
+}
+
+for (const screen of ['/settings/outside-clients', '/settings/outside-clients?view=refused']) {
+  test(`outside AI clients: nothing on ${screen} is wider than the screen`, async ({ page }) => {
+    await mockApi(page, MCP_LOG)
+    await page.goto(screen)
+    await expect(page.getByRole('table')).toBeVisible()
+    await nothingWiderThanTheScreen(page)
+  })
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`outside AI clients: on, with a new token shown and the client setup open, fits (${theme})`, async ({ page }, info) => {
+    await page.addInitScript((t) => localStorage.setItem('finalysis.theme', t), theme)
+    await mockApi(page, {
+      ...MCP_LOG,
+      '/api/mcp/enable': { ...mcpOnFixture, token: 'synthetic-token-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' },
+    })
+    await page.goto('/settings')
+    const section = page.getByRole('region', { name: 'Outside AI clients (MCP)' })
+    await section.getByRole('button', { name: 'New token' }).click()
+    await section.getByRole('button', { name: 'Make a new token' }).click()
+    await expect(section.getByLabel('Token', { exact: true })).toHaveValue(/^synthetic-token-/)
+    await section.getByText('Connect a client').click()
+    await expect(section.getByLabel('Gemini CLI settings')).toBeVisible()
+    await noHorizontalScroll(page)
+    await nothingWiderThanTheScreen(page)
+    expect(await outsideTheirCard(page), 'controls inside their card').toEqual([])
+    if (info.project.name === 'phone') {
+      expect(await smallTargets(page), 'touch targets at least 44 px').toEqual([])
+    }
+  })
+}
+
+test('outside AI clients: the question before Clear log fits', async ({ page }, info) => {
+  await mockApi(page, MCP_LOG)
+  await page.goto('/settings/outside-clients')
+  await page.getByRole('button', { name: 'Clear log' }).click()
+  await expect(page.getByRole('alertdialog', { name: 'Clear log?' })).toBeVisible()
+  await noHorizontalScroll(page)
+  await nothingWiderThanTheScreen(page)
+  if (info.project.name === 'phone') {
+    expect(await smallTargets(page), 'touch targets at least 44 px').toEqual([])
+  }
 })

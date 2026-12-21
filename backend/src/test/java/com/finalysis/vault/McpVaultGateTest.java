@@ -94,6 +94,39 @@ class McpVaultGateTest {
                 .contains("\"calls\":[]");
     }
 
+    /**
+     * Part 2 (docs/plans/phase-10.md §24.2): a call refused while locked can't be written, since the database is
+     * closed; it waits in memory and is in the refused requests after the next unlock, as {@code LOCKED}, with the
+     * client's name and nothing else.
+     */
+    @Test
+    void callsRefusedWhileLockedAreInTheRefusedRequestsAfterTheUnlock() throws Exception {
+        vault.setup(PASSWORD);
+        String token = enable();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/mcp/refusals"))
+                .andReturn();
+        vault.lock("test");
+
+        assertThat(client.send(token, McpTestClient.toolCall("get_data_coverage", "{}")).getStatus()).isEqualTo(423);
+        assertThat(client.send("not-the-token", LIST).getStatus()).isEqualTo(423);
+        // The app's own locked requests are not the server's.
+        assertThat(mvc.perform(get("/api/accounts")).andReturn().getResponse().getStatus()).isEqualTo(423);
+
+        assertThat(mvc.perform(post("/api/vault/unlock").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\":\"" + PASSWORD + "\"}")).andReturn().getResponse().getStatus()).isEqualTo(204);
+        var refusals = json.readTree(mvc.perform(get("/api/mcp/refusals")).andReturn().getResponse()
+                .getContentAsString());
+
+        assertThat(refusals.get("total").asLong()).isEqualTo(2);
+        for (var refusal : refusals.get("refusals")) {
+            assertThat(refusal.get("reason").asString()).isEqualTo("LOCKED");
+            assertThat(refusal.get("clientName").asString()).isEqualTo(McpTestClient.USER_AGENT);
+        }
+        assertThat(refusals.toString()).doesNotContain(token).doesNotContain("not-the-token");
+        assertThat(json.readTree(mvc.perform(get("/api/mcp/status")).andReturn().getResponse().getContentAsString())
+                .get("refusedSinceSeen").asLong()).isEqualTo(2);
+    }
+
     @Test
     void neverSetUpIsRefusedTheSameWay() throws Exception {
         assertThat(vault.state()).isEqualTo(VaultState.NOT_SET_UP);

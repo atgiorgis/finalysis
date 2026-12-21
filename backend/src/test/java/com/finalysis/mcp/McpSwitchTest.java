@@ -77,7 +77,61 @@ class McpSwitchTest {
         assertThat(later).doesNotContain(token).doesNotContain("token");
         assertThat(mvc.perform(get("/api/mcp/calls")).andReturn().getResponse().getContentAsString())
                 .doesNotContain(token);
+        assertThat(enabled.get("address").asString()).matches("http://127\\.0\\.0\\.1:\\d+/mcp")
+                .isEqualTo(json.readTree(later).get("address").asString());
         assertThat(client.ok(token, McpTestClient.rpc("tools/list", "{}")).has("result")).isTrue();
+    }
+
+    /**
+     * Part 2 (docs/plans/phase-10.md §24.3): after the token was shown, no read of the API returns it, its hash or
+     * anything named for it, whatever was called and refused in between; and the address never carries it.
+     */
+    @Test
+    void noReadReturnsTheTokenAfterItWasShown() throws Exception {
+        String token = body(mvc.perform(post("/api/mcp/enable")).andReturn().getResponse(), 200).get("token")
+                .asString();
+        client.call(token, "get_data_coverage", "{}");
+        client.send(token + "x", McpTestClient.rpc("tools/list", "{}"));
+        mvc.perform(McpTestClient.request(token, McpTestClient.rpc("tools/list", "{}")).queryParam("token", token))
+                .andReturn();
+        String hash = jdbc.queryForObject("SELECT value FROM app_setting WHERE key = 'mcp.token-sha256'",
+                String.class);
+        try {
+            for (String read : List.of("/api/mcp/status", "/api/mcp/calls", "/api/mcp/calls/summary",
+                    "/api/mcp/refusals", "/api/status")) {
+                MockHttpServletResponse response = mvc.perform(get(read)).andReturn().getResponse();
+                String text = response.getContentAsString();
+
+                assertThat(response.getStatus()).as(read).isEqualTo(200);
+                // The one place the word may stand is a refusal's reason, which names what was wrong, not the token.
+                assertThat(text.replace("WRONG_TOKEN", "")).as(read).doesNotContain(token).doesNotContain(hash)
+                        .doesNotContainIgnoringCase("token");
+                assertThat(text).as(read).doesNotContain(token.substring(0, 12)).doesNotContain(hash.substring(0, 16));
+            }
+            assertThat(json.readTree(mvc.perform(get("/api/mcp/status")).andReturn().getResponse()
+                    .getContentAsString()).get("address").asString()).doesNotContain("?").doesNotContain(token);
+            // Turning it off returns the status, not the token it forgot.
+            assertThat(mvc.perform(post("/api/mcp/disable")).andReturn().getResponse().getContentAsString())
+                    .doesNotContain(token).doesNotContain(hash).doesNotContainIgnoringCase("token");
+        } finally {
+            jdbc.update("DELETE FROM mcp_refusal");
+        }
+    }
+
+    /** "New token" is the same request as turning it on: a new one each time, and the old one ends at once. */
+    @Test
+    void aNewTokenIsShownOnceToo() throws Exception {
+        String first = body(mvc.perform(post("/api/mcp/enable")).andReturn().getResponse(), 200).get("token")
+                .asString();
+        JsonNode again = body(mvc.perform(post("/api/mcp/enable")).andReturn().getResponse(), 200);
+        String second = again.get("token").asString();
+
+        assertThat(second).isNotEqualTo(first).matches("[A-Za-z0-9_-]{43}");
+        assertThat(client.send(first, McpTestClient.rpc("tools/list", "{}")).getStatus()).isEqualTo(401);
+        assertThat(client.ok(second, McpTestClient.rpc("tools/list", "{}")).has("result")).isTrue();
+        assertThat(mvc.perform(get("/api/mcp/status")).andReturn().getResponse().getContentAsString())
+                .doesNotContain(first).doesNotContain(second);
+        jdbc.update("DELETE FROM mcp_refusal");
     }
 
     @Test

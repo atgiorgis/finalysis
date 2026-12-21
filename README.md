@@ -609,7 +609,8 @@ erDiagram
 | `txn` | One statement row: dates, raw description, cleaned merchant, signed amount, category and who set it, and where it came from in the source file. |
 | `csv_mapping` | How to read one account's CSV exports: delimiter, encoding, table start, which columns hold the date, description, amount (single or debit/credit), balance and check number, and the sign. `used_at` is set by the first import that uses it, which locks the fields that feed fingerprints. |
 | `txn_receipt` | The metadata of a receipt attached to a transaction: the generated name its file has in the vault's `receipts` folder, the uploaded file's name (for display only), its kind, size and SHA-256. The file itself is never in the database. Rows go with their transaction. |
-| `mcp_call` | One row per tool call an outside AI client made through the [MCP server](#mcp-server): when, the client's `User-Agent` (cut to 100 characters; self-reported, not a checked identity), the tool, its arguments as JSON text (cut to 4,000 characters), the outcome, the size of the result in bytes, and whether the call asked the embedding model for a vector. The result itself is not stored. Deleted after `finalysis.chat.retention-days`, as chat history is. |
+| `mcp_call` | One row per tool call an outside AI client made through the [MCP server](#mcp-server): when, the client's `User-Agent` (cut to 100 characters; self-reported, not a checked identity), the tool, its arguments as JSON text (cut to 4,000 characters), the outcome, the size of the result in bytes, and whether the call asked the embedding model for a vector. The result itself is not stored. Deleted after `finalysis.chat.retention-days`, as chat history is, or by "Clear log". |
+| `mcp_refusal` | One row per request the MCP server refused before any tool ran: when, the reason (`WRONG_TOKEN`, `NOT_LOCAL`, `ORIGIN`, `HOST`, `LOCKED`, `OFF`) and the client's `User-Agent` (cut to 100 characters; self-reported). No argument, no address and no part of a token: the table has no column for them. The newest 1,000 rows are kept, and the same retention applies. |
 | `tax_mark_rule` | One rule per merchant, made only by "Mark all from this merchant": its transactions are marked tax deductible with the rule's type and note, now and at later imports. The mark itself is on `txn` (`tax_deductible`, `tax_type`, `tax_note`, and `tax_source`: you on that row, or your rule). |
 | `categorization_rule` | Merchant pattern → category rules. Rules run before any AI, and user corrections become new rules. |
 | `transfer_link` | Pairs the outgoing and incoming side of a transfer between the user's own accounts, such as a card payment, or marks one side alone as a transfer to or from an account that isn't in the app. See [Transfers](#transfers-and-the-review-queue). |
@@ -702,6 +703,7 @@ erDiagram
 | V27 `tax_mark` | The tax-deductible mark on `txn` (`tax_deductible`, default false; `tax_type`, set exactly when marked; `tax_note`, 1–200 characters; `tax_source` USER or RULE; `tax_rule_id`), `tax_mark_rule` (one per merchant), and a partial index on marked rows by date. Every existing row is unmarked. |
 | V28 `txn_receipt` | `txn_receipt`: one row per receipt file, cascading with its txn, with CHECK constraints on the generated stored name, the kind (JPEG, PNG, HEIC, PDF), the size (1 byte to 10 MB) and the hash. |
 | V29 `mcp_call` | `mcp_call`: the MCP server's call log, with CHECK constraints on the lengths of the client name (100) and the arguments (4,000) and on the tool's name; indexed by time for the retention delete. |
+| V30 `mcp_refusal` | `mcp_refusal`: the MCP server's refused requests, with CHECK constraints on the reason (six values) and the length of the client name (100); indexed by time. |
 
 Applied migrations are never edited. Every schema change is a new migration.
 
@@ -777,10 +779,15 @@ Applied migrations are never edited. Every schema change is a new migration.
 | `GET` | `/api/transactions/{id}/receipts/{receiptId}/file` | The stored bytes, always `Content-Disposition: attachment` with a generated name, one of four fixed content types, `nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`. 404 for a receipt of another txn. |
 | `DELETE` | `/api/transactions/{id}/receipts/{receiptId}` | Deletes the receipt and its file. 204. |
 | `GET` | `/api/receipts/storage` | Room in the vault: `totalBytes`, `usedBytes`, `freeBytes`, the receipts' `receiptCount` and `receiptsBytes`, each also as text; `vault: false` with the vault off. |
-| `GET` | `/api/mcp/status` | The MCP server's switch, from the computer only: `allowed` (`finalysis.mcp.allowed`), `enabled`, `enabledAt`, `endpoint`. Never the token | 200 | `local-only` |
-| `POST` | `/api/mcp/enable` | Turn the MCP server on, from the computer only. Makes a new token and returns it **once**, with `Cache-Control: no-store`; only its SHA-256 is stored, and a token made earlier stops working | 200 `{enabled, enabledAt, endpoint, token}` | `local-only`, `mcp-not-allowed` |
+| `GET` | `/api/mcp/status` | The MCP server's switch, from the computer only: `allowed` (`finalysis.mcp.allowed`), `enabled`, `enabledAt`, `endpoint`, `address` (where a client on this computer finds it), `lastCallAt`, `refusedSinceSeen`. Never the token | 200 | `local-only` |
+| `POST` | `/api/mcp/enable` | Turn the MCP server on, from the computer only. Makes a new token and returns it **once**, with `Cache-Control: no-store`; only its SHA-256 is stored, and a token made earlier stops working. Settings' "New token" is this request | 200 `{enabled, enabledAt, endpoint, address, token}` | `local-only`, `mcp-not-allowed` |
 | `POST` | `/api/mcp/disable` | Turn it off and forget the token | 200 (the status) | `local-only` |
-| `GET` | `/api/mcp/calls?limit=` | The MCP call log, newest first (`limit` 1 to 200, default 50): `calledAt`, `clientName` (the client's `User-Agent`; `clientNameIs` is `SELF_REPORTED`), `tool`, `arguments` (cut to 4,000 characters, `argumentsCut`), `status`, `resultBytes`, `embeddingRequest` | 200 `{clientNameIs, calls}` | `local-only` |
+| `GET` | `/api/mcp/calls?client=&unnamed=&tool=&page=&size=` | The MCP call log, newest first, a page at a time (`page` from 1; `size` 1 to 200, default 50), filtered by a client's exact name (`unnamed=true` for clients that sent none) and by tool: `calledAt`, `clientName` (the client's `User-Agent`; `clientNameIs` is `SELF_REPORTED`), `tool`, `arguments` (cut to 4,000 characters, `argumentsCut`), `status`, `resultBytes`, `embeddingRequest` | 200 `{clientNameIs, calls, page, pages, size, total, previousPage, nextPage}` | `local-only` |
+| `GET` | `/api/mcp/calls/summary` | The counts above the log, from SQL: `callsToday` (`day`, since midnight here) and `callsLast30Days`, in all and per client; the tools in the log; `lastCallAt` | 200 | `local-only` |
+| `DELETE` | `/api/mcp/calls` | "Clear log": deletes every recorded call. The refused requests stay | 204 | `local-only` |
+| `GET` | `/api/mcp/refusals?page=&size=` | The requests the MCP server refused, newest first: `refusedAt`, `reason`, `clientName`; `kept` is the most the app keeps (1,000) | 200 `{clientNameIs, refusals, page, pages, size, total, previousPage, nextPage, kept}` | `local-only` |
+| `POST` | `/api/mcp/refusals/seen` | The list was opened: `refusedSinceSeen` counts from now | 204 | `local-only` |
+| `DELETE` | `/api/mcp/refusals` | Deletes every refused request | 204 | `local-only` |
 | `POST` | `/mcp` | The MCP server itself (JSON-RPC, stateless streamable HTTP), not part of the app's API: see [MCP server](#mcp-server). `GET` and `DELETE` answer 405 | 200 (JSON-RPC), 202 (a notification) | `local-only`, `origin-refused`, `mcp-off`, `token-refused`, `method-not-allowed`, `vault-locked` |
 | `GET` | `/api/transactions/{id}` | One txn: merchant, category (`id`, `name`, `kind`), `categorySource`, the rule behind a RULE category, the model and confidence behind an AI one, `aiReviewReason`, `isTransfer`, `transferExcluded`, its `statement` (`{id, periodStart, periodEnd}`) and `sourceLine` (`{number, text}`) | 200 | — |
 | `PUT` | `/api/transactions/{id}/category` | `{categoryId, applyToMerchant}`: set your category (USER). By default also creates or updates a correction rule for the merchant and direction, so its other txns follow (CAT-04) | 200 `{txn, ruleId, ruleAction, otherTxnsUpdated, otherTxnsKeptUser, otherTxnsKeptOtherRule}` | `category-invalid` |
@@ -1718,8 +1725,8 @@ Java fallback was shown). The dev-to-holdout gap was zero. Details and every run
 
 Other AI clients on this computer (Claude Code, Gemini CLI, a local runner) can call Corgi's 13 read-only tools
 through the [Model Context Protocol](https://modelcontextprotocol.io). Requirements INT-01 and INT-02; design in
-[docs/plans/phase-10.md](docs/plans/phase-10.md) §23. This is part 1: the server, its switch as an API, and its call
-log. The screen for both is part 2. Corgi is unchanged by it.
+[docs/plans/phase-10.md](docs/plans/phase-10.md) §23 (the server) and §24 (its screens: **Settings → Outside AI
+clients (MCP)** and the access log). Corgi is unchanged by it. **No client has been connected to it yet.**
 
 **The same tools, through the same code.** The server lists the tools of Corgi's registry, with the names,
 descriptions and input schemas Corgi's model is sent, and runs a call through the executor a chat turn uses. So the
@@ -1759,6 +1766,13 @@ called.
 
 The server is off until you turn it on, and nothing in a configuration file turns it on.
 
+In the app: **Settings → Outside AI clients (MCP) → Turn on**. The section then shows the token, once, with a Copy
+button, and the address to give a client. **New token** makes another and ends the one before; **Turn off** stops the
+server at once. The same section shows whether it is on, when the last call was, and how many requests were refused
+since you last looked. On a phone the section only says it is available on the computer.
+
+The same through the API:
+
 ```bash
 curl -X POST http://127.0.0.1:8080/api/mcp/enable
 # {"enabled":true,"enabledAt":"…","endpoint":"/mcp","token":"…"}
@@ -1787,12 +1801,28 @@ client is, and the client is then refused until you unlock in the app. The same 
 (cut to 4,000 characters), the outcome and the size of the result. The client's name is its `User-Agent` header,
 which a client sets itself: read it as "what the client said", not as proof of which program called. Calls are kept
 as long as chat history (`finalysis.chat.retention-days`, 90 by default). A call that can't be recorded returns
-nothing. Requests refused at the door run no tool and are not in the log.
+nothing. **Settings → Outside AI clients → Access log** lists the calls, newest first, filtered by client or tool,
+with the counts for today and the last 30 days per client; "Clear log" deletes them all, after asking.
 
-### Client setup (untested)
+**Refused requests are recorded apart**, in `mcp_refusal`, since no tool ran: the time, the reason and the client's
+name, and nothing else. Not the arguments, not the address it came from, and no part of a token, right or wrong. The
+reasons are the rows of the table above (wrong or missing token, not from this computer, a web page, the vault
+locked, the server off) and one more, a `Host` header that isn't this computer. A `GET` or `DELETE` that carried the
+right token is not one: it is how a client asks whether there is a stream. At most 1,000 are kept, the newest, so a
+flood of them can't fill the vault; while the vault is locked the newest 200 wait in memory and are written at the
+next unlock (quitting the app first loses those). The access log shows them in its second view, and Settings counts
+the ones that came since you last opened it.
+
+**Each tool is marked read-only** in the protocol's own terms (`annotations.readOnlyHint: true`), so a client that
+asks before running tools that change things can tell these don't. It is a hint to the client; what keeps the tools
+read-only is the executor's read-only transaction.
+
+### Client setup (not yet verified)
 
 **Neither client has been connected to this server yet.** The two configurations below follow each client's
 documentation for a streamable HTTP server with a header; treat them as a starting point until this note is removed.
+Settings → Outside AI clients → "Connect a client" shows the same two, with this computer's address filled in and
+`<token>` left for you to replace (the app never writes the token into them).
 
 The server is **stateless**: it gives no session id, opens no event stream, and sends no notifications. A client
 that tries `GET /mcp` to open a stream gets 405, which the protocol defines as "no stream here", and should carry on
@@ -1823,12 +1853,12 @@ you. Turn the server off when you aren't using it.
 
 ### MCP limitations
 
-- **Part 1 has no screen:** the switch and the call log are API only.
+- **Refused requests held while the vault is locked are lost if the app quits before the next unlock.**
 - **No rate limit**, and one token for every client: the call log can't tell two clients apart except by the name
   each gives itself.
 - **The tool list has no category names.** Corgi's definitions list the data's categories as an `enum`; the MCP list
   is fixed when the app starts, so a category is free text there, still checked by the tool.
-- **This computer only:** no listener for other machines, and none planned in part 2.
+- **This computer only:** no listener for other machines, and none planned.
 
 ## Corgi's three paths
 

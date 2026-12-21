@@ -2,6 +2,7 @@ import type { Page, Route } from '@playwright/test'
 import { conversation, conversations } from '../src/test/chatFixtures'
 import {
   fixtures,
+  mcpOffFixture,
   noMerchantGroupsFixture,
   pendingFixture,
   receiptStorageFixture,
@@ -34,6 +35,7 @@ const byPath: Record<string, unknown> = {
   '/api/chat/usage': usageFixture,
   '/api/selfhost': selfHostFixture,
   '/api/receipts/storage': receiptStorageFixture,
+  '/api/mcp/status': mcpOffFixture,
   '/api/dashboard': fixtures.dashboardCompleteMonth,
   '/api/analytics/transactions': fixtures.drillDownCategory,
   '/api/transactions': fixtures.transactionsPage,

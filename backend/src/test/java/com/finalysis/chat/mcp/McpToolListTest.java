@@ -89,6 +89,32 @@ class McpToolListTest {
         assertThat(client.ok(token, McpTestClient.rpc("tools/list", "{}")).get("result").has("nextCursor")).isFalse();
     }
 
+    /**
+     * Part 2 (docs/plans/phase-10.md §24.2): each listed tool says it is read-only, in the protocol's annotation, and
+     * that is all the list adds to chat's definition. The registry's definitions have no such field and are what they
+     * were, so what Corgi's model is sent did not move.
+     */
+    @Test
+    void everyToolCarriesTheReadOnlyAnnotationAndNothingElseIsAdded() throws Exception {
+        JsonNode tools = client.ok(token, McpTestClient.rpc("tools/list", "{}")).get("result").get("tools");
+
+        assertThat(tools).hasSize(13);
+        for (JsonNode tool : tools) {
+            String name = tool.get("name").asString();
+            assertThat(tool.propertyNames()).as(name)
+                    .containsExactlyInAnyOrder("name", "description", "inputSchema", "annotations");
+            assertThat(tool.get("annotations").propertyNames()).as(name).containsExactly("readOnlyHint");
+            assertThat(tool.get("annotations").get("readOnlyHint").isBoolean()).as(name).isTrue();
+            assertThat(tool.get("annotations").get("readOnlyHint").asBoolean()).as(name).isTrue();
+        }
+        assertThat(McpToolServer.READ_ONLY.destructiveHint()).isNull();
+        assertThat(McpToolServer.READ_ONLY.title()).isNull();
+        assertThat(Arrays.stream(ToolRegistry.Definition.class.getRecordComponents()).map(c -> c.getName()))
+                .as("chat's definition has no annotation: the marker is the bridge's alone")
+                .noneMatch(component -> component.toLowerCase().contains("annotation")
+                        || component.toLowerCase().contains("readonly"));
+    }
+
     @Test
     void theServerOffersToolsAndNothingElse() throws Exception {
         JsonNode result = client.ok(token, McpTestClient.rpc("initialize", """

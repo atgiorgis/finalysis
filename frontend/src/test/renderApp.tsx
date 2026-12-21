@@ -5,6 +5,7 @@ import AppRoutes from '../routes'
 import {
   fetchFrom,
   fixtures,
+  mcpOffFixture,
   noMerchantGroupsFixture,
   pendingFixture,
   receiptStorageFixture,
@@ -26,6 +27,7 @@ export const SHELL_ROUTES: Record<string, unknown> = {
   '/api/chat/usage': usageFixture,
   '/api/selfhost': selfHostFixture,
   '/api/receipts/storage': receiptStorageFixture,
+  '/api/mcp/status': mcpOffFixture,
   '/api/dashboard': fixtures.dashboardLatest,
   '/api/chat/conversations': fixtures.chatConversations,
 }

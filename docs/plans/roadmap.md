@@ -52,7 +52,7 @@ math (GR-01).
 | 10 | First the rename to "Finalysis Ledger", benchmark edition 2 and the public proof of concept; then Corgi's backlog from Phase 9, Plan with Corgi, recovery-key rotation and a second Self-hosted region ([Phase 10](#phase-10-next)) | UI-09, QA-01, QA-04, QA-05 (part), CHT-06, CAT-03, SEC-06, AI-08 | In progress (10-7 done; 10-8 built, its runs pending; step 10-1's code done; reordered 2026-12-02) |
 | 11 | Portfolio polish: README, setup script, demo mode, ADRs | QA-05–QA-07 | Future |
 | 12 | Categorization experiments | CAT-06, CAT-07 | Future |
-| 13 | Finalysis MCP server (read-only). Part 1 (the server, its switch as an API, its call log) was built early, as Phase 10 step 10-17 (`docs/plans/phase-10.md` §23); part 2 (its screen) is open | INT-01, INT-02 | Part 1 built (2026-12-21) |
+| 13 | Finalysis MCP server (read-only). Part 1 (the server, its switch as an API, its call log) was built early, as Phase 10 step 10-17 (`docs/plans/phase-10.md` §23); part 2 (its screens: Settings → Outside AI clients and the access log) as step 10-18 (§24). No client has been connected yet | INT-01, INT-02 | Built in Phase 10 (2026-12-21) |
 | 15 | Bookkeeping: monthly close, tax tags, receipts, rental ledger, net worth, document vault | ACC-01–ACC-07 | Future |
 | None | Frontier assist (opt-in, anonymized summaries) | INT-03 | Proposed |
 

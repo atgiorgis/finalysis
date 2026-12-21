@@ -3036,3 +3036,156 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---- outside AI clients (Phase 10 step 10-18): the MCP switch in Settings and its access log ---- */
+
+.mcp-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  max-width: 40rem;
+}
+
+.mcp-copy label {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.mcp-copy input {
+  box-sizing: border-box;
+  min-height: var(--touch-target);
+  width: 100%;
+  min-width: 0;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface2);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
+}
+
+.mcp-copy .button-secondary {
+  min-height: var(--touch-target);
+}
+
+.mcp-copy [role='status'] {
+  grid-column: 1 / -1;
+  font-size: 0.8125rem;
+}
+
+.mcp-token {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--surface2);
+}
+
+.mcp-token p {
+  margin: 0;
+}
+
+.mcp-connect {
+  margin-top: var(--space-4);
+}
+
+.mcp-connect summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mcp-connect h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: 0.875rem;
+}
+
+.mcp-unverified {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mcp-code {
+  max-width: 100%;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-3);
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface2);
+  font-size: 0.8125rem;
+}
+
+.mcp-summary p {
+  margin: 0 0 var(--space-1);
+}
+
+.mcp-summary ul {
+  margin: 0 0 var(--space-2);
+  padding-left: var(--space-5);
+}
+
+.mcp-client {
+  overflow-wrap: anywhere;
+}
+
+.mcp-filters label {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+/* A client's name can be 100 characters, and a select is as wide as its longest option unless told otherwise. */
+.mcp-filters select {
+  box-sizing: border-box;
+  min-height: var(--touch-target);
+  width: 100%;
+  min-width: 0;
+  max-width: 28rem;
+}
+
+.mcp-table th,
+.mcp-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+/* Arguments are an outside program's text, up to 4,000 characters: they wrap inside their cell. */
+.mcp-table .mcp-arguments,
+.mcp-table .mcp-client {
+  min-width: 12rem;
+  max-width: 28rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.mcp-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+
+.mcp-pager .button-secondary {
+  min-height: var(--touch-target);
+  padding: 0 var(--space-4);
+}

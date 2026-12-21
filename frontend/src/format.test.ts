@@ -4,6 +4,7 @@ import {
   formatCost,
   formatCount,
   formatDate,
+  formatDateTime,
   formatMoney,
   formatMonth,
   formatPercent,
@@ -131,5 +132,17 @@ describe('formatCost (step 7e): an estimated cost to the cent, half up, on the d
     expect(formatCost(null)).toBe('—')
     expect(formatCost('-0.01')).toBe('-0.01')
     expect(formatCost('n/a')).toBe('n/a')
+  })
+})
+
+describe('formatDateTime', () => {
+  test('the date with its year and the time of day as sent, whatever the offset', () => {
+    expect(formatDateTime('2026-12-21T09:05:31.25-05:00')).toBe('Dec 21, 2026, 09:05')
+    expect(formatDateTime('2026-01-04T23:59:00Z')).toBe('Jan 4, 2026, 23:59')
+  })
+
+  test('nothing is a dash, and anything else is shown as it came', () => {
+    expect(formatDateTime(null)).toBe(formatDate(null))
+    expect(formatDateTime('yesterday')).toBe('yesterday')
   })
 })

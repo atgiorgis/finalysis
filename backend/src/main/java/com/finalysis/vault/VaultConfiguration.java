@@ -114,8 +114,10 @@ class VaultConfiguration {
     }
 
     @Bean
-    FilterRegistrationBean<VaultGate> vaultGate(VaultService vault, VaultRequests requests) {
-        FilterRegistrationBean<VaultGate> registration = new FilterRegistrationBean<>(new VaultGate(vault, requests));
+    FilterRegistrationBean<VaultGate> vaultGate(VaultService vault, VaultRequests requests,
+                                                 ApplicationEventPublisher events) {
+        FilterRegistrationBean<VaultGate> registration =
+                new FilterRegistrationBean<>(new VaultGate(vault, requests, events));
         registration.addUrlPatterns("/*");
         // Right after the Host and Origin checks (access), ahead of everything else.
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);

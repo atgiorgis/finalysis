@@ -1408,6 +1408,108 @@ export const access = {
   caUrl: '/api/access/ca.cer',
 }
 
+// ---------------------------------------------------------------------------- outside AI clients (Phase 10 §24)
+
+/**
+ * `GET /api/mcp/status`: the MCP server's switch, from this computer only (403 `local-only` on the phone). Never the
+ * token. `address` is where a client on this computer finds the server; `refusedSinceSeen` counts the refused
+ * requests recorded since their list was last opened.
+ */
+export interface McpStatus {
+  allowed: boolean
+  enabled: boolean
+  enabledAt: string | null
+  endpoint: string
+  address: string
+  lastCallAt: string | null
+  refusedSinceSeen: number
+}
+
+/** `POST /api/mcp/enable`: the one answer that carries the token. Shown once; only its hash is stored. */
+export interface McpEnabled {
+  enabled: boolean
+  enabledAt: string | null
+  endpoint: string
+  address: string
+  token: string
+}
+
+/** One recorded tool call. `clientName` is the client's own `User-Agent`: self-reported, not a checked identity. */
+export interface McpCall {
+  id: number
+  calledAt: string
+  clientName: string | null
+  tool: string
+  arguments: string
+  argumentsCut: boolean
+  status: string
+  resultBytes: number
+  embeddingRequest: boolean
+}
+
+/** A page of a log; `page` is 1-based, and the pages before and after are the API's (null at either end). */
+interface McpPage {
+  clientNameIs: string
+  page: number
+  pages: number
+  size: number
+  total: number
+  previousPage: number | null
+  nextPage: number | null
+}
+
+export interface McpCallsPage extends McpPage {
+  calls: McpCall[]
+}
+
+/** `GET /api/mcp/calls/summary`: the counts above the list, all from SQL. A null `clientName` is "sent no name". */
+export interface McpSummary {
+  clientNameIs: string
+  day: IsoDate
+  callsToday: number
+  callsLast30Days: number
+  clients: { clientName: string | null; callsToday: number; callsLast30Days: number }[]
+  tools: string[]
+  lastCallAt: string | null
+}
+
+export type McpRefusalReason = 'HOST' | 'ORIGIN' | 'LOCKED' | 'NOT_LOCAL' | 'OFF' | 'WRONG_TOKEN'
+
+/** A request the server refused before any tool ran: when, why and the client's own name. Nothing of what it sent. */
+export interface McpRefusal {
+  id: number
+  refusedAt: string
+  reason: McpRefusalReason
+  clientName: string | null
+}
+
+export interface McpRefusalsPage extends McpPage {
+  refusals: McpRefusal[]
+  /** The most the app keeps; older ones are deleted as new ones come. */
+  kept: number
+}
+
+/** The MCP server's settings API. The token exists in `enable`'s answer and nowhere else: no read returns it. */
+export const mcp = {
+  status: () => getJson<McpStatus>('/api/mcp/status'),
+  /** Turns the server on or, when it is on, replaces its token; the token before stops working. */
+  enable: () => send<McpEnabled>('POST', '/api/mcp/enable') as Promise<McpEnabled>,
+  disable: () => send<McpStatus>('POST', '/api/mcp/disable') as Promise<McpStatus>,
+  calls: (filter: { client?: string | null; unnamed?: boolean; tool?: string | null; page?: number }) =>
+    getJson<McpCallsPage>('/api/mcp/calls', {
+      client: filter.client,
+      unnamed: filter.unnamed ? true : null,
+      tool: filter.tool,
+      page: filter.page ?? 1,
+    }),
+  summary: () => getJson<McpSummary>('/api/mcp/calls/summary'),
+  clearCalls: () => send<null>('DELETE', '/api/mcp/calls'),
+  refusals: (page = 1) => getJson<McpRefusalsPage>('/api/mcp/refusals', { page }),
+  /** The list of refused requests was opened: Settings stops counting what is in it now. */
+  refusalsSeen: () => send<null>('POST', '/api/mcp/refusals/seen'),
+  clearRefusals: () => send<null>('DELETE', '/api/mcp/refusals'),
+}
+
 // ---------------------------------------------------------------------------- the vault (Phase 8 §5.2)
 
 /** Setup, unlock, recovery, lock, password change and settings. Passwords are sent once and never kept. */

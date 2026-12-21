@@ -4,6 +4,7 @@ import ChatPage from './pages/ChatPage'
 import DrillPage from './pages/DrillPage'
 import GoalsPage from './pages/GoalsPage'
 import ImportPage from './pages/ImportPage'
+import McpLogPage from './pages/McpLogPage'
 import OverviewPage from './pages/OverviewPage'
 import RecurringPage from './pages/RecurringPage'
 import SettingsPage from './pages/SettingsPage'
@@ -47,6 +48,7 @@ export default function AppRoutes() {
             <Route path="/chat/:id" element={<ChatPage />} />
             <Route path="/goals/*" element={<GoalsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/settings/outside-clients" element={<McpLogPage />} />
             <Route path="/drill" element={<DrillPage />} />
             <Route path="*" element={<Navigate to="/overview" replace />} />
           </Route>

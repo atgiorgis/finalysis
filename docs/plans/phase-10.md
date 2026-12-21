@@ -564,6 +564,7 @@ Recorded so they aren't lost; none is in Phase 10.
 | **10-15** | Tool diet and turn budget (§21): the 13 definitions and the prompt shortened without removing a tool, parameter or rule (`chat-14`); the round arithmetic of a turn; the change from first to last amount on a recurring series; errors that name `get_yearly_totals`; d-x06's scoring (dev set version 11) | `chat`, `analytics` (recurring), eval | the four chat runs again | about $3 | CHT-01, CHT-04, ANA-07, QA-04 notes; v1.95 |
 | **10-16** | Bulk statement upload (§22): several files in one action on the Import tab, each with a suggested account the user can correct; imported one at a time through the existing import, in account and period order; one summary | `ingestion` (`check`, `totals`, `AccountSuggester`), `BatchImport.tsx`, the Import page | none | $0 | ING-04, UI-02 notes |
 | **10-17** | MCP server, part 1 (§23, **built**): the 13 read-only tools for other AI clients on this computer, through the same executor; off by default, localhost only, a token, refused while locked, every call recorded | `com.finalysis.mcp`, `com.finalysis.chat.mcp`, `VaultGate`, V29, `backend/pom.xml`, README | connecting Claude Code and Gemini CLI | $0 | INT-01 (part), INT-02; SEC-12 note; v1.97 |
+| **10-18** | MCP server, part 2 (§24, **built**): Settings → Outside AI clients (the switch, the token shown once, New token, the status, setup help), the access log (calls with filters, pages and counts; refused requests in a second view), the read-only annotation on each MCP tool | `com.finalysis.mcp` (V30 `mcp_refusal`), `config.RefusedRequest`, `chat.mcp`, `frontend` (`components/mcp`, `McpLogPage`) | connecting Claude Code and Gemini CLI, parts 1 and 2 together | $0 | INT-01 part 2 Built; v1.98 |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -1819,6 +1820,54 @@ under 6. Frontend suites not run: no frontend file changed.
 
 **The libraries** were downloaded into `~/.m2` on the first compile: `mcp-spring-webmvc` 2.0.1, `mcp-core` and
 `mcp-json-jackson3` 2.0.0.
+
+### Step 10-18 notes: MCP server, part 2 (INT-01)
+
+Built 2026-12-21 as §24 has it (its §24.2 is written as built); requirements v1.98. No client has been connected:
+that is the owner's, for parts 1 and 2 together.
+
+**What the brief didn't say and the build decided.** (1) Refusals made ahead of the gate (the vault's 423, the Host
+and Origin check's 421 and 403) reach the log through an event those two filters publish after answering,
+`config.RefusedRequest`; the two filters gained a constructor argument and a line per refusal, and refuse what they
+did. (2) `HOST` is a sixth reason. (3) The 405 is not recorded. (4) While locked, refusals wait in memory (200) until
+the unlock. (5) "New token" asks first, and is `POST /api/mcp/enable` again. (6) The refused requests have their own
+clear; "Clear log" leaves them. (7) `GET /api/mcp/calls` lost `limit` for `page` and `size`. (8) The token is never
+written into the "Connect a client" text.
+
+**Found by the builds.**
+- `pathNaming.test.ts`: the new section says the short name, so it is on that test's list, and its test reads
+  `SHORT_NAME` instead of spelling it.
+- The layout check: on the phone project the log page was 725 px wide, because the client filter was as wide as its
+  longest option, a 100-character client name. The shared check did not see it: with `isMobile`, Chromium widens the
+  layout viewport to the content, so `scrollWidth <= innerWidth` held (725 and 725); it surfaced as a tap that landed
+  on a table cell. Fixed in CSS, and the new screens are also held to `nothingWiderThanTheScreen` (every element's
+  right edge against the device's width). **The shared check has the same blind spot for every other screen;** that
+  is not changed here (it is outside this step) and is worth its own look.
+
+**New tests.** Backend, 23: `McpRefusalLogTest` (14: `eachRefusalOfTheGateIsRecordedWithItsReason`,
+`aWebPageAndAForeignHostAreRecordedThoughTheGateNeverSawThem`, `aRefusalOnAnotherPathIsNotTheServers`,
+`whatGetsThroughIsNotARefusal`, `nothingOfTheRequestIsKeptButTheClientsName`,
+`theClientsNameIsCappedAndABlankOneIsNone`, `onlyTheNewestThousandAreKept`,
+`whileTheDatabaseIsClosedTheNewestTwoHundredWaitInMemory`, `aRefusalThatCannotBeWrittenIsHeldAndNeverThrows`,
+`theGateRefusesTheSameWhenNothingCanBeRecorded`, `settingsCountsWhatCameSinceTheListWasLastOpened`,
+`theListIsPagedNewestFirstAndLabelsTheName`, `clearedAndPurgedLikeTheCallLog`,
+`theRefusedRequestsAreThisComputersOnly`); `McpCallLogTest` (5: `theLogIsPagedNewestFirst`,
+`theLogIsFilteredByClientAndByTool`, `theSummaryCountsTodayAndTheLastThirtyDaysPerClient`,
+`anEmptyLogHasNoLastCall`, `clearLogDeletesEveryCallAndLeavesTheRefusedRequests`); `McpSwitchTest` (2:
+`noReadReturnsTheTokenAfterItWasShown`, `aNewTokenIsShownOnceToo`); `McpToolListTest`
+(`everyToolCarriesTheReadOnlyAnnotationAndNothingElseIsAdded`); `McpVaultGateTest`
+(`callsRefusedWhileLockedAreInTheRefusedRequestsAfterTheUnlock`). Frontend, 22: `McpSettings.test.tsx` (11),
+`McpLogPage.test.tsx` (9), `formatDateTime` in `format.test.ts` (2). Layout, 16 (8 tests on two projects): the log's
+two views and its phone state in the screen list, the width check on both views, the section with a token shown and
+the setup open in both themes, the Clear log question. None is tagged slow.
+
+**Counts.** Full build (`clean verify`) 4,102 tests, 0 failures, 1 skipped (4,079 before: the 23 new ones), 15 min
+58 s. `Edition1ToolResultsTest` passed unchanged, `PINNED` not moved. Fast build 3,995 tests, 0 failures, 5 min 30 s.
+`npm test` 445 tests in 42 files (423 before). `npm run test:layout` 207 passed, 1 skipped (191 and 1 before). The
+chain ran under one wake lock, one command at a time, each started with the load under 6 and each Maven run after
+the 8080 and process check. It stopped twice on the frontend suites (the two findings above) and was resumed from
+`npm test` each time; the fast build was not repeated, since only frontend files changed after it and the full build
+that followed contains it.
 
 ## 14. Step 10-8: benchmark edition 2 (the trimmed brief, 2026-12-02)
 
@@ -3754,3 +3803,123 @@ activity), and four rules in `PackageDependencyTest`. `Edition1ToolResultsTest` 
 
 The fast build and the area's classes while working; one full build before the commit, since this opens a new way
 into the data. Frontend suites not run (no frontend file changed).
+
+---
+
+## 24. 10-18: MCP server, part 2 (plan, 2026-12-21; built the same day)
+
+**Source.** The owner's brief of 2026-12-21: the screen part 1 left out. A Settings section for the switch and the
+token, a log screen for the calls, a record of refused requests, the protocol's read-only marker on each tool, and
+setup help. No client has been connected yet; the owner tests parts 1 and 2 together afterwards.
+
+**What stays.** Every refusal of part 1, in its order and with its answer (§23.2 "The door"). Corgi's tools, their
+definitions, the prompt (`chat-14`) and the token figures; `Edition1ToolResultsTest` unchanged. The token is returned
+by `POST /api/mcp/enable` and by nothing else, is never logged and never in a URL. No live AI call, no EC2 or
+Tailscale action; the holdouts are not run, named or opened; synthetic data only.
+
+### 24.1 The brief
+
+- **A. Settings section** "Outside AI clients (MCP)", off by default: on shows the token once with a copy control
+  and the address; off stops the server at once; "New token" replaces the token; two or three plain sentences on what
+  it does; the status (on or off, the last call); unavailable with the reason when `finalysis.mcp.allowed` is false.
+- **B. Access log screen:** the calls newest first (time, client "as reported by the client", tool, arguments, result
+  size, embedding request), filtered by client and by tool, paged; a summary line (calls today and in the last 30
+  days, per client); "Clear log" with a confirmation; chat history's retention otherwise.
+- **C. Refused requests,** apart from the call log: time, reason, reported client; no arguments, no token text;
+  capped; a second view of the log screen, and a count in Settings since the last visit.
+- **D. Read-only marker** on each MCP tool, added in the bridge only.
+- **E. Setup help:** "Connect a client" with the configuration for Claude Code and for Gemini CLI, this computer's
+  address filled in and a placeholder for the token, both marked not yet verified.
+
+### 24.2 Design (as built)
+
+**The API** (`McpController`, all of it this computer only, all `no-store`):
+
+| Request | Answer |
+|---|---|
+| `GET /api/mcp/status` | as before, plus `address` (`http://127.0.0.1:<the port the request arrived on>/mcp`, from the connection), `lastCallAt`, `refusedSinceSeen` |
+| `POST /api/mcp/enable` | as before (the token, once), plus `address`. "New token" is this same request: part 1 already made a new token each time |
+| `POST /api/mcp/disable` | as before |
+| `GET /api/mcp/calls?client=&unnamed=&tool=&page=&size=` | a page, newest first: `calls`, `page` (from 1), `pages`, `size` (50, at most 200), `total`, `previousPage`, `nextPage`. Replaces part 1's `limit`, which had no caller |
+| `GET /api/mcp/calls/summary` | `day`, `callsToday`, `callsLast30Days`, the same two per client, the tools in the log, `lastCallAt` |
+| `DELETE /api/mcp/calls` | 204: every call deleted |
+| `GET /api/mcp/refusals?page=&size=` | a page of refused requests, with `kept` (1,000) |
+| `POST /api/mcp/refusals/seen` | 204: the list was opened; Settings counts from now |
+| `DELETE /api/mcp/refusals` | 204 |
+
+Every count is SQL's (`count(*) FILTER (...)`, grouped by client), and the page numbers before and after are the
+API's, since the frontend does no arithmetic (`noArithmetic.test.ts`). "Today" starts at midnight in the server's
+zone; times are returned at that zone's offset and the screen prints them as sent.
+
+**Refused requests.** V30 `mcp_refusal`: `refused_at`, `reason`, `client_name` (the `User-Agent`, cut to 100), and no
+other column, so there is nowhere for an argument, an address or a token to go. `McpRefusalLog` is its one writer.
+
+- *Who refuses.* `McpGate` records its own four: `NOT_LOCAL` (403), `ORIGIN` (403), `OFF` (404), `WRONG_TOKEN` (401).
+  Two refusals happen before the gate, in filters of other packages: the vault gate's 423 and the Host and Origin
+  check's 421 and 403 (a `POST` from another site's page stops there, which is the case worth seeing). The door may
+  not be used by `vault` or `access` (`PackageDependencyTest`), and a filter can't be put ahead of the first one. So
+  those two filters publish `com.finalysis.config.RefusedRequest` (path, problem code, `User-Agent`) after they
+  answer, for any path, and `McpRefusalLog` keeps the ones on `/mcp`: `LOCKED`, `HOST`, `ORIGIN`. Neither filter
+  refuses anything it didn't, and a failed listener can't reach them (`RefusedRequest.publish` catches).
+- *`HOST` is a sixth reason,* beside the brief's five: a `Host` header that is not this computer (a rebound name)
+  came with the same event at no cost, and is the other thing a web page tries.
+- *Not recorded:* the 405 for `GET` and `DELETE`. It carried the right token and is how a client asks whether there
+  is a stream (§23.3, decision 6).
+- *The cap.* Each insert deletes what is beyond the newest 1,000 rows, so a flood replaces rows and never adds any.
+  Rows also go with the call log's retention.
+- *While locked* the database is closed, so a `LOCKED` refusal can't be written. The newest 200 wait in memory and
+  are written at the next unlock; quitting the app first loses them.
+- *A refusal never depends on its row.* `record` never throws; the gate answers first and records after.
+- *"Since the last visit"* is `app_setting` `mcp.refusals-seen-at`, set by `POST /api/mcp/refusals/seen` when the
+  refused view opens. A `GET` changes nothing.
+
+**The read-only marker.** `McpToolServer.READ_ONLY`, `ToolAnnotations` with `readOnlyHint: true` and nothing else
+set, on each tool as the bridge builds it from `ToolRegistry.Definition`. The definition has no such field, so the
+list still has one source for names, descriptions and schemas, and what Corgi's model is sent is untouched.
+
+**The screens** (frontend: `components/mcp/McpSettings.tsx`, `pages/McpLogPage.tsx`, `mcp` in `api.ts`).
+
+- *Settings → Outside AI clients (MCP),* the last section. Off: the explanation, "Status: Off", **Turn on**, a link
+  to the access log. On: the status with "since", the last call, the refused count as a link (only when above zero),
+  the address in a read-only field with Copy, **Turn off**, **New token** (asks first: the current one stops working
+  at once), and "Connect a client". After Turn on or New token, a framed block with the token in a read-only field,
+  Copy, and "it will not be shown again … make a new one here; the old one then stops working".
+- *Access log,* `/settings/outside-clients`, reached from the section (no tab of its own). Two views as on
+  Transactions (`?view=refused`): **Calls** (the summary, the two filters, the table, Previous and Next, Clear log
+  after a question) and **Refused requests** (time, reason in words, client; its own clear).
+- *On the phone listener* the API answers 403 `local-only`; both screens then say "Available only on this computer"
+  and show no control. Decided by the server from the connection, not by the page.
+- *Unavailable:* with `finalysis.mcp.allowed=false` the section says so, names the property, and has no control.
+
+### 24.3 The token, end to end
+
+1. `McpSwitch.enable()` makes 32 random bytes, stores the SHA-256 in `app_setting` and returns the token (part 1).
+2. `POST /api/mcp/enable` returns it once, `no-store`. No other endpoint has a field for it
+   (`McpSwitchTest.noReadReturnsTheTokenAfterItWasShown` reads all of them).
+3. The page keeps it in `McpSettings`' component state: not in storage, not in the address bar, not in any other
+   component. Leaving Settings, a reload or Turn off drops it; opening Settings again shows the switch on and no
+   token. Copy writes it to the clipboard on the user's click, and says to clear the clipboard.
+4. "Connect a client" prints `<token>`, never the token: a configuration with the real token in it would be a second
+   place it is shown.
+5. A client sends it as `Authorization: Bearer`; the gate compares hashes in constant time (part 1). A token in the
+   query string is not read, and a refused request's row has no column that could hold one.
+6. Nothing logs it: the application log lines of this step are counts and class names.
+
+### 24.4 Tests
+
+Backend: `McpRefusalLogTest` (new), and part 2's cases in `McpCallLogTest`, `McpSwitchTest`, `McpToolListTest`,
+`McpVaultGateTest`. Frontend: `McpSettings.test.tsx`, `McpLogPage.test.tsx`, `formatDateTime` in `format.test.ts`,
+and the layout check's new screens (both views of the log, the phone state, the section with a token shown and the
+setup open in both themes, the Clear log question). Names and counts in §13.
+
+### 24.5 Not done
+
+- **No client connected:** the two configurations are still unverified, and say so on the screen.
+- **No rate limit,** and one token for all clients, as in part 1. The cap bounds what a flood of refused requests
+  stores, not the work of refusing them (one insert and one delete each).
+- **Refusals held while locked are lost if the app quits before the next unlock.**
+- **A foreign `Host` or a cross-site `POST` on any path but `/mcp` is not recorded anywhere:** the event is published
+  for every path, and only this listener exists.
+- **The token is not filled into the client configurations** (24.3, 4).
+- **No Postman folder** for `/api/mcp`, as in part 1.
+- **The category enum, server `instructions`, resources and prompts** stay out (§23.5).

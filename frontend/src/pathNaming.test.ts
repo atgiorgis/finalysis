@@ -71,6 +71,7 @@ const SAYS_THE_SHORT_NAME = [
   'components/import/AfterBatch.tsx',
   'components/import/AfterImport.tsx',
   'components/import/AfterImportSettings.tsx',
+  'components/mcp/McpSettings.tsx',
   'pages/GoalsPage.tsx',
   'shell/Brand.tsx',
   'vault/LoginScreen.tsx',
