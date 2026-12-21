@@ -35,6 +35,7 @@ public final class OutboundTurn implements ToolScope {
     private MerchantDirectory directory;
     private int withheldMerchants;
     private int refusedMerchants;
+    private int embeddingRequests;
 
     /**
      * @param storedMerchantNames every distinct stored merchant, read when the turn first resolves a merchant text
@@ -97,6 +98,18 @@ public final class OutboundTurn implements ToolScope {
     /** Distinct merchant names refused so far (person-to-person, empty after redaction, or refused by the guard). */
     public int refusedMerchants() {
         return refusedMerchants;
+    }
+
+    /**
+     * Search texts this turn sent to the embedding model so far, a failed call included: what the MCP call log records
+     * (docs/plans/phase-10.md §23.3, decision 1). Not part of any result.
+     */
+    public int embeddingRequests() {
+        return embeddingRequests;
+    }
+
+    void embeddingRequested() {
+        embeddingRequests++;
     }
 
     @Override

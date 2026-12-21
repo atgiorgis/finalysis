@@ -48,9 +48,14 @@ class ChatToolPathTest {
     static final String CHAT = "com.finalysis.chat..";
 
     /** Step 5 adds the prompt builder (the context block and history), which also writes only checked views. */
-    /** The writer (what the model receives), the registry (the schemas) and the store (local JSON columns only). */
+    /**
+     * The writer (what the model receives), the registry (the schemas), the store (local JSON columns only) and, since
+     * Phase 10 step 10-17, the MCP bridge: it writes one thing, the arguments an outside client sent, back to the JSON
+     * text {@code ToolExecutor} takes. What it returns is the executor's string, which it never builds or changes
+     * ({@code McpToolResultsTest} compares the bytes).
+     */
     static final Set<Class<?>> SERIALIZERS = Set.of(ToolResultWriter.class, ToolRegistry.class,
-            ChatConversationStore.class);
+            ChatConversationStore.class, com.finalysis.chat.mcp.McpToolCalls.class);
 
     static final Set<String> WRITE_METHODS = Set.of("writeValueAsString", "writeValueAsBytes", "writeValue",
             "valueToTree", "convertValue", "writer", "writerFor", "writerWithDefaultPrettyPrinter", "writerWithView");

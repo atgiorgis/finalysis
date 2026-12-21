@@ -241,6 +241,49 @@ class PackageDependencyTest {
             .because("features react to unlock and lock and keep files where the vault says; only the status "
                     + "endpoint reads the vault itself");
 
+    /**
+     * The MCP server (docs/plans/phase-10.md §23.2) is two packages. {@code com.finalysis.mcp} is the door: the switch,
+     * the token, the filter and the call log; it knows no feature, no model and no MCP class. {@code
+     * com.finalysis.chat.mcp} is the bridge: the only code that names the MCP SDK, and it reaches the data only through
+     * chat's executor.
+     */
+    static final String MCP_DOOR = "com.finalysis.mcp..";
+    static final String MCP_BRIDGE = "com.finalysis.chat.mcp..";
+    static final String[] MCP_CLASSES = {"io.modelcontextprotocol..", "org.springframework.ai.mcp.."};
+
+    static final ArchRule MCP_SDK_ONLY_IN_THE_BRIDGE = noClasses()
+            .that().resideInAPackage("com.finalysis..").and().resideOutsideOfPackage(MCP_BRIDGE)
+            .should().dependOnClassesThat().resideInAnyPackage(MCP_CLASSES)
+            .because("one package speaks the protocol; nothing else can offer a tool to an outside client");
+
+    static final ArchRule MCP_DOOR_KNOWS_NO_FEATURE = noClasses()
+            .that().resideInAPackage(MCP_DOOR)
+            .should().dependOnClassesThat().resideInAnyPackage("com.finalysis.account..", "com.finalysis.ingestion..",
+                    "com.finalysis.categorize..", "com.finalysis.chat..", "com.finalysis.analytics..",
+                    "com.finalysis.alert..", "com.finalysis.transfer..", "com.finalysis.review..",
+                    "com.finalysis.transaction..", "com.finalysis.dashboard..", "com.finalysis.ai..",
+                    "com.finalysis.tax..", "com.finalysis.receipt..", "com.finalysis.access..",
+                    "org.springframework.ai..")
+            .because("the door decides who may call and records the calls; it can't read or change the data itself");
+
+    static final ArchRule ONLY_THE_BRIDGE_USES_THE_DOOR = noClasses()
+            .that().resideOutsideOfPackages(MCP_DOOR, MCP_BRIDGE)
+            .should().dependOnClassesThat().resideInAPackage(MCP_DOOR)
+            .because("the call log has one caller, and the switch is changed through its own API");
+
+    static final ArchRule THE_BRIDGE_READS_ONLY_THROUGH_THE_EXECUTOR = noClasses()
+            .that().resideInAPackage(MCP_BRIDGE)
+            .should().dependOnClassesThat().resideInAnyPackage("com.finalysis.analytics..", "com.finalysis.alert..",
+                    "com.finalysis.account..", "com.finalysis.ingestion..", "com.finalysis.categorize..",
+                    "com.finalysis.transaction..", "com.finalysis.tax..", "com.finalysis.receipt..",
+                    "com.finalysis.chat.citation..", "com.finalysis.chat.grounding..", "com.finalysis.chat.summary..",
+                    "org.springframework.jdbc..", "jakarta.persistence..")
+            .orShould().dependOnClassesThat(DescribedPredicate.describe("a chat tool or anything of chat.tool but "
+                    + "the registry", c -> c.getPackageName().startsWith("com.finalysis.chat.tool")
+                    && !c.getName().startsWith("com.finalysis.chat.tool.ToolRegistry")))
+            .orShould().dependOnClassesThat().haveSimpleName("ChatConversationStore")
+            .because("an outside client reaches what Corgi reaches, through ToolExecutor, and nothing beside it");
+
     private static JavaClasses app;
 
     @BeforeAll
@@ -257,6 +300,16 @@ class PackageDependencyTest {
         assertThat(app.contain(BedrockClientConfiguration.class)).isTrue();
         assertThat(app.contain(com.finalysis.ai.selfhost.SelfHostControl.class)).isTrue();
         assertThat(app.contain(TxnBucketSql.class)).isTrue();
+    }
+
+    @Test
+    void theMcpServerIsADoorAndABridge() {
+        assertThat(app.contain(com.finalysis.mcp.McpSwitch.class)).isTrue();
+        assertThat(app.contain(com.finalysis.chat.mcp.McpToolServer.class)).isTrue();
+        MCP_SDK_ONLY_IN_THE_BRIDGE.check(app);
+        MCP_DOOR_KNOWS_NO_FEATURE.check(app);
+        ONLY_THE_BRIDGE_USES_THE_DOOR.check(app);
+        THE_BRIDGE_READS_ONLY_THROUGH_THE_EXECUTOR.check(app);
     }
 
     @Test

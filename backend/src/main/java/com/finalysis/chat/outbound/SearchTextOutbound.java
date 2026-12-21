@@ -62,6 +62,7 @@ public class SearchTextOutbound {
         }
         float[] vector = null;
         if (embedder.enabled()) {
+            turn.embeddingRequested();
             try {
                 vector = embedder.embed(text).vector();
             } catch (RuntimeException e) {

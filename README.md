@@ -609,6 +609,7 @@ erDiagram
 | `txn` | One statement row: dates, raw description, cleaned merchant, signed amount, category and who set it, and where it came from in the source file. |
 | `csv_mapping` | How to read one account's CSV exports: delimiter, encoding, table start, which columns hold the date, description, amount (single or debit/credit), balance and check number, and the sign. `used_at` is set by the first import that uses it, which locks the fields that feed fingerprints. |
 | `txn_receipt` | The metadata of a receipt attached to a transaction: the generated name its file has in the vault's `receipts` folder, the uploaded file's name (for display only), its kind, size and SHA-256. The file itself is never in the database. Rows go with their transaction. |
+| `mcp_call` | One row per tool call an outside AI client made through the [MCP server](#mcp-server): when, the client's `User-Agent` (cut to 100 characters; self-reported, not a checked identity), the tool, its arguments as JSON text (cut to 4,000 characters), the outcome, the size of the result in bytes, and whether the call asked the embedding model for a vector. The result itself is not stored. Deleted after `finalysis.chat.retention-days`, as chat history is. |
 | `tax_mark_rule` | One rule per merchant, made only by "Mark all from this merchant": its transactions are marked tax deductible with the rule's type and note, now and at later imports. The mark itself is on `txn` (`tax_deductible`, `tax_type`, `tax_note`, and `tax_source`: you on that row, or your rule). |
 | `categorization_rule` | Merchant pattern → category rules. Rules run before any AI, and user corrections become new rules. |
 | `transfer_link` | Pairs the outgoing and incoming side of a transfer between the user's own accounts, such as a card payment, or marks one side alone as a transfer to or from an account that isn't in the app. See [Transfers](#transfers-and-the-review-queue). |
@@ -700,6 +701,7 @@ erDiagram
 | V24 `chat_cache_tokens` | `cache_read_tokens` and `cache_write_tokens` on `chat_turn` and `chat_usage`, for prompt caching; null on older rows. |
 | V27 `tax_mark` | The tax-deductible mark on `txn` (`tax_deductible`, default false; `tax_type`, set exactly when marked; `tax_note`, 1–200 characters; `tax_source` USER or RULE; `tax_rule_id`), `tax_mark_rule` (one per merchant), and a partial index on marked rows by date. Every existing row is unmarked. |
 | V28 `txn_receipt` | `txn_receipt`: one row per receipt file, cascading with its txn, with CHECK constraints on the generated stored name, the kind (JPEG, PNG, HEIC, PDF), the size (1 byte to 10 MB) and the hash. |
+| V29 `mcp_call` | `mcp_call`: the MCP server's call log, with CHECK constraints on the lengths of the client name (100) and the arguments (4,000) and on the tool's name; indexed by time for the retention delete. |
 
 Applied migrations are never edited. Every schema change is a new migration.
 
@@ -775,6 +777,11 @@ Applied migrations are never edited. Every schema change is a new migration.
 | `GET` | `/api/transactions/{id}/receipts/{receiptId}/file` | The stored bytes, always `Content-Disposition: attachment` with a generated name, one of four fixed content types, `nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`. 404 for a receipt of another txn. |
 | `DELETE` | `/api/transactions/{id}/receipts/{receiptId}` | Deletes the receipt and its file. 204. |
 | `GET` | `/api/receipts/storage` | Room in the vault: `totalBytes`, `usedBytes`, `freeBytes`, the receipts' `receiptCount` and `receiptsBytes`, each also as text; `vault: false` with the vault off. |
+| `GET` | `/api/mcp/status` | The MCP server's switch, from the computer only: `allowed` (`finalysis.mcp.allowed`), `enabled`, `enabledAt`, `endpoint`. Never the token | 200 | `local-only` |
+| `POST` | `/api/mcp/enable` | Turn the MCP server on, from the computer only. Makes a new token and returns it **once**, with `Cache-Control: no-store`; only its SHA-256 is stored, and a token made earlier stops working | 200 `{enabled, enabledAt, endpoint, token}` | `local-only`, `mcp-not-allowed` |
+| `POST` | `/api/mcp/disable` | Turn it off and forget the token | 200 (the status) | `local-only` |
+| `GET` | `/api/mcp/calls?limit=` | The MCP call log, newest first (`limit` 1 to 200, default 50): `calledAt`, `clientName` (the client's `User-Agent`; `clientNameIs` is `SELF_REPORTED`), `tool`, `arguments` (cut to 4,000 characters, `argumentsCut`), `status`, `resultBytes`, `embeddingRequest` | 200 `{clientNameIs, calls}` | `local-only` |
+| `POST` | `/mcp` | The MCP server itself (JSON-RPC, stateless streamable HTTP), not part of the app's API: see [MCP server](#mcp-server). `GET` and `DELETE` answer 405 | 200 (JSON-RPC), 202 (a notification) | `local-only`, `origin-refused`, `mcp-off`, `token-refused`, `method-not-allowed`, `vault-locked` |
 | `GET` | `/api/transactions/{id}` | One txn: merchant, category (`id`, `name`, `kind`), `categorySource`, the rule behind a RULE category, the model and confidence behind an AI one, `aiReviewReason`, `isTransfer`, `transferExcluded`, its `statement` (`{id, periodStart, periodEnd}`) and `sourceLine` (`{number, text}`) | 200 | — |
 | `PUT` | `/api/transactions/{id}/category` | `{categoryId, applyToMerchant}`: set your category (USER). By default also creates or updates a correction rule for the merchant and direction, so its other txns follow (CAT-04) | 200 `{txn, ruleId, ruleAction, otherTxnsUpdated, otherTxnsKeptUser, otherTxnsKeptOtherRule}` | `category-invalid` |
 | `DELETE` | `/api/transactions/{id}/category` | Clear your category; the rules run for the txn. `?removeRule=true` also deletes the merchant's correction rule and re-runs its rules | 200 `{txn, ruleId, ruleAction, otherTxnsUpdated}` | — |
@@ -846,13 +853,17 @@ returned.
 
 | Status | `type` | Meaning | What to do |
 |---|---|---|---|
-| 423 | `vault-locked` | The vault isn't unlocked: every endpoint answers this except `GET /api/status`, `/actuator/health` and the vault's setup, unlock, recover and lock. No `detail` | Unlock (`POST /api/vault/unlock`), or set up a new vault |
+| 423 | `vault-locked` | The vault isn't unlocked: every endpoint answers this except `GET /api/status`, `/actuator/health` and the vault's setup, unlock, recover and lock. No `detail`, except on `/mcp`, where it tells an MCP client to unlock in the app | Unlock (`POST /api/vault/unlock`), or set up a new vault |
 | 401 | `login-required` | On the phone's listener, without a session (or after it ended) | Log in (`POST /api/access/login`) |
 | 403 | `lan-only` | Logging in from the computer: it needs no login | — |
-| 403 | `local-only` | Changing phone access, or downloading its CA, from the phone | Do it on the computer |
-| 403 | `origin-refused` | A write from another web page's origin (on the phone: any but the listener's own) | — |
+| 403 | `local-only` | Changing phone access, or downloading its CA, from the phone; anything of the MCP server (`/api/mcp/*`, `/mcp`) from the phone or another address | Do it on the computer |
+| 403 | `origin-refused` | A write from another web page's origin (on the phone: any but the listener's own); on `/mcp`, any request with an `Origin` header, the app's own page included | — |
 | 404 | `no-certificate` | The CA before phone access was first turned on | Turn it on in Settings |
 | 421 | `host-refused` | A `Host` header that isn't this machine's (DNS rebinding) | Use `localhost` or `127.0.0.1` |
+| 404 | `mcp-off` | `/mcp` while the MCP server is off (the default) or forbidden by `finalysis.mcp.allowed=false` | Turn it on (`POST /api/mcp/enable`) |
+| 401 | `token-refused` | `/mcp` without `Authorization: Bearer <token>`, or with a token that isn't the current one | Use the token `POST /api/mcp/enable` showed; turning it on again makes a new one |
+| 405 | `method-not-allowed` | `GET` or `DELETE` on `/mcp`: the server is stateless, with no event stream and no session (`Allow: POST`) | Nothing: a client carries on with `POST` |
+| 409 | `mcp-not-allowed` | Turning the MCP server on while `finalysis.mcp.allowed` is false | Remove the property |
 | 401 | `wrong-password` | The vault password is wrong (unlock, password change) | Try again; after five wrong attempts in a row each attempt waits |
 | 401 | `wrong-recovery-key` | The recovery key doesn't open this vault, or isn't a recovery key | Check the 13 groups; `O`/`0`, `I`/`L`/`1`, case and spaces don't matter |
 | 429 | `too-many-attempts` | Five or more wrong passwords or recovery keys in a row; `Retry-After` gives the seconds to wait (30 s, doubling to 15 minutes; a success resets) | Wait, then try again |
@@ -1702,6 +1713,122 @@ Java fallback was shown). The dev-to-holdout gap was zero. Details and every run
 - **Cost limits are estimates** from Anthropic's list prices, and conservative: every input token is priced as a cache
   write.
 - **Conversations are stored unencrypted** in Postgres until Phase 8, like the statements.
+
+## MCP server
+
+Other AI clients on this computer (Claude Code, Gemini CLI, a local runner) can call Corgi's 13 read-only tools
+through the [Model Context Protocol](https://modelcontextprotocol.io). Requirements INT-01 and INT-02; design in
+[docs/plans/phase-10.md](docs/plans/phase-10.md) §23. This is part 1: the server, its switch as an API, and its call
+log. The screen for both is part 2. Corgi is unchanged by it.
+
+**The same tools, through the same code.** The server lists the tools of Corgi's registry, with the names,
+descriptions and input schemas Corgi's model is sent, and runs a call through the executor a chat turn uses. So the
+checks are the same ones: a fixed list of tools, closed parameters, a read-only database transaction, accounts as
+aliases (`CHECKING-1`), merchants redacted, the outbound guard, and the 8 KB limit on a result. A client can reach
+nothing Corgi can't: no write, no balance, no account name or number, no raw description, no tax note, no receipt.
+A test calls every tool both ways and compares the bytes.
+
+Three things differ from a chat turn:
+
+- **No answer is checked.** Corgi's answers go through the grounding check (every figure must come from a tool
+  result) and carry citations. The MCP server writes no answer, so it runs neither: whatever the client's model says
+  about your figures is that client's, unchecked by this app.
+- **No turn.** Each call stands alone. The refs in a result (`t1`, `c1`) start again with every call, the limits of
+  a turn (calls, tokens, cost) don't apply, and there is no limit on calls per minute.
+- **No context block.** A client isn't told the months, accounts and categories up front; it learns them from
+  `get_data_coverage`.
+
+### What leaves the app, and to whom
+
+A tool result goes to the client that asked, on this computer. Where it goes next is the client's business, not
+this app's: **a cloud client (Claude Code, Gemini CLI) sends the results it receives to its provider's model**, under
+your account with that provider. That holds whatever Corgi's own path is, Local included, and the app's cloud banner
+does not show it. With a local runner and a local model, nothing leaves the machine.
+
+What a result can contain is what Cloud mode may send for chat (SEC-01): totals, percents, counts, dates and months,
+category names, account aliases, and redacted merchant names with their amounts. It never contains account balances,
+account names, numbers or last fours, raw descriptions or statement text, tax notes, receipts, or database ids.
+
+One call does more than read: **`search_transactions` asks the active path's embedding model for a vector** of its
+search text, as it does in a chat turn (the text is redacted and checked first). So an outside client can cause an
+embedding request on whatever path Corgi is on; on Cloud that is a small Bedrock call on your AWS account, logged with
+the app's other AI calls. The call log marks such calls (`embeddingRequest`). With AI off, search goes by name only and no model is
+called.
+
+### Turning it on
+
+The server is off until you turn it on, and nothing in a configuration file turns it on.
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/mcp/enable
+# {"enabled":true,"enabledAt":"…","endpoint":"/mcp","token":"…"}
+```
+
+The token is shown this once; only its SHA-256 is stored (in the vault's database). Lost it? Run the command again:
+it makes a new token and the old one stops working. `POST /api/mcp/disable` turns the server off;
+`GET /api/mcp/status` shows the switch; `GET /api/mcp/calls` shows the call log. All four answer this computer only.
+Setting `finalysis.mcp.allowed=false` forbids the server whatever is stored.
+
+Who gets in:
+
+| Request to `/mcp` | Answer |
+|---|---|
+| Vault locked | 423 `vault-locked`, with a message to unlock in the app |
+| From the phone listener or any address but this computer's | 403 `local-only` |
+| With an `Origin` header (any web page, the app's own included) | 403 `origin-refused` |
+| Server off | 404 `mcp-off` |
+| No token, or the wrong one | 401 `token-refused` |
+| `GET` or `DELETE` | 405, `Allow: POST` |
+
+**Auto-lock still applies.** A client's calls are not activity: the vault locks after its idle time however busy a
+client is, and the client is then refused until you unlock in the app. The same token works after the unlock.
+
+**Every call is recorded** in `mcp_call`, inside the vault: the time, the client's name, the tool, its arguments
+(cut to 4,000 characters), the outcome and the size of the result. The client's name is its `User-Agent` header,
+which a client sets itself: read it as "what the client said", not as proof of which program called. Calls are kept
+as long as chat history (`finalysis.chat.retention-days`, 90 by default). A call that can't be recorded returns
+nothing. Requests refused at the door run no tool and are not in the log.
+
+### Client setup (untested)
+
+**Neither client has been connected to this server yet.** The two configurations below follow each client's
+documentation for a streamable HTTP server with a header; treat them as a starting point until this note is removed.
+
+The server is **stateless**: it gives no session id, opens no event stream, and sends no notifications. A client
+that tries `GET /mcp` to open a stream gets 405, which the protocol defines as "no stream here", and should carry on
+with `POST`. It offers tools only (no resources, no prompts).
+
+Claude Code:
+
+```bash
+claude mcp add --transport http finalysis http://127.0.0.1:8080/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+Gemini CLI, in `~/.gemini/settings.json`:
+
+```json
+{
+  "mcpServers": {
+    "finalysis": {
+      "httpUrl": "http://127.0.0.1:8080/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+Either way the token then sits in that client's configuration file in clear text, readable by anything that runs as
+you. Turn the server off when you aren't using it.
+
+### MCP limitations
+
+- **Part 1 has no screen:** the switch and the call log are API only.
+- **No rate limit**, and one token for every client: the call log can't tell two clients apart except by the name
+  each gives itself.
+- **The tool list has no category names.** Corgi's definitions list the data's categories as an `enum`; the MCP list
+  is fixed when the app starts, so a category is free text there, still checked by the tool.
+- **This computer only:** no listener for other machines, and none planned in part 2.
 
 ## Corgi's three paths
 

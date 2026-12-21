@@ -104,6 +104,11 @@ logging:
     io.netty: WARN
 
 finalysis:
+  # The MCP server (docs/plans/phase-10.md §23): chat's 13 read-only tools for other AI clients on this computer, on
+  # POST /mcp. Off until turned on with POST /api/mcp/enable, which shows its token once. This property never turns
+  # it on; false forbids it.
+  mcp:
+    allowed: true
   # Phone access (docs/plans/phase-8.md §9): off until turned on in Settings, on one of this computer's private
   # addresses, over HTTPS with a local CA, after login.
   access:

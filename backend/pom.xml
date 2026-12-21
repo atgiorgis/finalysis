@@ -20,6 +20,7 @@
     <properties>
         <java.version>21</java.version>
         <spring-ai.version>2.0.1</spring-ai.version>
+        <mcp-sdk.version>2.0.0</mcp-sdk.version>
         <pgvector.version>0.1.6</pgvector.version>
         <commons-csv.version>1.14.1</commons-csv.version>
         <!-- Fingerprint-relevant: extracted PDF text feeds transaction fingerprints. Upgrade manually,
@@ -146,6 +147,17 @@
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-ollama</artifactId>
+        </dependency>
+        <!-- The MCP server (Phase 10 step 10-17): the transport on Spring MVC, and the SDK's JSON on Jackson 3. No
+             starter: the server is built by hand in com.finalysis.chat.mcp, from the chat tool registry only. -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>mcp-spring-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.modelcontextprotocol.sdk</groupId>
+            <artifactId>mcp-json-jackson3</artifactId>
+            <version>${mcp-sdk.version}</version>
         </dependency>
         <!-- Lets the AWS CLI profile in application-aws.yml be an IAM Identity Center (SSO) profile. -->
         <dependency>

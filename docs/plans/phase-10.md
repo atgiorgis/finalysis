@@ -563,6 +563,7 @@ Recorded so they aren't lost; none is in Phase 10.
 | **10-14** | Build levels (§19): the slow test classes tagged, `./mvnw verify -Pfast` beside the full build, a GitHub Actions workflow for pushes to `v1` and `main`, the rule in CLAUDE.md for which build runs when | 13 test classes, `backend/pom.xml`, `.github/workflows/ci.yml`, CLAUDE.md (**done**) | reading the workflow's first run | $0 | none (no product change) |
 | **10-15** | Tool diet and turn budget (§21): the 13 definitions and the prompt shortened without removing a tool, parameter or rule (`chat-14`); the round arithmetic of a turn; the change from first to last amount on a recurring series; errors that name `get_yearly_totals`; d-x06's scoring (dev set version 11) | `chat`, `analytics` (recurring), eval | the four chat runs again | about $3 | CHT-01, CHT-04, ANA-07, QA-04 notes; v1.95 |
 | **10-16** | Bulk statement upload (§22): several files in one action on the Import tab, each with a suggested account the user can correct; imported one at a time through the existing import, in account and period order; one summary | `ingestion` (`check`, `totals`, `AccountSuggester`), `BatchImport.tsx`, the Import page | none | $0 | ING-04, UI-02 notes |
+| **10-17** | MCP server, part 1 (§23, **built**): the 13 read-only tools for other AI clients on this computer, through the same executor; off by default, localhost only, a token, refused while locked, every call recorded | `com.finalysis.mcp`, `com.finalysis.chat.mcp`, `VaultGate`, V29, `backend/pom.xml`, README | connecting Claude Code and Gemini CLI | $0 | INT-01 (part), INT-02; SEC-12 note; v1.97 |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -1787,6 +1788,37 @@ passed, 1 skipped (188 before). The two builds ran in one chain under one wake l
 under 6 and after the 8080 and process check. Two slips on the way, both redone: the first layout run started at a
 load of 12 (its one failure, a 26 px select on the phone, was real and fixed; the rerun started under 5 and passed),
 and a fast build started right after it, at a load of 82, was stopped after a minute and run again in the chain.
+
+### Step 10-17 notes: MCP server, part 1 (INT-01, INT-02)
+
+Built 2026-12-21 as §23 has it (its §23.2 is written as built); requirements v1.97.
+
+**What moved from the plan.** One package became two (§23.2): the rules that nothing outside `chat` depends on it
+and that only its store writes through JDBC both stand, so the door (`com.finalysis.mcp`) knows no feature and the
+bridge (`com.finalysis.chat.mcp`) writes nothing. The problem code for a request from elsewhere is the existing
+`local-only`, not a new one.
+
+**One existing rule was widened.** `ChatToolPathTest`'s `SERIALIZERS` (the chat classes that may call a Jackson
+write) gained `McpToolCalls`: it writes the arguments an outside client sent back to the JSON text the executor
+takes, and nothing else. The fast build caught it; the alternative, serializing with the SDK's own mapper, would
+have passed the rule without being seen by it.
+
+**Found while testing.** The transport answers a method the server doesn't have with HTTP 500 and its exception as
+JSON, stack trace included; `McpGate` now replaces any 5xx body with a fixed JSON-RPC error
+(`McpToolListTest.aMethodTheServerDoesNotHaveIsAFixedError`).
+
+**New tests (31, and one rule set).** `McpToolResultsTest` (3), `McpToolListTest` (5), `McpGateTest` (9),
+`McpSwitchTest` (5), `McpCallLogTest` (4), `McpVaultGateTest` (5); `PackageDependencyTest.theMcpServerIsADoorAndABridge`
+(four rules). Support: `McpTestClient`. None is tagged slow (the longest ran 13 seconds with its context start).
+
+**Counts.** Full build (`clean verify`) 4,079 tests, 0 failures, 1 skipped (4,047 before: the 32 new ones), 16 min
+50 s. `Edition1ToolResultsTest` passed unchanged, `PINNED` not moved. The fast build before it ran 3,972 tests with
+1 failure (the serializer rule above) in 5 min 36 s and was not repeated on its own, since the full build that
+followed contains it. Each Maven run started after the 8080 and process check, under a wake lock, with the load
+under 6. Frontend suites not run: no frontend file changed.
+
+**The libraries** were downloaded into `~/.m2` on the first compile: `mcp-spring-webmvc` 2.0.1, `mcp-core` and
+`mcp-json-jackson3` 2.0.0.
 
 ## 14. Step 10-8: benchmark edition 2 (the trimmed brief, 2026-12-02)
 
@@ -3601,3 +3633,124 @@ the ones already in are reported as duplicates, the rest are imported.
 
 Backend import code changes, so: the fast build and the area's classes while working, the frontend suites, and one
 full build before the commit. `Edition1ToolResultsTest` unchanged.
+
+---
+
+## 23. 10-17: MCP server, part 1 (plan, 2026-12-21; approved and built the same day)
+
+**Source.** The owner's brief of 2026-12-21: other AI clients on this computer (Claude Code, Gemini CLI, a local
+runner) call the app's 13 read-only tools through the Model Context Protocol. Corgi is unchanged.
+
+**What stays.** Corgi's tools, their definitions, the prompt (`chat-14`) and the token figures. No new tool, no write.
+`Edition1ToolResultsTest` unchanged. No live AI call, no EC2 or Tailscale action; the holdouts are not run, named or
+opened; synthetic data only. Part 2 (the screen for the switch and the call log) is not in this step.
+
+### 23.1 What was checked (before building)
+
+**The library.** Spring AI 2.0.1's BOM (already imported) manages `mcp-spring-webmvc` and `spring-ai-mcp`; the MCP
+Java SDK behind them is `io.modelcontextprotocol.sdk` 2.0.0. Two direct dependencies, no starter.
+
+| Dependency | Brings | New to the build |
+|---|---|---|
+| `org.springframework.ai:mcp-spring-webmvc` (2.0.1, from the BOM) | `WebMvcStatelessServerTransport`, a `RouterFunction` on Spring MVC; `mcp-core` 2.0.0 | `mcp-core`, `reactor-core` (Boot manages the version), `jackson-annotations` (present) |
+| `io.modelcontextprotocol.sdk:mcp-json-jackson3` (2.0.0) | the SDK's JSON on Jackson 3, the app's Jackson | `json-schema-validator` (networknt) |
+
+Not `spring-ai-starter-mcp-server-webmvc`: it adds four more modules (the autoconfiguration, `spring-ai-mcp`, the
+annotation scanner) and builds the server from properties at startup, with `ToolCallback` beans converted to MCP
+tools. Here the server is switched at run time, its tools are the registry's and its handler is the executor, so the
+server is built by hand from `McpServer.sync(...)`: fewer parts, and nothing can become a tool by being a bean.
+
+**The transport.** Streamable HTTP inside the backend, in its stateless form (`WebMvcStatelessServerTransport`,
+`POST /mcp` only; no session, no event stream), on the existing `127.0.0.1:8080`.
+- Against stdio: a launcher is a second program that cannot read the data itself (the database is inside the vault
+  and opened by the backend), so it would forward to the backend over HTTP anyway. It adds a process and a place for
+  the token to sit, and removes nothing.
+- Against the session form: its `GET` event stream stays open. The vault gate counts requests in flight and a lock
+  waits for them, so an open stream would hold a lock back. The server sends no notification, so nothing is lost;
+  what is lost is the client's name from `initialize` (23.3, 3).
+
+**The executor.** `ToolExecutor.execute(ToolCall, OutboundTurn)` carries over as it is: name check, closed
+parameters, the read-only transaction, projection, guard, writer, the 8 KB cap. What does not carry over is in 23.3.
+
+### 23.2 Design (as built)
+
+- **Two packages, not one.** The plan said `com.finalysis.mcp`, depending on `chat`. Two standing rules say
+  otherwise: nothing outside `chat` depends on `chat` (`ChatReadOnlyTest`), and only `ChatConversationStore` writes
+  through JDBC inside it. So:
+  - `com.finalysis.mcp` is **the door**: `McpSwitch` (the stored setting and the token), `McpGate` (the filter on
+    `/mcp`), `McpCallLog` (the one writer and reader of `mcp_call`), `McpRetention`, `McpController`. It depends on
+    no feature, no model and no MCP class, and of the vault only on its two events.
+  - `com.finalysis.chat.mcp` is **the bridge**: `McpToolServer` (the transport, the server, its route) and
+    `McpToolCalls` (one call through the executor, then the call log). The only code that names the MCP SDK.
+  `PackageDependencyTest` holds four rules for the pair.
+- **Tools.** One tool specification per `ToolRegistry.Definition` (`definitions()`, without the category enum): name,
+  description and input schema as they are; no title, no annotations, no output schema, no server `instructions`.
+  The handler turns the arguments back to JSON text, runs `executor.execute(new ToolCall(name, json), turns.start())`
+  and returns the outcome's `json` as one text content, `isError` for every status but `OK`. The SDK's own argument
+  validation is off (`validateToolInputs(false)`), so a bad argument gets the executor's error, the one Corgi gets.
+- **One turn per call.** A result is what the first call of a chat turn returns; refs start again each call.
+- **The door**, in this order: not from this computer (a non-loopback remote or local address, or HTTPS, which is the
+  phone listener) → 403 `local-only`; any `Origin` header → 403 `origin-refused`; off or forbidden → 404 `mcp-off`;
+  no or wrong bearer token → 401 `token-refused` (constant-time compare of SHA-256); a method other than POST → 405
+  `method-not-allowed` with `Allow: POST`. Ahead of it, unchanged: `HostOriginFilter` (421 for a foreign `Host`) and
+  the vault gate.
+- **The vault.** The lock is the vault gate's, as for every path, so `mcp` needs nothing of the vault but its events.
+  Two changes in `VaultGate`, both keyed on the path `/mcp`: its 423 carries a `detail` ("The vault is locked, so no
+  tool can run. Unlock it in the app, then try again."), and its requests are counted in flight but never `touch()`
+  the idle timer.
+- **The switch and the token.** `app_setting`: `mcp.enabled`, `mcp.token-sha256`, `mcp.enabled-at`.
+  `POST /api/mcp/enable` makes 32 random bytes (base64url, 43 characters), stores the hash and returns the token
+  once; again makes a new one. `POST /api/mcp/disable` deletes the hash. `GET /api/mcp/status`. `finalysis.mcp.allowed`
+  (default true) only forbids. All of `/api/mcp/*` answers this computer only.
+- **The call log.** V29 `mcp_call`: time, client name (the `User-Agent`, cut to 100; null when none), tool,
+  arguments (JSON text, cut to 4,000, with a flag), status, result bytes, whether the call made an embedding request
+  (`OutboundTurn.embeddingRequests()`, counted where `SearchTextOutbound` calls the embedder). Written after the tool
+  ran and before its result is returned; a call that can't be recorded returns nothing. `GET /api/mcp/calls` returns
+  it with `clientNameIs: SELF_REPORTED`. Retention is chat's: `finalysis.chat.retention-days`, read as a property,
+  purged at each unlock and nightly.
+- **Errors of the transport.** The transport answers a method the server doesn't have (`resources/list`), or a
+  failed call, with HTTP 500 and its exception serialized as JSON, stack trace included. `McpGate` replaces the body
+  of any 5xx with a fixed JSON-RPC error and keeps the status.
+- **No grounding.** The server writes no answer, so `AnswerGrounding` never runs; the README says so and says what a
+  cloud client's model receives.
+
+### 23.3 Decisions (the owner's, 2026-12-21)
+
+1. **Search keeps its embedding call** through MCP. The call log records whether a call made one, and the README
+   says an outside client can cause one on the active path.
+2. **MCP calls are not activity** for auto-lock.
+3. **The client's name is the `User-Agent`**, cut to 100 characters, labelled as self-reported (in the API's
+   `clientNameIs`, the column's comment and the README).
+4. **The stored setting is the switch**, by `POST /api/mcp/enable` and `/disable`; `finalysis.mcp.allowed` only
+   forbids it.
+5. **Arguments are stored**, capped, in the vault's database only, with chat history's retention. `ToolCall`'s
+   Javadoc says so.
+6. **`GET` and `DELETE` on `/mcp` answer 405**, the specification's answer of a server with no stream and no
+   session, so a client that probes for a stream carries on. Tested.
+7. **No rate limit in part 1.**
+
+### 23.4 Tests
+
+`McpToolResultsTest` (each of the 13 tools through `POST /mcp` equals the executor's JSON byte for byte, on the
+sample data, two refused calls included; what a result never contains; the call log's row per call),
+`McpToolListTest` (the listed names, descriptions and schemas are the registry's, and no other; tools only; a method
+the server doesn't have; a name that is no tool; a call that can't be recorded), `McpGateTest` (off, wrong and
+missing token, an `Origin`, another address and the phone listener, a foreign `Host`, `GET` and `DELETE`, each
+refused, and no refused call runs a tool), `McpSwitchTest`, `McpCallLogTest`, `McpVaultGateTest` (locked, not
+activity), and four rules in `PackageDependencyTest`. `Edition1ToolResultsTest` unchanged.
+
+### 23.5 Not done
+
+- **No rate limit**, and one token for all clients (no per-client tokens).
+- **No screen** (part 2): the switch and the call log are API only. No Postman folder for `/api/mcp`.
+- **Neither client has been connected.** The README's two configurations are marked untested.
+- **No category enum in the listed schemas, no server `instructions`, no tool annotations** (`readOnlyHint` would be
+  true, but Corgi's definitions have no such field, and the list has one source).
+- **Calls refused at the door, and calls of a name that is no tool, are not in the call log**: no tool ran. The
+  application log has the usual count-only lines.
+- **No resources or prompts, no listener for other addresses.**
+
+### 23.6 Builds
+
+The fast build and the area's classes while working; one full build before the commit, since this opens a new way
+into the data. Frontend suites not run (no frontend file changed).
