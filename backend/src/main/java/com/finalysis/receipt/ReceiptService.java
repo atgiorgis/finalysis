@@ -20,16 +20,19 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -56,6 +59,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * time the vault opens, which heals a crash between a row and its file. The sweep holds the same lock, so it never
  * sees a file whose row is not committed yet.
  *
+ * <p><b>A HEIC's preview</b> (§25, B) is a second file beside it, {@code <stored name>.preview.jpg}, written and
+ * removed here under the same lock; {@code has_preview} says it exists. The receipt's text is not this class's:
+ * {@link ReceiptTextService} is the only writer of {@code txn_receipt_text}, and this class reads its state, never
+ * its text.
+ *
  * <p>Logs ids, kinds and counts only: never a name, never a path.
  */
 @Service
@@ -67,27 +75,46 @@ public class ReceiptService {
     public static final int MAX_PER_TXN = 10;
 
     static final Pattern STORED_NAME = Pattern.compile("[0-9a-f]{32}\\.(jpg|png|heic|pdf)");
+    /** A HEIC's JPEG preview (§25, B): the receipt's stored name and this. */
+    static final String PREVIEW_SUFFIX = ".preview.jpg";
 
     private static final Logger log = LoggerFactory.getLogger(ReceiptService.class);
-    private static final String COLUMNS = "id, txn_id, original_name, kind, size_bytes, created_at";
+    /**
+     * A receipt with where its text stands (§25.3): the state, reason, time and reader of {@code txn_receipt_text},
+     * never its {@code text} column. A receipt whose row there isn't written yet is waiting to be read.
+     */
+    private static final String SELECT = """
+            SELECT r.id, r.txn_id, r.original_name, r.kind, r.size_bytes, r.created_at, r.has_preview,
+                   x.state AS text_state, x.reason AS text_reason, x.read_at AS text_read_at, x.reader AS text_reader
+            FROM txn_receipt r LEFT JOIN txn_receipt_text x ON x.receipt_id = r.id
+            """;
     private static final RowMapper<ReceiptResponse> RECEIPT = (rs, n) -> {
         ReceiptKind kind = ReceiptKind.valueOf(rs.getString("kind"));
         long size = rs.getLong("size_bytes");
+        boolean preview = rs.getBoolean("has_preview");
+        String state = rs.getString("text_state");
+        String reason = rs.getString("text_reason");
+        ReceiptTextState textState = state == null ? ReceiptTextState.PENDING : ReceiptTextState.valueOf(state);
         return new ReceiptResponse(rs.getLong("id"), rs.getLong("txn_id"), rs.getString("original_name"), kind, size,
-                ByteText.of(size), kind.shownInline(), rs.getObject("created_at", OffsetDateTime.class));
+                ByteText.of(size), kind.shownInline() || preview, rs.getObject("created_at", OffsetDateTime.class),
+                preview, textState, reason == null ? null : ReceiptTextReason.valueOf(reason).sentence(),
+                textState == ReceiptTextState.FAILED, rs.getObject("text_read_at", OffsetDateTime.class),
+                rs.getString("text_reader"));
     };
 
     private final JdbcTemplate jdbc;
     private final VaultFiles vaultFiles;
     private final ReceiptProperties properties;
     private final TransactionTemplate transaction;
+    private final ApplicationEventPublisher events;
     private final ReentrantLock lock = new ReentrantLock();
     private final SecureRandom random = new SecureRandom();
     /** The vault volume's free bytes; a test replaces it to stand for a full volume. */
     private LongSupplier freeBytes;
 
     ReceiptService(JdbcTemplate jdbc, VaultFiles vaultFiles, ReceiptProperties properties,
-                   PlatformTransactionManager transactions) {
+                   PlatformTransactionManager transactions, ApplicationEventPublisher events) {
+        this.events = events;
         this.jdbc = jdbc;
         this.vaultFiles = vaultFiles;
         this.properties = properties;
@@ -96,12 +123,16 @@ public class ReceiptService {
     }
 
     /** A stored receipt's bytes, with what to serve them as. */
-    public record StoredFile(long id, ReceiptKind kind, byte[] bytes) {
+    public record StoredFile(long id, ReceiptKind kind, byte[] bytes, boolean preview) {
 
         /** A generated name for the download: never the uploaded one. */
         public String downloadName() {
-            return "receipt-" + id + "." + kind.extension();
+            return "receipt-" + id + (preview ? "-preview." : ".") + kind.extension();
         }
+    }
+
+    /** Where a receipt's file is, for the code that reads its text (§25.3). Never leaves this package. */
+    record Located(long id, ReceiptKind kind, Path path, boolean hasPreview) {
     }
 
     /** A receipt file of a marked transaction, for the tax export's ZIP. */
@@ -150,7 +181,8 @@ public class ReceiptService {
                         VALUES (?, ?, ?, ?, ?, ?) RETURNING id""", Long.class, txnId, storedName, shown,
                         cleaned.kind().name(), stored.length, sha256(stored)));
                 log.info("Attached receipt {} ({}, {} bytes) to txn {}", id, cleaned.kind(), stored.length, txnId);
-                return jdbc.queryForObject("SELECT " + COLUMNS + " FROM txn_receipt WHERE id = ?", RECEIPT, id);
+                stored(id, cleaned.kind());
+                return jdbc.queryForObject(SELECT + "WHERE r.id = ?", RECEIPT, id);
             } catch (RuntimeException e) {
                 deleteQuietly(target);
                 throw e;
@@ -160,10 +192,29 @@ public class ReceiptService {
         }
     }
 
+    /**
+     * Tells the text queue (§25.3). The receipt is stored whatever happens here: reading is in the background and a
+     * queue that can't take it now takes it at the next unlock.
+     */
+    private void stored(long id, ReceiptKind kind) {
+        try {
+            events.publishEvent(new ReceiptStored(id, kind));
+        } catch (RuntimeException e) {
+            log.error("Receipt {} was stored but not queued for reading ({}); the next unlock queues it", id,
+                    e.getClass().getName());
+        }
+    }
+
+    /** One receipt of a transaction. */
+    public ReceiptResponse get(long txnId, long receiptId) {
+        return jdbc.query(SELECT + "WHERE r.id = ? AND r.txn_id = ?", RECEIPT, receiptId, txnId).stream().findFirst()
+                .orElseThrow(() -> new NotFoundException("Receipt", receiptId));
+    }
+
     /** The transaction's receipts, oldest first. */
     public List<ReceiptResponse> list(long txnId) {
         requireTxn(txnId);
-        return jdbc.query("SELECT " + COLUMNS + " FROM txn_receipt WHERE txn_id = ? ORDER BY id", RECEIPT, txnId);
+        return jdbc.query(SELECT + "WHERE r.txn_id = ? ORDER BY r.id", RECEIPT, txnId);
     }
 
     /**
@@ -173,15 +224,31 @@ public class ReceiptService {
      * @throws ReceiptException  the vault is off, or the row's file is gone
      */
     public StoredFile file(long txnId, long receiptId) {
-        List<String[]> rows = jdbc.query("SELECT stored_name, kind FROM txn_receipt WHERE id = ? AND txn_id = ?",
-                (rs, n) -> new String[] {rs.getString(1), rs.getString(2)}, receiptId, txnId);
-        if (rows.isEmpty()) {
+        return file(txnId, receiptId, false);
+    }
+
+    /**
+     * A receipt's bytes, or with {@code preview} the JPEG made from a HEIC (§25, B).
+     *
+     * @throws NotFoundException for an unknown receipt of this txn, or a preview of a receipt that has none
+     * @throws ReceiptException  the vault is off, or the row's file is gone
+     */
+    public StoredFile file(long txnId, long receiptId, boolean preview) {
+        List<String[]> rows = jdbc.query(
+                "SELECT stored_name, kind, has_preview FROM txn_receipt WHERE id = ? AND txn_id = ?",
+                (rs, n) -> new String[] {rs.getString(1), rs.getString(2), String.valueOf(rs.getBoolean(3))},
+                receiptId, txnId);
+        if (rows.isEmpty() || preview && !Boolean.parseBoolean(rows.getFirst()[2])) {
             throw new NotFoundException("Receipt", receiptId);
         }
         Path directory = vaultFiles.receiptsDirectory().orElseThrow(ReceiptService::noVault);
         try {
+            if (preview) {
+                return new StoredFile(receiptId, ReceiptKind.JPEG,
+                        Files.readAllBytes(previewOf(resolve(directory, rows.getFirst()[0]))), true);
+            }
             return new StoredFile(receiptId, ReceiptKind.valueOf(rows.getFirst()[1]),
-                    Files.readAllBytes(resolve(directory, rows.getFirst()[0])));
+                    Files.readAllBytes(resolve(directory, rows.getFirst()[0])), false);
         } catch (NoSuchFileException e) {
             throw new ReceiptException(Problem.FILE_MISSING, "This receipt's file is no longer in the vault.");
         } catch (IOException e) {
@@ -203,7 +270,11 @@ public class ReceiptService {
             if (names == null || names.isEmpty()) {
                 throw new NotFoundException("Receipt", receiptId);
             }
-            vaultFiles.receiptsDirectory().ifPresent(directory -> deleteQuietly(resolve(directory, names.getFirst())));
+            vaultFiles.receiptsDirectory().ifPresent(directory -> {
+                Path file = resolve(directory, names.getFirst());
+                deleteQuietly(file);
+                deleteQuietly(previewOf(file));
+            });
             log.info("Deleted receipt {} of txn {}", receiptId, txnId);
         } finally {
             lock.unlock();
@@ -241,6 +312,78 @@ public class ReceiptService {
                 ORDER BY t.txn_date, t.id, r.id""",
                 (rs, n) -> new ExportFile(rs.getLong(1), rs.getLong(2), ReceiptKind.valueOf(rs.getString(3)),
                         resolve(directory, rs.getString(4))), year, year + 1);
+    }
+
+    // ------------------------------------------------------------------ for the text reader (§25)
+
+    /** Where a receipt's file is. Empty for a receipt that is gone, and while the vault is locked or off. */
+    Optional<Located> locate(long receiptId) {
+        Path directory = vaultFiles.receiptsDirectory().orElse(null);
+        if (directory == null) {
+            return Optional.empty();
+        }
+        return jdbc.query("SELECT kind, stored_name, has_preview FROM txn_receipt WHERE id = ?",
+                (rs, n) -> new Located(receiptId, ReceiptKind.valueOf(rs.getString(1)),
+                        resolve(directory, rs.getString(2)), rs.getBoolean(3)), receiptId).stream().findFirst();
+    }
+
+    /**
+     * Makes and stores a HEIC receipt's JPEG preview, {@code <stored name>.preview.jpg} beside it: owner-only like
+     * the receipt, cleaned of metadata like any JPEG, and only if the vault keeps its room for the database. The
+     * conversion runs outside the lock, into a temporary file in the same folder, so an upload never waits for it.
+     *
+     * @return whether the receipt has a preview now
+     */
+    boolean storePreview(long receiptId, ReceiptPreviewMaker maker, Duration limit) throws InterruptedException {
+        Located located = locate(receiptId).orElse(null);
+        if (located == null || located.kind() != ReceiptKind.HEIC || !maker.available()) {
+            return false;
+        }
+        if (located.hasPreview()) {
+            return true;
+        }
+        Path directory = located.path().getParent();
+        Path made = directory.resolve("." + located.path().getFileName() + ".preview.tmp");
+        try {
+            if (!maker.jpegFrom(located.path(), made, limit)) {
+                return false;
+            }
+            byte[] raw = Files.readAllBytes(made);
+            if (raw.length == 0 || raw.length > MAX_BYTES) {
+                return false;
+            }
+            ReceiptContent.Cleaned cleaned = ReceiptContent.inspect(raw);
+            if (cleaned.kind() != ReceiptKind.JPEG) {
+                return false;
+            }
+            lock.lock();
+            try {
+                if (freeBytes.getAsLong() - cleaned.bytes().length < properties.minFreeBytes()) {
+                    return false;
+                }
+                Path target = previewOf(located.path());
+                writeTo(directory, target, cleaned.bytes());
+                Integer updated = transaction.execute(status -> jdbc.update(
+                        "UPDATE txn_receipt SET has_preview = true WHERE id = ?", receiptId));
+                if (updated == null || updated == 0) { // deleted meanwhile
+                    deleteQuietly(target);
+                    return false;
+                }
+                return true;
+            } finally {
+                lock.unlock();
+            }
+        } catch (ReceiptException e) {
+            return false; // not a JPEG after all
+        } catch (IOException e) {
+            throw new UncheckedIOException("a receipt's preview could not be stored", e);
+        } finally {
+            deleteQuietly(made);
+        }
+    }
+
+    private static Path previewOf(Path receipt) {
+        return receipt.resolveSibling(receipt.getFileName() + PREVIEW_SUFFIX);
     }
 
     // ------------------------------------------------------------------ files without a row
@@ -288,9 +431,11 @@ public class ReceiptService {
                 for (Path file : files) {
                     String name = file.getFileName().toString();
                     boolean temporary = name.startsWith(".") && name.endsWith(".tmp");
-                    if (temporary || STORED_NAME.matcher(name).matches() && !named.contains(name)) {
+                    boolean preview = name.endsWith(PREVIEW_SUFFIX);
+                    String receipt = preview ? name.substring(0, name.length() - PREVIEW_SUFFIX.length()) : name;
+                    if (temporary || STORED_NAME.matcher(receipt).matches() && !named.contains(receipt)) {
                         Files.deleteIfExists(file);
-                        removed += temporary ? 0 : 1;
+                        removed += temporary || preview ? 0 : 1; // a preview goes with its receipt, uncounted
                     }
                 }
             } catch (IOException e) {
@@ -334,8 +479,11 @@ public class ReceiptService {
     }
 
     private Path write(Path directory, String storedName, byte[] bytes) {
-        Path target = resolve(directory, storedName);
-        Path temp = directory.resolve("." + storedName + ".tmp");
+        return writeTo(directory, resolve(directory, storedName), bytes);
+    }
+
+    private Path writeTo(Path directory, Path target, byte[] bytes) {
+        Path temp = directory.resolve("." + target.getFileName() + ".tmp");
         try {
             Files.createDirectories(directory);
             Files.createFile(temp, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));

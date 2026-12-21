@@ -565,6 +565,7 @@ Recorded so they aren't lost; none is in Phase 10.
 | **10-16** | Bulk statement upload (§22): several files in one action on the Import tab, each with a suggested account the user can correct; imported one at a time through the existing import, in account and period order; one summary | `ingestion` (`check`, `totals`, `AccountSuggester`), `BatchImport.tsx`, the Import page | none | $0 | ING-04, UI-02 notes |
 | **10-17** | MCP server, part 1 (§23, **built**): the 13 read-only tools for other AI clients on this computer, through the same executor; off by default, localhost only, a token, refused while locked, every call recorded | `com.finalysis.mcp`, `com.finalysis.chat.mcp`, `VaultGate`, V29, `backend/pom.xml`, README | connecting Claude Code and Gemini CLI | $0 | INT-01 (part), INT-02; SEC-12 note; v1.97 |
 | **10-18** | MCP server, part 2 (§24, **built**): Settings → Outside AI clients (the switch, the token shown once, New token, the status, setup help), the access log (calls with filters, pages and counts; refused requests in a second view), the read-only annotation on each MCP tool | `com.finalysis.mcp` (V30 `mcp_refusal`), `config.RefusedRequest`, `chat.mcp`, `frontend` (`components/mcp`, `McpLogPage`) | connecting Claude Code and Gemini CLI, parts 1 and 2 together | $0 | INT-01 part 2 Built; v1.98 |
+| **10-19** | Receipt text, part 1 (§25, **built**): receipt images read on this Mac by the operating system's text recognition, in the background; the text beside the receipt in the vault's database; a JPEG preview for a HEIC; state and text under each receipt. No search (part 2) | `receipt`, V31, `Receipts.tsx`, README | none (a real photographed receipt is still to be tried) | $0 | ACC-03, SEC-01 notes; v1.99 |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -1868,6 +1869,77 @@ chain ran under one wake lock, one command at a time, each started with the load
 the 8080 and process check. It stopped twice on the frontend suites (the two findings above) and was resumed from
 `npm test` each time; the fast build was not repeated, since only frontend files changed after it and the full build
 that followed contains it.
+
+### Step 10-19 notes: receipt text, part 1 (ACC-03)
+
+Built 2026-12-21 as §25 has it (§25.3 is written as built); requirements v1.99. The checks of §25.2 were reported
+first and the owner approved them with five additions (§25.3's first paragraph).
+
+**How recognition is called.** `/usr/bin/osascript -l JavaScript -e <receipt/read-text.js> <the receipt's generated
+path>`: JavaScript for Automation calling the Vision framework. A user's Mac needs nothing installed. The brief's
+Swift helper was not built: Swift fails on this Mac's Command Line Tools (§25.2), and every user would need them.
+
+**Timings on this machine** (2019 Intel i7-8569U, macOS 14.8.7; whole call, from `MacVisionRecognitionTest` in the
+full build): PNG 1,173 ms, JPEG 1,138 ms, PNG turned a quarter turn 1,179 ms, HEIC 1,277 ms, the HEIC's JPEG preview
+read back 1,168 ms, a blank page 726 ms, a file that is no image 399 ms; making a HEIC's preview with `sips` 203 ms.
+The first call after a long idle was 10.3 s in the check (§25.2). Through the app each reading is one such call.
+
+**What the generated images recognized.** The test page is seven printed lines (`ReceiptFiles.PRINTED`): all seven
+came back exactly, in order, from the PNG, the JPEG, the HEIC and the HEIC's preview; from the turned page all seven
+exactly (the test accepts any order there; this run returned them in order). The blank page: no text. In the check,
+with a ten-line page that had amounts at the right edge, each amount came back as its own line, and one PNG read
+"AA BATTERIES" as "A BATTERIES" on every try while the same page as JPEG and HEIC read it right (§25.2).
+
+**What the build decided beyond §25.** (1) Newest receipt first, and no automatic second try (§25.3). (2) The
+script does not read the framework's error object: that crashed `osascript` with exit 139 on a file that is no
+image, so every "could not open" is `NOT_AN_IMAGE`. (3) The preview's existence is a column, `has_preview`, written
+by `ReceiptService` under its lock, not a file-existence check. (4) Control characters in a line become spaces
+before storing (the database refuses a NUL). (5) `finalysis.receipts.text.reader=none` in the test properties: no
+test but `MacVisionRecognitionTest` starts a process, and that one builds its own reader.
+
+**Found by the builds.** The first full build failed on one test this step did not touch,
+`AiCategorizerTest.aFailedCallStopsTheRunAndLeavesItsTxnsForTheNextRun`: it asserts that the captured log does not
+contain "18.40" (an amount in its exception message), and that run's Spring context logged a line at `10:29:18.409`.
+A test that fails when its context starts 18.40 seconds into a minute. **Not fixed here** (outside this step); the
+full build was run again and passed. It will fail again about one run in a few hundred until the amount is one a
+timestamp can't contain.
+
+**New tests.** Backend, 28. `ReceiptTextTest` (12): `attachingAnswersWhileTheReadingIsStillRunningAndTheTextArrivesAfterwards`,
+`theReaderGetsTheGeneratedPathInsideTheVaultAndNothingOfTheUsersFileName`,
+`aPdfIsLeftUnreadAndSaysSoAndWithoutAReaderAnImageSaysItNeedsAMac`,
+`noTextIsFinalAndAFailureKeepsItsReasonUntilTheUserAsksAgain`,
+`aReaderThatThrowsAndAFileThatIsGoneAreFailuresAndTheQueueGoesOn`,
+`receiptsFromBeforeThisStepAreReadWhenTheVaultOpensOneAtATimeAndOnlyOnce`,
+`aLockPartWayStopsTheReadingAndLeavesItPendingForTheNextUnlock`,
+`aReceiptAttachedDuringABacklogIsReadBeforeTheOlderOnes`, `deletingAReceiptOrItsStatementTakesTheTextWithIt`,
+`aHeicGetsACleanedJpegPreviewBesideItThatTheViewerIsServedAndThatGoesWithTheReceipt`,
+`aJpegHasNoPreviewAndAHeicWhosePreviewCannotBeMadeOrDoesNotFitStaysADownload`,
+`theTextIsInOneResponseAndInNoListNoTransactionNoExportAndNoLogLine`. `MacVisionReaderTest` (10):
+`theCommandIsFixedButForTheGeneratedPath`, `theScriptReadsOneFileWritesNothingAndMakesNoRequest`,
+`aPathThatIsNotAGeneratedReceiptNameNeverReachesTheCommandLine`,
+`theLinesComeBackInOrderWithTheReadersNameAndNoControlCharacters`,
+`anImageWithoutTextIsNoTextAndAnImageTheSystemCannotOpenIsAFailure`,
+`aRunOverItsTimeLimitACrashAndAnAnswerThatIsNotTheScriptsAreFailuresAndNothingReadIsLogged`,
+`textLongerThanTheColumnIsCutAtAWholeLine`, `whereThereIsNoMacTheReaderSaysSoAndThePreviewMakerToo`,
+`thePreviewCommandIsFixedButForTwoGeneratedPathsInOneFolder`,
+`aProcessIsStoppedAtItsTimeLimitAndItsOutputIsReturnedNotPrinted`. `MacVisionRecognitionTest` (4, Mac only):
+`printedTextIsReadFromAPngAndAJpeg`, `aPageTurnedAQuarterTurnIsRead`,
+`aHeicIsReadAndItsPreviewIsAJpegOfTheSamePage`, `aBlankPageHasNoTextAndAFileThatIsNoImageIsAFailureNotACrash`.
+`ChatReadOnlyTest.receiptTextIsNamedOnlyInTheReceiptPackage`;
+`McpToolResultsTest.aReceiptsTextIsInNoToolResultThroughCorgiOrThroughMcp`. Support: `StandInReceiptReader`, and
+`ReceiptFiles.printed`, `quarterTurn`, `file`. Frontend, 6, in `Receipts.test.tsx`: the five states under each
+receipt; the text closed until asked for, fetched once, copied; Try again; the list read again while a receipt is
+being read and no more afterwards; a HEIC through its preview; the words for each state. Layout, 4 (2 tests on two
+projects): the sheet with a receipt in every state, and a receipt's text open with a long line. None is tagged
+slow (`MacVisionRecognitionTest` takes about 9 seconds, `ReceiptTextTest` about 6 to 10).
+
+**Counts.** Full build (`clean verify`) 4,130 tests, 0 failures, 1 skipped (4,102 before: the 28 new ones), 15 min
+50 s, on the second run (the first: 4,130 run, the one failure above). `Edition1ToolResultsTest` passed unchanged,
+`PINNED` not moved. Fast build 4,023 tests, 0 failures, 6 min 21 s (3,995 before). `npm test` 451 tests in 42 files
+(445 before). `npm run test:layout` 211 passed, 1 skipped (207 and 1 before). The chain ran under one wake lock, one
+command at a time, each Maven run after the 8080 and process check. One slip: the fast build was first started with
+the one-minute load at 8.3, straight after `npm test`; it was stopped within a minute and started again once the
+load was under 6, and every later run waited for that.
 
 ## 14. Step 10-8: benchmark edition 2 (the trimmed brief, 2026-12-02)
 
@@ -3923,3 +3995,179 @@ setup open in both themes, the Clear log question). Names and counts in §13.
 - **The token is not filled into the client configurations** (24.3, 4).
 - **No Postman folder** for `/api/mcp`, as in part 1.
 - **The category enum, server `instructions`, resources and prompts** stay out (§23.5).
+
+---
+
+## 25. 10-19: receipt text, part 1 (plan, 2026-12-21; approved and built the same day)
+
+**Source.** The owner's brief of 2026-12-21: read the text of receipt photos on this Mac with the operating
+system's own text recognition, so that part 2 can search receipts. Nothing leaves the machine.
+
+**What stays.** Corgi's tools, their definitions, the prompt (`chat-14`) and the token figures;
+`Edition1ToolResultsTest` unchanged. A receipt and its text are never sent to a model or a server on any path. No
+live AI call, no EC2 or Tailscale action; the holdouts are not run, named or opened; synthetic data only.
+
+### 25.1 The brief
+
+- **A. Reading.** After a receipt image is stored, its text is read in the background; attaching never waits. JPEG,
+  PNG and HEIC only; a PDF is left unread and says so. The text is stored in the vault's database beside the receipt,
+  with when it was read and by what; never in the application log. No readable text is a state of its own, not
+  retried forever; a failure is recorded with its reason and can be retried from the UI. A one-time pass reads the
+  receipts attached before this step, in the background, a few at a time.
+- **B. HEIC.** A JPEG preview stored beside the HEIC in the vault, so the viewer shows it.
+- **C. UI.** Under each receipt in the transaction's sheet: its state (reading, read, no text found, failed) and the
+  text in a collapsed block the user can open and copy. Nothing about search.
+- **D. Privacy.** The text is in no tool result, no MCP result and no export (the receipt ZIP: §25.4).
+  `ChatReadOnlyTest` and the MCP tests keep proving it. README: read on this computer by the operating system; needs
+  a Mac.
+- **E. Tests.** The real recognition only on macOS, on generated images with known printed text (one rotated, one
+  HEIC); everything around it with a stand-in reader on every platform.
+
+### 25.2 Checks before building (2026-12-21, this machine)
+
+This machine: macOS 14.8.7 (23J520), Intel Core i7-8569U (x86_64), Command Line Tools 16.2 with the macOS 15.2 SDK,
+no Xcode. The probes ran on generated images in a scratch folder, nothing in the repo or the vault.
+
+**How recognition is called: `osascript`, not a Swift helper.** The brief named a small Swift command-line helper.
+The check found a route that needs nothing installed, and found that Swift does not work on this machine as it is:
+
+| Route | What a Mac needs | On this machine |
+|---|---|---|
+| A Swift helper, run as a script (`swift read.swift`) | Command Line Tools (about 2 GB to install; `/usr/bin/swift` is only a stub without them) | **Fails.** 157 seconds, then `redefinition of module 'SwiftBridging'`: these Command Line Tools have both `module.modulemap` and `bridging.modulemap` in `/Library/Developer/CommandLineTools/usr/include/swift/`, a known fault of this tools version. The fix (remove the older file as root, or reinstall the tools) is outside the repo and the owner's to make |
+| A Swift helper, compiled (`swiftc -O`) at first use | the same tools, once; afterwards only the binary | **Did not finish** in eight minutes; stopped. Same compiler, same fault expected |
+| A compiled helper committed to the repo | nothing | Not tried: a binary in the repo that no one can rebuild here, and two architectures to cover |
+| **JavaScript for Automation through `/usr/bin/osascript -l JavaScript`,** calling the Vision framework through its Objective-C bridge | **nothing:** `osascript` and Vision are part of macOS (text recognition since 10.15) | **Works** (below) |
+
+So the plan is the last row: a script of about twenty lines, kept as a resource of the backend, run as a child
+process per receipt with the file's path as its argument, the lines of text back on standard output as JSON, a
+timeout, and one receipt at a time. It asks for `VNRecognizeTextRequest` at the accurate level with language
+correction off (a receipt is item codes and amounts, and part 2 searches what was printed, not what a dictionary
+prefers). **This departs from the brief's "Swift helper" and needs the owner's yes.** If the owner would rather have
+Swift, the tools on this machine need the fix above first, and every user's Mac needs the tools.
+
+**Intel and this macOS version: works.** Six generated images (900 × 1,200, ten printed lines in a monospaced
+font), each through `osascript`:
+
+| Image | Whole call | Read |
+|---|---|---|
+| PNG, the first call after a long idle | 10.3 s (the system loads its model) | all ten lines; "AA BATTERIES" as "A BATTERIES" |
+| the same PNG again, twice | 1.1 to 1.2 s | the same, so it is the image, not chance |
+| JPEG | 1.4 s | all ten lines, exact |
+| HEIC | 1.4 s | all ten lines, exact |
+| PNG rotated 90° (pixels, no orientation tag) | 1.2 s | every line, exact; the amounts come as a second column after the names |
+| PNG rotated 180° | 1.2 s | all ten lines, exact |
+| a blank page | 0.9 s | nothing (the "no text found" case) |
+| phone size, 3,024 × 4,032, JPEG and HEIC | 1.4 s each | all ten lines, exact |
+| a file that is not an image | under 1 s | the request fails; the script reports it |
+
+An amount at the end of a line comes back as its own line (`OAT MILK 1L`, then `4.29`): the framework returns
+regions, not rows. Part 1 stores the lines in the order returned. The framework turns a rotated page itself; the
+script does not try four orientations.
+
+**HEIC.** For recognition the framework decodes it itself: the HEIC's path goes to the same script as a JPEG's. For
+the preview, `/usr/bin/sips -s format jpeg` (part of macOS, no install): 0.2 s for the small image, 0.55 s for the
+phone-sized one, upright output with no orientation tag left to honour. The preview then goes through
+`ReceiptContent`'s JPEG cleaning like any upload, so it carries no metadata `sips` may add. Making a HEIC is a
+different matter and only the tests need it: `sips` wrote one here but printed hardware-encoder assertions on the
+way (it fell back to software); the macOS-only test makes its HEIC that way and is skipped where it cannot.
+
+**Not checked:** an Apple-silicon Mac, another macOS version, a real photographed receipt (none is ever opened: the
+images are generated), handwriting, languages other than English (the request's default).
+
+### 25.3 Design (as built)
+
+The owner approved §25.2 to §25.4 as planned on 2026-12-21 (`osascript` calling Vision, no text in the receipt ZIP,
+language correction off and English only) and added five points, each built: the reader behind one interface; the
+script inside the app, run with fixed arguments, the only variable the receipt's generated path, and a test of that;
+a time limit per run; the text read from the child's output and never logged, on failure either; the README's
+timings and its sentence that a real photographed receipt has not been tested.
+
+- **`ReceiptTextReader`** is the one seam: `available()`, and `read(image, limit)` returning `Text` (the lines and
+  the reader's name), `NoText` or `Failed` (a reason). The queue and the storage know nothing else about the
+  reading, so a Swift helper, or Tesseract on another platform, is another implementation. `MacVisionReader` is
+  today's, and the only code that starts `osascript`; `ReceiptPreviewMaker` and `SipsPreviewMaker` are the same pair
+  for the HEIC preview. `finalysis.receipts.text.reader` is `auto` (a Mac: the real ones; elsewhere none) or `none`.
+- **The command.** `/usr/bin/osascript -l JavaScript -e <script> <path>`. The script is the resource
+  `receipt/read-text.js`, read once from inside the app, so there is no script file on disk to replace. The path is
+  accepted only if it is absolute and its file name is 32 hex digits and `.jpg`, `.png` or `.heic`; anything else
+  is refused before a process exists. The child gets an empty environment, its error stream is discarded, and its
+  standard output is collected in memory (at most 1 MB) by `ChildProcess`, which logs nothing. The script answers
+  one line of JSON, `{"ok":true,"revision":3,"lines":[...]}` or `{"ok":false}`; it does not read the framework's
+  error object (doing so crashed `osascript` in the check), so "the system could not open this image" is one case.
+- **The time limit** is `finalysis.receipts.text.timeout-seconds`, 60 by default: six times the slowest first call
+  measured. Over it, the process is killed and the receipt is `FAILED` with `TIMED_OUT`, retryable. The preview has
+  its own, 30.
+- **V31.** `txn_receipt_text`: `receipt_id` (the key; cascades with the receipt), `state` (`PENDING`, `READ`,
+  `NO_TEXT`, `FAILED`, `NOT_READ`), `reason` (`PDF`, `NEEDS_MAC`, `TIMED_OUT`, `NOT_AN_IMAGE`, `READER_FAILED`,
+  `FILE_MISSING`; a code, never anything from the file), `text` (at most 100,000 characters), `reader`, `read_at`,
+  `attempts`, `queued_at`; CHECK constraints tie the reason, the text and the read time to the state.
+  `ReceiptTextService` is its only writer. The reader's name as stored: `macOS Vision, revision 3 (macOS 14.8.7)`.
+  And `txn_receipt.has_preview`, allowed only on a HEIC.
+- **The queue is the table.** `ReceiptService.attach` publishes `ReceiptStored` once the row is committed; the
+  listener writes the text row (`PENDING`, or `NOT_READ` at once for a PDF or where there is no reader) and wakes
+  the one background thread, which takes pending rows one at a time. Attaching returns with the state `PENDING`.
+- **Every row ends, and nothing is tried twice by itself.** `READ`, `NO_TEXT` (final) or `FAILED` with its reason;
+  an exception while handling a row marks it `FAILED` (`READER_FAILED`) so that no row is picked up forever. "Try
+  again" (`POST .../text/retry`) puts a `FAILED` row back and does nothing for any other state.
+  **Changed from the plan:** no automatic second try (with a 60-second limit it would only hide a real failure),
+  and **newest receipt first**, not oldest, so a receipt attached during a backlog is read next.
+- **The pass over earlier receipts** is the same queue: at every unlock, each receipt without a row gets one, and
+  rows marked `NEEDS_MAC` are queued again if this computer has a reader now. One at a time, 250 ms apart
+  (`pause-millis`). Nothing in the schema is "one-time"; the second unlock finds nothing to add.
+- **Locking** interrupts the reading in progress (the child is killed) and stops the thread; the row stays
+  `PENDING`, the interrupted reading is not counted as an attempt, and the next unlock resumes.
+- **HEIC preview.** Before a HEIC is read, `ReceiptService.storePreview` has `sips` write a JPEG into a temporary
+  file in the receipts folder (inside the vault: the picture never leaves the encrypted volume), passes it through
+  `ReceiptContent`'s JPEG cleaning, and stores it as `<stored name>.preview.jpg`, mode 0600, under the same lock as
+  the receipts and only if the vault keeps its room for the database. The receipt's delete removes it, the sweep
+  removes one whose receipt is gone, and `GET .../file?preview=true` serves it as `image/jpeg`; the download and
+  the ZIP stay the HEIC. A preview that can't be made leaves the HEIC a download, as before, and the text is read
+  either way. The conversion runs outside the lock, so an upload never waits for it.
+- **API.** `ReceiptResponse` gains `hasPreview`, `textState`, `textNote` (the reason as a sentence), `textRetryable`,
+  `textReadAt`, `textReader`; never the text. `GET .../receipts/{id}/text` (`no-store`) is the one response with
+  it. A receipt without a row yet reads as `PENDING`.
+- **UI.** Under each receipt: "Reading its text…", "Text read" with "Show text", "No text found", "Couldn't read its
+  text." with the reason and "Try again", or the not-read sentence. The text is fetched when its block is first
+  opened, shown in a `pre` with "Copy text" and a line saying when and by what it was read and that it may contain
+  mistakes. While a receipt is being read the sheet reads the list again every two seconds. Nothing about search.
+- **Log.** Receipt ids, states, line counts, milliseconds, exit codes and exception class names. Never a line of
+  text, a file name or a path: `Text` and `ChildProcess.Outcome` print counts in `toString`, and a JSON parse
+  error's own message, which can quote its input, is not logged.
+
+### 25.4 Choices, as approved
+
+1. **`osascript` in place of a Swift helper** (§25.2).
+2. **The receipt ZIP does not get the text.** The ZIP is what a user hands to someone else as their record; the
+   recognized text is a machine's reading, unchecked, and the files beside the CSV are the record. Nor does it get
+   a HEIC's preview: the ZIP holds what was attached.
+3. **Language correction off, English only.**
+
+### 25.5 Tests
+
+- **The real recognition, on a Mac only:** `MacVisionRecognitionTest` (`@EnabledOnOs(MAC)`, skipped elsewhere), on
+  pages generated by the test (`ReceiptFiles.printed`: seven printed lines of a made-up shop): a PNG and a JPEG, a
+  page turned a quarter turn, a HEIC that `sips` encodes for the test, with its preview, a blank page, a file that
+  is no image and a missing file.
+- **The reader without macOS:** `MacVisionReaderTest`, with a stand-in for the process: the exact command, the
+  paths refused, each answer a process can give, the log, and `ChildProcess` itself on `/bin/sleep` and `/bin/sh`.
+- **Everything around it, every platform:** `ReceiptTextTest` (the vault on, `StandInReceiptReader`).
+- **Privacy:** `ChatReadOnlyTest.receiptTextIsNamedOnlyInTheReceiptPackage`,
+  `McpToolResultsTest.aReceiptsTextIsInNoToolResultThroughCorgiOrThroughMcp`, and the existing package rules.
+- **Frontend:** `Receipts.test.tsx`, and two layout checks.
+
+Names and counts in §13.
+
+### 25.6 Not done
+
+- **A real photographed receipt has not been read.** No real document is ever opened; the owner tries one.
+- **Search** is part 2. **A PDF receipt** is not read. **English only.**
+- **Lines are stored in the order the framework returns them:** an amount at the end of a printed line is often a
+  line of its own, and on a turned page the amounts follow the names as a second column. Nothing reorders them.
+- **Not verified: that macOS keeps no copy of an image it reads** outside the vault. The app passes a path and
+  reads the answer; it writes nothing for the reading.
+- **Apple silicon and other macOS versions** are untried; the framework's revision is stored with each reading.
+- **A preview is tried once per reading.** A HEIC whose preview failed gets another try only when its text is read
+  again; there is no "make the preview" action.
+- **Vault space in Settings** counts the receipts' bytes from their rows, so previews are in "used" but not in
+  the receipts' figure.
+- **The Swift toolchain on this Mac is still broken** (§25.2); nothing here needs it.

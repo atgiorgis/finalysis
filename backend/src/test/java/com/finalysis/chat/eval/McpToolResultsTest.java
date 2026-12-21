@@ -130,6 +130,34 @@ class McpToolResultsTest {
         assertThat(all).doesNotContain("\"balance\"", "\"taxNote\"", "\"receipt", "\"accountId\"", "\"txnId\"");
     }
 
+    /**
+     * Receipt text (docs/plans/phase-10.md §25, D): a receipt and its text on every transaction of the sample, and
+     * no tool returns a word of it, to Corgi or to an outside client. The rows are written here by SQL (the vault is
+     * off in this test, so no file is involved): what is proved is that no tool reads those tables.
+     */
+    @Test
+    void aReceiptsTextIsInNoToolResultThroughCorgiOrThroughMcp() throws Exception {
+        String canary = "RECEIPT-TEXT-CANARY OAT MILK 4.29";
+        jdbc.update("""
+                INSERT INTO txn_receipt (txn_id, stored_name, original_name, kind, size_bytes, sha256)
+                SELECT id, md5(id::text) || '.jpg', 'RECEIPT-NAME-CANARY.jpg', 'JPEG', 1, repeat('0', 64) FROM txn""");
+        int texts = jdbc.update("""
+                INSERT INTO txn_receipt_text (receipt_id, state, text, reader, read_at)
+                SELECT id, 'READ', ?, 'RECEIPT-READER-CANARY', now() FROM txn_receipt""", canary);
+        assertThat(texts).as("every sample transaction has a read receipt").isGreaterThan(100);
+        String token = mcp.enable().token();
+
+        StringBuilder all = new StringBuilder();
+        for (ToolCall call : CALLS) {
+            all.append(executor.execute(call, turns.start()).json());
+            all.append(client.call(token, call.name(), call.arguments()).get("content").get(0).get("text").asString());
+        }
+
+        assertThat(all).doesNotContain("CANARY").doesNotContain("OAT MILK").doesNotContainIgnoringCase("receipt");
+        assertThat(jdbc.queryForObject("SELECT string_agg(arguments, ' ') FROM mcp_call", String.class))
+                .doesNotContain("CANARY");
+    }
+
     @Test
     void everyCallIsRecordedWithItsArgumentsSizeAndWhetherItEmbedded() throws Exception {
         String token = mcp.enable().token();

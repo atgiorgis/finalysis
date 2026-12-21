@@ -3,6 +3,7 @@ package com.finalysis.receipt;
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -31,9 +33,11 @@ import org.springframework.web.multipart.MultipartFile;
 public class ReceiptController {
 
     private final ReceiptService receipts;
+    private final ReceiptTextService text;
 
-    ReceiptController(ReceiptService receipts) {
+    ReceiptController(ReceiptService receipts, ReceiptTextService text) {
         this.receipts = receipts;
+        this.text = text;
     }
 
     /** Attaches one file (multipart {@code file}). The part's own content type and name decide nothing. */
@@ -54,8 +58,9 @@ public class ReceiptController {
     }
 
     @GetMapping("/api/transactions/{txnId:\\d+}/receipts/{id:\\d+}/file")
-    public ResponseEntity<byte[]> file(@PathVariable long txnId, @PathVariable long id) {
-        ReceiptService.StoredFile file = receipts.file(txnId, id);
+    public ResponseEntity<byte[]> file(@PathVariable long txnId, @PathVariable long id,
+                                       @RequestParam(defaultValue = "false") boolean preview) {
+        ReceiptService.StoredFile file = receipts.file(txnId, id, preview);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.kind().contentType()))
                 .header(HttpHeaders.CONTENT_DISPOSITION,
@@ -63,6 +68,21 @@ public class ReceiptController {
                 .header("X-Content-Type-Options", "nosniff")
                 .header("Content-Security-Policy", "default-src 'none'; sandbox")
                 .body(file.bytes());
+    }
+
+    /**
+     * The text read from a receipt (docs/plans/phase-10.md §25.3), for the user who attached it. Never stored by a
+     * browser or a proxy.
+     */
+    @GetMapping("/api/transactions/{txnId:\\d+}/receipts/{id:\\d+}/text")
+    public ResponseEntity<ReceiptTextResponse> text(@PathVariable long txnId, @PathVariable long id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(text.text(txnId, id));
+    }
+
+    /** Asks for a failed reading to be tried again; answers the receipt as it now stands. */
+    @PostMapping("/api/transactions/{txnId:\\d+}/receipts/{id:\\d+}/text/retry")
+    public ReceiptResponse retry(@PathVariable long txnId, @PathVariable long id) {
+        return text.retry(txnId, id);
     }
 
     @DeleteMapping("/api/transactions/{txnId:\\d+}/receipts/{id:\\d+}")

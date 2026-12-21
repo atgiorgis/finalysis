@@ -14,7 +14,9 @@ import type {
   DashboardDetails,
   DashboardResponse,
   DrillDownResponse,
+  Receipt,
   ReceiptStorage,
+  ReceiptText,
   McpCallsPage,
   McpRefusalsPage,
   McpStatus,
@@ -377,6 +379,64 @@ export const mcpRefusalsFixture: McpRefusalsPage = {
     { id: 2, refusedAt: '2026-10-23T09:00:01-04:00', reason: 'OFF', clientName: 'example-cli/0.9' },
     { id: 1, refusedAt: '2026-10-22T09:00:00-04:00', reason: 'HOST', clientName: 'Mozilla/5.0 (a browser)' },
   ],
+}
+
+/**
+ * `GET /api/transactions/{id}/receipts` with every text state (step 10-19; hand-written, a made-up shop): being
+ * read, read, nothing found, failed, a PDF that is not read, and a HEIC with its preview.
+ */
+const receiptBase: Receipt = {
+  id: 41,
+  txnId: 0,
+  name: 'IMG_4471.jpg',
+  kind: 'JPEG',
+  sizeBytes: 1258291,
+  size: '1.2 MB',
+  shownInline: true,
+  createdAt: '2026-10-02T15:04:05Z',
+  hasPreview: false,
+  textState: 'READ',
+  textNote: null,
+  textRetryable: false,
+  textReadAt: '2026-10-02T15:04:09Z',
+  textReader: 'macOS Vision, revision 3 (macOS 14.8.7)',
+}
+export const receiptListFixture: Receipt[] = [
+  receiptBase,
+  { ...receiptBase, id: 42, name: 'IMG_4472.jpg', textState: 'PENDING', textReadAt: null, textReader: null },
+  { ...receiptBase, id: 43, name: 'blank-back-of-the-receipt.png', kind: 'PNG', size: '310.0 KB', textState: 'NO_TEXT' },
+  {
+    ...receiptBase,
+    id: 44,
+    name: 'IMG_4473.jpg',
+    textState: 'FAILED',
+    textNote: 'Reading took too long and was stopped.',
+    textRetryable: true,
+    textReadAt: null,
+    textReader: null,
+  },
+  {
+    ...receiptBase,
+    id: 45,
+    name: 'invoice.pdf',
+    kind: 'PDF',
+    size: '88.4 KB',
+    shownInline: false,
+    textState: 'NOT_READ',
+    textNote: 'PDF receipts aren\'t read yet; only images are.',
+    textReadAt: null,
+    textReader: null,
+  },
+  { ...receiptBase, id: 46, name: 'IMG_0001.HEIC', kind: 'HEIC', size: '640.2 KB', hasPreview: true },
+]
+
+/** `GET .../receipts/41/text`: what was read from the first one. */
+export const receiptTextFixture: ReceiptText = {
+  receiptId: 41,
+  state: 'READ',
+  text: 'CORNER MARKET 0412\n2025-03-14 10:42\nOAT MILK 1L\n4.29\nSOURDOUGH LOAF\n6.50\nTOTAL\n10.79\nTHANK YOU',
+  readAt: '2026-10-02T15:04:09Z',
+  reader: 'macOS Vision, revision 3 (macOS 14.8.7)',
 }
 
 /** `GET /api/receipts/storage` with the vault on: a made-up volume. */

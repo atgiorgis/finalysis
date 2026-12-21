@@ -1,13 +1,16 @@
 package com.finalysis.support;
 
 import java.awt.Color;
+import java.awt.Font;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.zip.CRC32;
 import javax.imageio.ImageIO;
 
@@ -219,5 +222,49 @@ public final class ReceiptFiles {
         out.write(value >>> 16);
         out.write(value >>> 8);
         out.write(value);
+    }
+
+    // ------------------------------------------------------------------ printed text (step 10-19)
+
+    /** The lines of a made-up shop's receipt: what the text recognition tests print and expect back. */
+    public static final List<String> PRINTED = List.of("CORNER MARKET 0412", "2025-03-14 10:42", "OAT MILK 1L",
+            "SOURDOUGH LOAF", "SUBTOTAL 23.78", "TOTAL 25.74", "THANK YOU");
+
+    /** A white page, 900 by 1,200, with the lines printed in black, one under the other. */
+    public static BufferedImage printed(List<String> lines) {
+        BufferedImage image = new BufferedImage(900, 1200, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 900, 1200);
+        g.setColor(Color.BLACK);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 40));
+        for (int i = 0; i < lines.size(); i++) {
+            g.drawString(lines.get(i), 60, 140 + i * 80);
+        }
+        g.dispose();
+        return image;
+    }
+
+    /** The same page turned a quarter turn clockwise: the pixels, with no orientation tag. */
+    public static BufferedImage quarterTurn(BufferedImage image) {
+        BufferedImage turned = new BufferedImage(image.getHeight(), image.getWidth(), BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                turned.setRGB(image.getHeight() - 1 - y, x, image.getRGB(x, y));
+            }
+        }
+        return turned;
+    }
+
+    /** An image as a PNG ("png") or JPEG ("jpg") file's bytes. */
+    public static byte[] file(BufferedImage image, String format) {
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(image, format, out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

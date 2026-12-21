@@ -447,9 +447,32 @@ export interface Receipt {
   kind: ReceiptKind
   sizeBytes: number
   size: string
-  /** Whether the viewer draws it; a PDF or a HEIC is offered as a download. */
+  /** Whether the viewer draws it: an image, or a HEIC with a preview. A PDF is offered as a download. */
   shownInline: boolean
   createdAt: string
+  /** A HEIC with a JPEG preview made on this computer: the viewer draws `receipts.previewHref`. */
+  hasPreview: boolean
+  /** Where reading its text stands (step 10-19). The text itself is read through `receipts.text`. */
+  textState: ReceiptTextState
+  /** Why it failed or was not read, in the API's words; null otherwise. */
+  textNote: string | null
+  /** Whether "Try again" applies. */
+  textRetryable: boolean
+  textReadAt: string | null
+  /** What read it, as the API names it. */
+  textReader: string | null
+}
+
+/** `PENDING` is waiting or being read; `NO_TEXT` is read with nothing found; `NOT_READ` is a PDF, or no Mac. */
+export type ReceiptTextState = 'PENDING' | 'READ' | 'NO_TEXT' | 'FAILED' | 'NOT_READ'
+
+/** `GET .../receipts/{id}/text`: the text read from a receipt on this computer; null unless `READ`. */
+export interface ReceiptText {
+  receiptId: number
+  state: ReceiptTextState
+  text: string | null
+  readAt: string | null
+  reader: string | null
 }
 
 /** `GET /api/receipts/storage`: room in the vault, each figure also as the API's text. */
@@ -656,6 +679,13 @@ export const receipts = {
   remove: (txnId: number, id: number) => send<null>('DELETE', `/api/transactions/${txnId}/receipts/${id}`),
   /** The stored file: always served as an attachment with a fixed type, which an `<img>` still draws. */
   fileHref: (txnId: number, id: number) => `/api/transactions/${txnId}/receipts/${id}/file`,
+  /** A HEIC's JPEG preview, for the viewer; the download stays the HEIC. */
+  previewHref: (txnId: number, id: number) => `/api/transactions/${txnId}/receipts/${id}/file?preview=true`,
+  /** The text read from a receipt (step 10-19): read on this computer, shown to the user, sent nowhere. */
+  text: (txnId: number, id: number) => getJson<ReceiptText>(`/api/transactions/${txnId}/receipts/${id}/text`),
+  /** Asks for a failed reading to be tried again; answers the receipt as it now stands. */
+  retryText: (txnId: number, id: number) =>
+    send<Receipt>('POST', `/api/transactions/${txnId}/receipts/${id}/text/retry`) as Promise<Receipt>,
   storage: () => getJson<ReceiptStorage>('/api/receipts/storage'),
 }
 

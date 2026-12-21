@@ -216,6 +216,37 @@ class ChatReadOnlyTest {
         assertThat(notes.readOnly()).isTrue();
     }
 
+    /**
+     * Receipt text (docs/plans/phase-10.md §25, D): the table and the classes that hold it are named in the receipt
+     * package and nowhere else in the app, so no tool, prompt, export or MCP class can read it, by a class or by
+     * SQL. The package rules above already keep chat and both MCP packages off every receipt class.
+     */
+    @Test
+    void receiptTextIsNamedOnlyInTheReceiptPackage() throws java.io.IOException {
+        java.nio.file.Path main = java.nio.file.Path.of("src/main");
+        assertThat(main).isDirectory();
+        List<String> naming;
+        try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.walk(main)) {
+            naming = files.filter(java.nio.file.Files::isRegularFile)
+                    .filter(file -> {
+                        try {
+                            String text = java.nio.file.Files.readString(file,
+                                    java.nio.charset.StandardCharsets.ISO_8859_1);
+                            return text.contains("txn_receipt_text") || text.contains("ReceiptText");
+                        } catch (java.io.IOException e) {
+                            throw new java.io.UncheckedIOException(e);
+                        }
+                    })
+                    .map(file -> main.relativize(file).toString().replace('\\', '/')).sorted().toList();
+        }
+        assertThat(naming).isNotEmpty().allMatch(file -> file.startsWith("java/com/finalysis/receipt/")
+                || file.equals("resources/db/migration/V31__txn_receipt_text.sql"), "only the receipt package");
+        assertThat(noClasses().that().resideInAnyPackage(CHAT, "com.finalysis.mcp..", "com.finalysis.ai..",
+                        "com.finalysis.analytics..", "com.finalysis.categorize..", "com.finalysis.tax..")
+                .should().dependOnClassesThat().haveSimpleNameStartingWith("ReceiptText")
+                .allowEmptyShould(true).evaluate(app).hasViolation()).isFalse();
+    }
+
     @Test
     void nothingDependsOnChat() {
         NOTHING_DEPENDS_ON_CHAT.check(app);

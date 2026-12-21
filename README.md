@@ -54,6 +54,9 @@ database. `DevDatabaseGuard` fails any test context whose datasource points at t
 All test contexts share one container, so `backend/src/test/resources/application.properties` keeps
 each context's connection pool at 3; Spring caches about ten contexts per run.
 
+`MacVisionRecognitionTest` starts macOS's text recognition on generated images and runs on a Mac only; elsewhere it is
+reported as skipped. Every other receipt-text test uses a stand-in reader and runs everywhere.
+
 `CfnLintTest` runs [cfn-lint](https://github.com/aws-cloudformation/cfn-lint) on the self-hosted server's templates
 and is reported as skipped when `cfn-lint` isn't on the PATH. To run it: `pip3 install --user cfn-lint`, then put
 `~/Library/Python/3.9/bin` (or the folder pip names) on the PATH.
@@ -309,8 +312,11 @@ records; that goes for the receipts too.
 
 **Receipts** (ACC-03). From a transaction's sheet you can attach receipts to it: JPEG, PNG, HEIC or PDF, up to 10 MB
 each and 10 per transaction, from files or, on a phone, the camera. A transaction with receipts shows a paperclip on
-its row; the sheet lists them, shows an image in its own viewer, offers a PDF or a HEIC as a download, and deletes one
-with its file. Any transaction can have receipts, marked tax deductible or not. The tax export can also be downloaded
+its row; the sheet lists them, shows an image in its own viewer (a HEIC through a JPEG preview made on this
+computer), offers a PDF as a download, and deletes one with its file. Under each image receipt the sheet says where
+reading its text stands (reading, read, no text found, or failed with the reason and "Try again"), and "Show text"
+opens what was read, which you can copy. The text is read on this computer by macOS's own text recognition, so it
+needs a Mac; a PDF receipt is not read yet. There is no search over receipt text yet. Any transaction can have receipts, marked tax deductible or not. The tax export can also be downloaded
 as a ZIP: the CSV with a column naming each row's receipt files, and a folder with the files.
 **The receipts are files in the vault and exist nowhere else. Losing the vault loses them, so the vault needs a
 backup:** copy the vault folder while the app is locked. Settings shows how much room the vault has left, and an
@@ -608,7 +614,8 @@ erDiagram
 | `category` | Seeded spending and income categories, each with a kind. `TRANSFER` covers all movement between the user's own accounts. `spending_offset` (V18, set for Refunds & Rebates only) makes analytics count the category in spending, as money back, instead of as income. |
 | `txn` | One statement row: dates, raw description, cleaned merchant, signed amount, category and who set it, and where it came from in the source file. |
 | `csv_mapping` | How to read one account's CSV exports: delimiter, encoding, table start, which columns hold the date, description, amount (single or debit/credit), balance and check number, and the sign. `used_at` is set by the first import that uses it, which locks the fields that feed fingerprints. |
-| `txn_receipt` | The metadata of a receipt attached to a transaction: the generated name its file has in the vault's `receipts` folder, the uploaded file's name (for display only), its kind, size and SHA-256. The file itself is never in the database. Rows go with their transaction. |
+| `txn_receipt` | The metadata of a receipt attached to a transaction: the generated name its file has in the vault's `receipts` folder, the uploaded file's name (for display only), its kind, size and SHA-256. The file itself is never in the database. Rows go with their transaction. `has_preview` says a HEIC has its JPEG preview beside it. |
+| `txn_receipt_text` | The text read from a receipt image on this computer (step 10-19), one row per receipt, going with it: the state (`PENDING`, `READ`, `NO_TEXT`, `FAILED`, `NOT_READ`), a reason code for the last two, the text, when it was read and by what, and how many readings were made. A table of its own so that no query on `txn_receipt` returns the text; the pending rows are the reading queue. Never sent to a model or a server, never in a tool result or an export, never logged. |
 | `mcp_call` | One row per tool call an outside AI client made through the [MCP server](#mcp-server): when, the client's `User-Agent` (cut to 100 characters; self-reported, not a checked identity), the tool, its arguments as JSON text (cut to 4,000 characters), the outcome, the size of the result in bytes, and whether the call asked the embedding model for a vector. The result itself is not stored. Deleted after `finalysis.chat.retention-days`, as chat history is, or by "Clear log". |
 | `mcp_refusal` | One row per request the MCP server refused before any tool ran: when, the reason (`WRONG_TOKEN`, `NOT_LOCAL`, `ORIGIN`, `HOST`, `LOCKED`, `OFF`) and the client's `User-Agent` (cut to 100 characters; self-reported). No argument, no address and no part of a token: the table has no column for them. The newest 1,000 rows are kept, and the same retention applies. |
 | `tax_mark_rule` | One rule per merchant, made only by "Mark all from this merchant": its transactions are marked tax deductible with the rule's type and note, now and at later imports. The mark itself is on `txn` (`tax_deductible`, `tax_type`, `tax_note`, and `tax_source`: you on that row, or your rule). |
@@ -704,6 +711,7 @@ erDiagram
 | V28 `txn_receipt` | `txn_receipt`: one row per receipt file, cascading with its txn, with CHECK constraints on the generated stored name, the kind (JPEG, PNG, HEIC, PDF), the size (1 byte to 10 MB) and the hash. |
 | V29 `mcp_call` | `mcp_call`: the MCP server's call log, with CHECK constraints on the lengths of the client name (100) and the arguments (4,000) and on the tool's name; indexed by time for the retention delete. |
 | V30 `mcp_refusal` | `mcp_refusal`: the MCP server's refused requests, with CHECK constraints on the reason (six values) and the length of the client name (100); indexed by time. |
+| V31 `txn_receipt_text` | `txn_receipt_text`: one row per receipt, cascading with it, with CHECK constraints tying the reason, the text and the read time to the state, and a partial index on the pending rows. `txn_receipt.has_preview` (false for existing rows), allowed only on a HEIC. Existing receipts get their text row the next time the vault opens. |
 
 Applied migrations are never edited. Every schema change is a new migration.
 
@@ -775,8 +783,10 @@ Applied migrations are never edited. Every schema change is a new migration.
 | `DELETE` | `/api/transactions/merchant-tax-mark?merchant=` | The undo: deletes the merchant's rule and the marks it made; marks you set one by one stay. Answers `ruleRemoved`, `unmarked`, `keptYours`. |
 | `GET` | `/api/tax/export?year=` | The year's marked txns as `tax-deductible-<year>.csv`: date, merchant, amount (signed), account, type, note, statement; then the totals per type and for all types, summed in SQL. With `&format=zip`, `tax-deductible-<year>.zip`: that CSV with a `Receipts` column naming each row's files, and a `receipts/` folder with them, each named `<date>_<merchant>_<amount>.<ext>`. |
 | `POST` | `/api/transactions/{id}/receipts` | Multipart `file`: attach one receipt (ACC-03). 201 with its metadata. The kind is decided from the bytes (JPEG, PNG, HEIC or PDF; anything else 415 `unsupported-receipt`), images lose their embedded metadata, and the file is stored in the vault under a generated name. 409 `too-many-receipts` past 10, 413 over 10 MB, 507 `vault-full` when it would not fit, 409 `no-vault` with the vault off. |
-| `GET` | `/api/transactions/{id}/receipts` | The txn's receipts, oldest first: `id`, `name` (the uploaded name, for display), `kind`, `sizeBytes`, `size` (as text), `shownInline`, `createdAt`. |
-| `GET` | `/api/transactions/{id}/receipts/{receiptId}/file` | The stored bytes, always `Content-Disposition: attachment` with a generated name, one of four fixed content types, `nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`. 404 for a receipt of another txn. |
+| `GET` | `/api/transactions/{id}/receipts` | The txn's receipts, oldest first: `id`, `name` (the uploaded name, for display), `kind`, `sizeBytes`, `size` (as text), `shownInline` (an image, or a HEIC with a preview), `createdAt`, `hasPreview`, and where reading its text stands: `textState`, `textNote` (why it failed or was not read, as a sentence), `textRetryable`, `textReadAt`, `textReader`. Never the text. |
+| `GET` | `/api/transactions/{id}/receipts/{receiptId}/file` | The stored bytes, always `Content-Disposition: attachment` with a generated name, one of four fixed content types, `nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`. 404 for a receipt of another txn. `?preview=true`: a HEIC's JPEG preview instead (`image/jpeg`), 404 when it has none. |
+| `GET` | `/api/transactions/{id}/receipts/{receiptId}/text` | The text read from the receipt on this computer: `state`, `text` (the lines as read, one per line; null unless `READ`), `readAt`, `reader`. `Cache-Control: no-store`. The only response that carries receipt text. |
+| `POST` | `/api/transactions/{id}/receipts/{receiptId}/text/retry` | Queues a failed reading again and answers the receipt as it now stands. A receipt in any other state is left as it is. |
 | `DELETE` | `/api/transactions/{id}/receipts/{receiptId}` | Deletes the receipt and its file. 204. |
 | `GET` | `/api/receipts/storage` | Room in the vault: `totalBytes`, `usedBytes`, `freeBytes`, the receipts' `receiptCount` and `receiptsBytes`, each also as text; `vault: false` with the vault off. |
 | `GET` | `/api/mcp/status` | The MCP server's switch, from the computer only: `allowed` (`finalysis.mcp.allowed`), `enabled`, `enabledAt`, `endpoint`, `address` (where a client on this computer finds it), `lastCallAt`, `refusedSinceSeen`. Never the token | 200 | `local-only` |
@@ -2146,8 +2156,37 @@ A receipt is a file inside the vault, `<vault>/receipts/<generated name>`, and a
 database. It is encrypted at rest with everything else in the vault; while the vault is locked the volume is not
 mounted, so the file is not there to read, and every receipt request answers 423. **A receipt is never sent to any
 model or server, on any of Corgi's paths**: no chat tool reads the table or the folder, no outbound type has a field
-for it, and a test fails the build if chat code depends on the receipt code. The app does not read a receipt's
-contents either: there is no OCR.
+for it, and a test fails the build if chat code depends on the receipt code.
+
+**Receipts are read on this computer, by the operating system** (step 10-19). After an image receipt (JPEG, PNG or
+HEIC) is stored, the app reads its printed text in the background with macOS's own text recognition (the Vision
+framework), so that a later step can search receipts. Nothing is installed for this and nothing is downloaded: the
+app starts `/usr/bin/osascript`, which is part of macOS, with a short script that ships inside the app.
+**This needs a Mac.** On any other system a receipt is stored as before and says its text was not read.
+
+- **The text stays where the receipt is.** It is kept in the vault's database beside the receipt, with when it was
+  read and by what. It is never sent to any model or server on any path, is in no chat tool result and no MCP
+  result, and is in no export: the receipt ZIP holds the files, not the text. It is never written to the
+  application log, not on success and not on failure; the log has receipt ids, states and timings. Tests fail the
+  build if a chat or MCP class depends on the receipt code, if any file outside the receipt package names the
+  text's table, or if a tool returns a word of a receipt's text.
+- **The command is fixed.** The script and its arguments are the same for every receipt; the one variable is the
+  receipt's file path inside the vault, under the name the app generated for it. Nothing from the uploaded file's
+  name or from the image reaches the command line. The process runs with an empty environment and a time limit of
+  60 seconds, after which the receipt is marked failed and can be tried again from its transaction.
+- **How long it takes.** Measured on a 2019 Intel Mac (macOS 14): the first receipt after starting the app takes
+  about ten seconds, while the system loads its recognition model, and later ones about one to two seconds each.
+  Attaching never waits for it. Receipts attached before this step are read the next time the vault is unlocked,
+  one at a time.
+- **What it has been tested on.** Generated images with printed text, upright, turned a quarter turn, and as HEIC.
+  **A real photographed receipt has not been tested yet**, nor an Apple-silicon Mac, handwriting, or a language
+  other than English (the only one asked for). The text can contain mistakes: an amount at the end of a line often
+  comes back as a line of its own.
+- **A PDF receipt is not read** in this step, and says so.
+- **A HEIC gets a JPEG preview** beside it in the vault, made by macOS's `sips`, cleaned of metadata like any JPEG,
+  so the viewer can show it. The download and the ZIP stay the HEIC.
+- **Not verified:** that macOS itself keeps no copy of an image it reads (a cache of its own outside the vault).
+  The app gives it a path, reads the answer from the process's output, and writes no file for it.
 
 - **The type comes from the file's bytes**, not its name or what the browser claims, and from its structure, not
   only its first bytes: a JPEG's segments, a PNG's chunks with their checksums, a HEIC's boxes, a PDF's header and
@@ -2159,7 +2198,8 @@ contents either: there is no OCR.
 - **Stored under a random name**, owner-only (0600). The uploaded name is kept as metadata to show it; it is never
   used as a path and never logged.
 - **Served as an attachment**, with a content type fixed by the stored kind, `nosniff`, and a policy that lets the
-  response load and run nothing. The app's viewer draws an image in an `<img>`; a PDF is a download, never a page.
+  response load and run nothing. The app's viewer draws an image in an `<img>` (a HEIC through its preview); a PDF is
+  a download, never a page.
 - **Backup.** The receipts exist only in the vault. Losing the vault, or its password and recovery key, loses them.
 
 ### Upload hardening (SEC-10)

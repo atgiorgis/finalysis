@@ -6,6 +6,8 @@ import {
   mcpRefusalsFixture,
   mcpSummaryFixture,
   merchantGroupsFixture,
+  receiptListFixture,
+  receiptTextFixture,
   usageFixture,
 } from '../src/test/fixtures'
 import { mockApi, withStatus } from './mockApi'
@@ -32,6 +34,13 @@ const MCP_LOG = {
   '/api/mcp/refusals/seen': withStatus(204, null),
 }
 
+/** A transaction with a receipt in every text state (step 10-19). The reading one stays reading: the list is fixed. */
+const RECEIPTS = {
+  [`/api/transactions/${fixtures.transactionDetail.id}`]: { ...fixtures.transactionDetail, receiptCount: receiptListFixture.length },
+  [`/api/transactions/${fixtures.transactionDetail.id}/receipts`]: receiptListFixture,
+  [`/api/transactions/${fixtures.transactionDetail.id}/receipts/41/text`]: receiptTextFixture,
+}
+
 /** Every screen, with the state that makes it widest: open panels, a sheet, long text. */
 const SCREENS: { name: string; path: string; ready: string; overrides?: Record<string, unknown> }[] = [
   { name: 'overview', path: '/overview?month=2026-09', ready: 'Where it went' },
@@ -46,6 +55,12 @@ const SCREENS: { name: string; path: string; ready: string; overrides?: Record<s
   { name: 'details: other', path: '/overview?month=2026-09&detail=other', ready: 'each category opens its own panel' },
   { name: 'details: income', path: '/overview?month=2026-09&detail=income', ready: '6-month trend' },
   { name: 'transaction sheet', path: `/overview?month=2026-09&txn=${fixtures.transactionDetail.id}`, ready: 'Statement line' },
+  {
+    name: 'transaction sheet: receipts and their text states',
+    path: `/overview?month=2026-09&txn=${fixtures.transactionDetail.id}`,
+    ready: 'Couldn’t read its text. Reading took too long and was stopped.',
+    overrides: RECEIPTS,
+  },
   { name: 'transactions', path: '/transactions?month=2026-09', ready: 'transactions in September 2026' },
   { name: 'to review', path: '/transactions?view=review', ready: 'Transfers without a match' },
   { name: 'alerts', path: '/alerts?month=2026-09', ready: 'Why this alert' },
@@ -260,6 +275,29 @@ test('the transaction sheet is a bottom sheet on a phone, a side panel on deskto
  * unmarked transaction and for a marked one with its summary under the row. The owner's screenshot had the second
  * of two radios wrapped under the first.
  */
+test('a receipt’s text opens inside the sheet: long lines wrap, and its controls are big enough on a phone', async ({ page }, info) => {
+  const long = { ...receiptTextFixture, text: `${receiptTextFixture.text}\n${'ITEM-CODE-0000000000'.repeat(12)}` }
+  await mockApi(page, { ...RECEIPTS, [`/api/transactions/${fixtures.transactionDetail.id}/receipts/41/text`]: long })
+  await page.goto(`/overview?month=2026-09&txn=${fixtures.transactionDetail.id}`)
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Show the text of IMG_4471.jpg' }).click()
+  const block = sheet.getByRole('region', { name: 'Text of IMG_4471.jpg' })
+  await expect(block.getByText('CORNER MARKET 0412')).toBeVisible()
+  await expect(block.getByRole('button', { name: 'Copy the text of IMG_4471.jpg' })).toBeVisible()
+
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(scrollWidth, 'no horizontal scroll').toBeLessThanOrEqual(innerWidth)
+  const pre = await block.locator('pre').boundingBox()
+  const panel = await sheet.boundingBox()
+  expect(pre!.x + pre!.width, 'the text stays inside the sheet').toBeLessThanOrEqual(panel!.x + panel!.width + 0.5)
+  if (info.project.name === 'phone') {
+    expect(await smallTargets(page), 'touch targets at least 44 px').toEqual([])
+  }
+})
+
 test('the tax row is a single line with the switch at its right end', async ({ page }) => {
   const marked = { ...fixtures.transactionDetail, taxDeductible: true, taxType: 'MEDICAL', taxNote: 'copay', taxSource: 'USER' }
   for (const txn of [fixtures.transactionDetail, marked]) {
