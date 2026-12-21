@@ -37,6 +37,9 @@ import org.springframework.stereotype.Service;
  * <p><b>The pass over older receipts</b> is the same queue: each time the vault opens, every receipt without a row
  * gets one, and receipts once marked "needs a Mac" are queued again if there is a reader now.
  *
+ * <p><b>The lines</b> of a read text are written with it, one row each, into {@code txn_receipt_line} (V32): what
+ * receipt search matches against ({@link ReceiptSearch}; {@code receipt_matches()} for everyone else).
+ *
  * <p><b>Locking</b> stops the thread and interrupts the reading in progress; the row stays {@code PENDING} and is
  * read after the next unlock.
  *
@@ -277,12 +280,20 @@ public class ReceiptTextService implements DisposableBean {
     private void finish(long receiptId, ReceiptTextState state, ReceiptTextReason reason, String text,
                         String readerName) {
         boolean wasRead = state == ReceiptTextState.READ || state == ReceiptTextState.NO_TEXT;
+        // One statement: the text and its lines (V32, for search) are there together or not at all.
         jdbc.update("""
-                UPDATE txn_receipt_text
-                SET state = ?, reason = ?, text = ?, reader = ?, read_at = CASE WHEN ? THEN now() END,
-                    attempts = attempts + 1
-                WHERE receipt_id = ? AND state = 'PENDING'""", state.name(), reason == null ? null : reason.name(),
-                text, readerName, wasRead, receiptId);
+                WITH done AS (
+                    UPDATE txn_receipt_text
+                    SET state = ?, reason = ?, text = ?, reader = ?, read_at = CASE WHEN ? THEN now() END,
+                        attempts = attempts + 1
+                    WHERE receipt_id = ? AND state = 'PENDING'
+                    RETURNING receipt_id, text)
+                INSERT INTO txn_receipt_line (receipt_id, line_no, line)
+                SELECT d.receipt_id, l.ord, l.line
+                FROM done d CROSS JOIN LATERAL regexp_split_to_table(d.text, E'\\n') WITH ORDINALITY AS l(line, ord)
+                WHERE d.text IS NOT NULL
+                ON CONFLICT (receipt_id, line_no) DO UPDATE SET line = EXCLUDED.line""", state.name(),
+                reason == null ? null : reason.name(), text, readerName, wasRead, receiptId);
     }
 
     // ------------------------------------------------------------------ tests

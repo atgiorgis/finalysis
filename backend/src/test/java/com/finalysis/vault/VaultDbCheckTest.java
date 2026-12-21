@@ -87,6 +87,14 @@ class VaultDbCheckTest {
                 .isEqualTo("NOT_READY pgvector-wrong-version installed=0.8.7 required=0.8.6");
     }
 
+    /** Step 10-20 (docs/plans/phase-10.md §26.2): receipt search needs pg_trgm, and its absence is said before unlock. */
+    @Test
+    void pgTrgmMissingIsSaidBeforeTheVaultOpens() throws IOException {
+        Path noTrgm = fakePostgres("17.11", "0.8.6");
+        Files.delete(noTrgm.getParent().resolve("share/postgresql/extension/pg_trgm.control"));
+        assertThat(check(noTrgm).out().strip()).isEqualTo("NOT_READY pgtrgm-missing");
+    }
+
     @Test
     void launchdJobNamingTheVaultIsAConflictInXmlAndBinaryForm() throws IOException {
         Path job = launchd.resolve("com.example.vault-db.plist");
@@ -177,6 +185,7 @@ class VaultDbCheckTest {
                     relocatable = true
                     """.formatted(vector));
         }
+        Files.writeString(share.resolve("pg_trgm.control"), "default_version = '1.6'\ntrusted = true\n");
         return dir;
     }
 

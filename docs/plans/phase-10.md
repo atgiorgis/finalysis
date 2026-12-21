@@ -566,6 +566,7 @@ Recorded so they aren't lost; none is in Phase 10.
 | **10-17** | MCP server, part 1 (§23, **built**): the 13 read-only tools for other AI clients on this computer, through the same executor; off by default, localhost only, a token, refused while locked, every call recorded | `com.finalysis.mcp`, `com.finalysis.chat.mcp`, `VaultGate`, V29, `backend/pom.xml`, README | connecting Claude Code and Gemini CLI | $0 | INT-01 (part), INT-02; SEC-12 note; v1.97 |
 | **10-18** | MCP server, part 2 (§24, **built**): Settings → Outside AI clients (the switch, the token shown once, New token, the status, setup help), the access log (calls with filters, pages and counts; refused requests in a second view), the read-only annotation on each MCP tool | `com.finalysis.mcp` (V30 `mcp_refusal`), `config.RefusedRequest`, `chat.mcp`, `frontend` (`components/mcp`, `McpLogPage`) | connecting Claude Code and Gemini CLI, parts 1 and 2 together | $0 | INT-01 part 2 Built; v1.98 |
 | **10-19** | Receipt text, part 1 (§25, **built**): receipt images read on this Mac by the operating system's text recognition, in the background; the text beside the receipt in the vault's database; a JPEG preview for a HEIC; state and text under each receipt. No search (part 2) | `receipt`, V31, `Receipts.tsx`, README | none (a real photographed receipt is still to be tried) | $0 | ACC-03, SEC-01 notes; v1.99 |
+| **10-20** | Receipt text, part 2: search (§26, **built**): receipts found by their words, word and fuzzy matching, in Transactions; Corgi finds transactions by receipt words and by having a receipt, through two parameters on `list_transactions`, and never gets receipt text | `receipt`, `transaction`, `analytics`, `chat.tool`, V32, `TransactionsPage.tsx`, eval loaders, README | the chat runs on `chat-15`, dev set 12 | $0 | ACC-03, CHT-01, SEC-01 notes; v1.100 |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -1940,6 +1941,79 @@ slow (`MacVisionRecognitionTest` takes about 9 seconds, `ReceiptTextTest` about 
 command at a time, each Maven run after the 8080 and process check. One slip: the fast build was first started with
 the one-minute load at 8.3, straight after `npm test`; it was stopped within a minute and started again once the
 load was under 6, and every later run waited for that.
+
+### Step 10-20 notes: receipt text, part 2: search (ACC-03, CHT-01)
+
+Built 2026-12-21 as §26 has it (§26.4 is written as built); requirements v1.100. The checks of §26.2 and §26.3 were
+reported first; the owner approved §26 with two floors in place of one, a truncated result that says so, and a
+guard test that still proves no query outside the receipt package selects a receipt's text or line.
+
+**What the databases support.** Both (Postgres.app's PostgreSQL 17.11; the `pgvector/pgvector:pg17` image of tests,
+dev and CI, also 17.11) have full-text search built in and ship `pg_trgm` 1.6 as a trusted extension; V32 creates
+it. `db-check.sh` says `pgtrgm-missing` before unlock if a Postgres lacks it.
+
+**Parameters, not a tool.** `receiptWords` and `hasReceipt` on `list_transactions`; 13 tools still. Input tokens a
+call, estimated on edition 2 by `Edition2WindowTest`, against 13,000: the fixed part 7,915 before and 8,127 after;
+with one whole 8 KB result 10,651 before and 10,863 after; 2,349 left before and 2,137 after (§26.3's table).
+
+**Where search lives.** On the Transactions tab's filters (§26.4, A), with a new has-receipt choice.
+
+**The proof that no receipt text leaves.** (1) `ChatReadOnlyTest.receiptTextAndLinesAreNamedOnlyInTheReceiptPackage`
+and `outsideTheReceiptPackageAQueryOnlyAsksWhetherAReceiptExistsOrMatches`: the text and line tables are named
+only in the receipt package; elsewhere the receipt table is read in three fixed shapes, none of which selects a
+column; `receipt_matches()` is the one function and returns a boolean. (2)
+`McpToolResultsTest.aReceiptsTextIsInNoToolResultThroughCorgiOrThroughMcp`: a three-line canary receipt on every
+transaction of the sample, every tool called through both doors, receipt filters included (which do find the
+rows): the two doors agree byte for byte, no result has a word of a line, and the only field of any result with
+"receipt" in its name is `hasReceipt`. (3) `ReceiptToolResultsTest`: a row is `ref, date, amount, merchant,
+category, bucket, account, hasReceipt`; the result's own fields are what they were; no embedding is requested.
+(4) `ReceiptSearchTest.theDrillDownFiltersAtTheToolFloor…`: the endpoint a citation opens returns `hasReceipt` and
+no line. (5) `Edition1ToolResultsTest` passed with `PINNED` unmoved: none of its 41 results changed, so there is
+no change to list.
+
+**Found by the builds.**
+- The first match rule let a phrase match with a word missing; "milk dishwasher" found the dishwasher
+  (`ReceiptSearchTest`). The rule became "every word" (§26.4).
+- `AnalyticsSourceTest` forbids `float` and `double` anywhere in `analytics`; the two floors were `float`. They are
+  `BigDecimal` now, cast to `real` in the one SQL call.
+- `"line"` is already a field of `get_trends` rows (which line of the trend), so the canary test looks for
+  `receiptLine` and `"lines"`, not `"line"`.
+- A card number in `receiptWords` is not refused: the redactor takes it out and the rest is used, exactly as for
+  `search_transactions`' query. The test now holds the two parameters to the same outcome for five texts.
+- The first full build failed on one stale pin of this step's own (`ChatEvalEdition2WalkTest` looked for "86
+  questions run" in the report; the set is 90); the walk itself had passed. Fixed, and the full build run again.
+
+**New tests.** Backend, 17. `ReceiptSearchTest` (6): `theTwoFloorsAgainstTheTableOfPairs`,
+`aSearchWithoutALetterOrADigitMatchesNothingAndAWordListIsTakenLiterally`,
+`theAppRanksWholeWordsFirstThenCloserSpellingsAndShowsTheLineThatMatched`,
+`theSearchWorksWithTheOtherFiltersAndAReceiptFilterAloneNeedsNoWords`,
+`aSearchPagesThroughItsRankedMatchesAndLogsNeitherTheWordsNorALine`,
+`theDrillDownFiltersAtTheToolFloorAndReturnsWhetherAReceiptIsThereAndNothingOfIt`. `ReceiptToolResultsTest` (6):
+`theFiveReceiptsAreOnTheirRowsAndWordsOfTheirsAreInNoDescription`,
+`anItemWordFindsItsTransactionAndTheResultIsTheTransactionOnly`,
+`aCloseSpellingFindsTheApplianceAndAWeakMatchIsNotATools`,
+`theMarkedExpensesWithoutAReceiptAreListedAndAReceiptWithoutTextIsStillAReceipt`,
+`moreMatchesThanRowsIsSaidAndTheRowsAreNewestFirstWhateverMatchedBest`,
+`theWordsAreRedactedLikeSearchTextAndRefusedWhenTheyMayNotBeUsedAndConflictsAreErrors`. `ChatReadOnlyTest`: the
+two guard tests in place of 10-19's one (+1). `ReceiptTextTest.aReadReceiptsLinesAreStoredWithItsTextSoTheTransactionIsFoundByThem`.
+`SystemPromptRulesTest.chat15IsChat14PlusRule9AndTwoParametersOnListTransactions`.
+`VaultDbCheckTest.pgTrgmMissingIsSaidBeforeTheVaultOpens`. `ReadyCheckTest`: `pgtrgm-missing` among the reasons
+(+1). Rewritten, same count: `McpToolResultsTest.aReceiptsTextIsInNoToolResultThroughCorgiOrThroughMcp`, and its
+call list gained three receipt calls. Support: `ReceiptTextFixture`. Frontend, 4: `TransactionsPage.test.tsx` (the
+words with the other filters and the matching lines; the receipts choice and a search with no match; a search in
+the address), `DrillPage.test.tsx` (a drill-down of a receipt-filtered list). Layout, 2 (one screen on two
+projects): a receipt search with its matching lines, one of them long and unbroken. None is tagged slow.
+
+**Counts.** Full build (`clean verify`) 4,147 tests, 0 failures, 1 skipped (4,130 before: the 17 new ones), 17 min
+59 s, on the second run (the first: 4,147 run, the one stale pin above). Fast build 4,040 tests, 0 failures, 5 min
+51 s (4,023 before), also on its second run (the first: the `float` rule). `npm test` 455 tests in 42 files (451
+before). `npm run test:layout` 213 passed, 1 skipped (211 and 1 before). One wake lock across the chain; the two
+builds, the suites and the layout check one at a time, each started with the load under 6 and each Maven run after
+the 8080 and process check. One slip: the first targeted run of `ReceiptSearchTest` during the work was started
+with the one-minute load at 8.9; from then on every Maven run went through a script that waits for the load.
+
+**Separate commit.** `fca157a`: `AiCategorizerTest.aFailedCallStopsTheRunAndLeavesItsTxnsForTheNextRun` looks for
+"-18.40", the amount with its sign, which no timestamp can contain.
 
 ## 14. Step 10-8: benchmark edition 2 (the trimmed brief, 2026-12-02)
 
@@ -4171,3 +4245,270 @@ Names and counts in §13.
 - **Vault space in Settings** counts the receipts' bytes from their rows, so previews are in "used" but not in
   the receipts' figure.
 - **The Swift toolchain on this Mac is still broken** (§25.2); nothing here needs it.
+
+---
+
+## 26. 10-20: receipt text, part 2: search (plan, 2026-12-21; approved and built the same day)
+
+**Source.** The owner's brief of 2026-12-21: search receipts by their words in the app, and let Corgi find
+transactions by receipt words and by whether they have a receipt, without receipt text ever leaving.
+
+**What stays.** `finalysis.analytics.max-months` 24. Corgi does no arithmetic. No live AI call, no EC2 or Tailscale
+action; the holdouts are not run, named or opened; synthetic data only. A receipt's text, a matching line, a
+snippet, a score or a count of matched words is in no tool result on either door.
+
+### 26.1 The brief
+
+- **A. Search in the app:** receipts searched by their words, word matching plus fuzzy matching ("dishwsr",
+  "A BATTERIES"), ranked best first; each result a transaction (date, merchant, amount, account) with the matching
+  line beside it, shown only in the app; together with the existing filters; fixtures seed receipt text, and no
+  fast-build test calls the recognizer.
+- **B. Corgi:** transactions by receipt words and by having a receipt; the result is transactions only, with
+  `hasReceipt`; the words redacted like other search text and searched locally, nothing embedded, no AI call; the
+  same through MCP; the tests of both doors extended; the README says a match itself tells a client the word is on
+  some receipt.
+- **C. Evals:** a new prompt version if a definition changes; dev set version 12 (found by an item word, found only
+  by fuzzy match, a "has no receipt" list, a refusal to read a receipt out); a fixed set of seeded receipt texts,
+  listed here; `Edition1ToolResultsTest` updated deliberately if a pinned result moves.
+- Also, as its own commit: `AiCategorizerTest.aFailedCallStopsTheRunAndLeavesItsTxnsForTheNextRun` must not match
+  a timestamp.
+
+### 26.2 Check: what the databases support (2026-12-21)
+
+| | PostgreSQL | Full-text search | `pg_trgm` |
+|---|---|---|---|
+| The vault's database (Postgres.app's PostgreSQL 17, `finalysis.vault.pg-bin`) | 17.11 | built in | 1.6 shipped (`pg_trgm.control` and `pg_trgm.dylib` are in the app), trusted |
+| The test database and the dev database (`pgvector/pgvector:pg17`, also what CI pulls) | 17.11 | built in | 1.6 shipped, trusted |
+
+Both have both. Full-text search is part of the server and needs nothing. `pg_trgm` ships with both but is not
+created in either database yet (only `vector` is, in V1), so V32 runs `CREATE EXTENSION IF NOT EXISTS pg_trgm`. It
+is a trusted extension, and the vault's role is the cluster's superuser (`db-init.sh`), so the migration can create
+it. Checked by looking for the control file in Postgres.app, as `db-check.sh` does for pgvector (nothing else
+outside the repo was opened), and by starting the test image once and creating the extension in it.
+
+**If it were missing** (a Postgres.app build without contrib): `db-check.sh` would say so before unlock, as it does
+for pgvector (a new reason, `pgtrgm-missing`), instead of the migration failing on a locked-out user. That check is
+part of this step. No second implementation of fuzzy matching is planned.
+
+**What the two give, tried in the test image** (`word_similarity(query, line)`, and the word match):
+
+| Query | Receipt line | Word match | Similarity |
+|---|---|---|---:|
+| `oat milk` | `OAT MILK 1L 4.29` | yes | 1.00 |
+| `batteries` | `A BATTERIES 8PK 12.99` | yes | 1.00 |
+| `A BATTERIES` | `AA BATTERIES 8PK 12.99` | no | 0.83 |
+| `battery` | `AA BATTERIES 8PK` | no | 0.75 |
+| `dishwsr` | `BOSCH DISHWASHER 24IN SS 649.00` | no | 0.63 |
+| `dishwsr` | `DISH SOAP 2.99` | no | 0.50 |
+| `dishwasher` | `BOSCH DISHWSHR 24IN` | no | 0.45 |
+| `milk` | `SILK SCARF 19.00` | no | 0.40 |
+| `dishwsr` | `WASHER FLUID 3.49` | no | 0.00 |
+
+So the brief's two examples match, and the open question is the floor: 0.55 keeps `dishwsr` → DISHWASHER and drops
+DISH SOAP, but also drops a full word against a heavier abbreviation (`dishwasher` → DISHWSHR, 0.45), which sits
+close to a plain miss (`milk` → SILK, 0.40). The build settles it with a table of such pairs as a test, scoring each
+query word against the line; where it can't separate a pair, the plan says which side it chose.
+
+### 26.3 Check: parameters or a new tool, and the tokens
+
+Estimated the way `Edition2WindowTest` does (three characters a token, edition 2's 19 category names), from the
+definitions the last full build wrote to `target/edition-2-tool-definitions.txt` and the drafts below.
+
+| | Now (`chat-14`) | Two parameters on `list_transactions` | A 14th tool, lean (period, tax, the two receipt filters) | A 14th tool with `list_transactions`' filters |
+|---|---:|---:|---:|---:|
+| Added definition, characters | | 403 | 1,776 | 2,229 |
+| Added definition, estimated tokens | | 135 | 592 | 743 |
+| One prompt line (reading a receipt out is refused), about 180 characters | | 60 | 60 | 60 |
+| **The fixed part of a call, estimated tokens** | **7,915** | **about 8,110** | about 8,567 | about 8,718 |
+| With one whole 8 KB result | 10,651 | about 10,846 | about 11,303 | about 11,454 |
+| **Left of `max-input-tokens-per-call` 13,000** | **2,349** | **about 2,154** | about 1,697 | about 1,546 |
+
+**Parameters,** as the brief prefers: 195 estimated tokens a call against 650 to 800, and no fourteenth tool for
+the model to choose between (a second tool that lists transactions would compete with `list_transactions` on every
+"show me" question). `list_transactions` already has the period, the category, the account and the tax mark, so
+"which 2025 tax-deductible expenses have no receipt?" is one call: `from` 2025-01, `to` 2025-12, `taxDeductible`
+true, `hasReceipt` false. The build measures the real figures with `Edition2WindowTest` and reports them against
+13,000.
+
+**Measured after the build** (`Edition2WindowTest`, edition 2, three characters a token):
+
+| | `chat-14` | `chat-15` | Change |
+|---|---:|---:|---:|
+| System prompt, characters | 5,933 | 6,165 | +232 (rule 9) |
+| `list_transactions`' definition, characters | 2,344 | 2,747 | +403 |
+| 13 tool definitions, characters | 16,841 | 17,244 | +403 |
+| **The fixed part of a call, estimated tokens** | **7,915** | **8,127** | **+212** |
+| With one whole 8 KB result | 10,651 | 10,863 | +212 |
+| **Left of `max-input-tokens-per-call` 13,000** | **2,349** | **2,137** | −212 |
+
+The estimate before the build was 195; the prompt line came out at 232 characters where 180 were guessed.
+
+The drafts (built as written):
+
+- `receiptWords` (text, 2 to 60 characters): "Only transactions with a receipt whose text has these words (an
+  item, a shop; close spellings match). You get the transactions, never the receipt's text."
+- `hasReceipt` (true or false): "true: only transactions with a receipt attached; false: only those without."
+- The tool's description gains: "With a receipt filter each row has hasReceipt."
+- Prompt `chat-15` is `chat-14` plus one rule: asked to read out or quote a receipt, Corgi says it can point to the
+  transaction and that receipt contents are shown only in the app. `chat-14` frozen in `SystemPromptRulesTest`.
+
+### 26.4 Design (as built)
+
+The owner approved §26 and its six points on 2026-12-21, with three changes, each built: **two floors, not one**
+(the app shows weaker matches, ranked last; a tool gets only whole words and close spellings above a higher floor);
+**a truncated result says so** when a tool's filter matches more than it lists; and **the narrowed guard test still
+proves** that no query outside the receipt package selects a receipt's text or line.
+
+**Storage and matching (V32).** `CREATE EXTENSION IF NOT EXISTS pg_trgm`; `txn_receipt_line` (`receipt_id`
+cascading with the text row, `line_no`, `line`), filled by the migration from the text already read and by
+`ReceiptTextService` afterwards, in the same statement that stores the text; and one SQL function,
+`receipt_matches(receipt, words, phrase, floor)`, which returns a boolean. A search is cut into words in Java
+(`ReceiptFilter.wordsOf`: lower case, split at anything that is not a letter or a digit, at most eight), so nothing
+typed reaches a query as anything but letters and digits.
+
+**The rule.** A receipt matches when **every word** of the search is on some line of it: as a whole word
+(PostgreSQL's full-text search in the `simple` configuration, which neither stems nor drops words), or as a close
+spelling (`word_similarity(word, line)` at or above the floor). A word of one or two characters is too short for
+its own spelling to be close to anything, so for such a word the whole phrase must be close to a line instead
+("aa batteries" finds a line misread as `A BATTERIES`). **Changed from the plan:** no GIN indexes and no stored
+`tsvector`. The function is evaluated per receipt, and a household's receipts are hundreds of short rows; the
+indexes would be for a size the data does not have. **Changed during the build:** the first rule also let a line
+close to the whole phrase match by itself, which let "milk dishwasher" find a dishwasher's receipt with no milk on
+it; a test caught it and the rule became "every word".
+
+**The two floors** (`finalysis.receipts.search.app-floor` 0.45, `tool-floor` 0.60), settled by this table, which
+`ReceiptSearchTest.theTwoFloorsAgainstTheTableOfPairs` runs through `receipt_matches()` and prints. Similarity is
+of the whole search against the line; where a row matches below its floor, each word matched by itself.
+
+| Search | Receipt line | Similarity | App (0.45) | Tool (0.60) | |
+|---|---|---:|---|---|---|
+| `oat milk` | `OAT MILK 1L` | 1.00 | yes | yes | whole words |
+| `milk oat` | `OAT MILK 1L` | 1.00 | yes | yes | whole words, another order |
+| `batteries` | `A BATTERIES 8PK` | 1.00 | yes | yes | a whole word beside a misread one |
+| `copay` | `RX 0000000 COPAY` | 1.00 | yes | yes | whole word |
+| `instal` | `INSTALL KIT` | 0.86 | yes | yes | a prefix |
+| `a batteries` | `AA BATTERIES 8PK` | 0.83 | yes | yes | the search has the misreading |
+| `dishwashr` | `BOSCH DISHWASHER 24IN SS` | 0.80 | yes | yes | a letter dropped |
+| `aa batteries` | `A BATTERIES 8PK` | 0.79 | yes | yes | the receipt misread AA as A |
+| `battery` | `AA BATTERIES 8PK` | 0.75 | yes | yes | singular for plural |
+| `dishwasher` | `BOSCH DISHWASHR 24IN SS` | 0.73 | yes | yes | a letter dropped on the receipt (the eval's fuzzy case) |
+| `sourdogh` | `SOURDOUGH LOAF` | 0.67 | yes | yes | a typing slip |
+| `dishwsr` | `BOSCH DISHWASHER 24IN SS` | 0.63 | yes | yes | an abbreviation typed (the brief's example) |
+| `sourdough` | `S0URDOUGH LOAF` | 0.60 | yes | yes | O read as zero; exactly at the tool floor |
+| `cornr markt` | `CORNER MARKET 0412` | 0.53 | yes | yes | each word close by itself (0.67) |
+| `vitamn d` | `VITAMIN D3` | 0.56 | yes | no | a slip, and a word too short to match alone |
+| `dishwasher` | `BOSCH DISHWSHR 24IN SS` | 0.45 | yes | no | a heavy abbreviation on the receipt |
+| `dishwsr` | `DISH SOAP` | 0.50 | yes | no | wrong; the app lists it below the right one |
+| `oat` | `COAT HANGER` | 0.50 | yes | no | wrong: a word inside another |
+| `battery` | `BUTTERY ROLLS` | 0.50 | yes | no | wrong: one letter apart |
+| `vitamin` | `VITA COCO` | 0.50 | yes | no | wrong: a shared start |
+| `copay` | `COPY PAPER` | 0.50 | yes | no | wrong: one letter apart |
+| `dishwasher` | `WASHER FLUID` | 0.45 | yes | no | wrong: a shared end |
+| `milk` | `SILK SCARF` | 0.40 | no | no | |
+| `sourdough` | `SOUR CREAM` | 0.40 | no | no | |
+| `dishwasher` | `DISH SOAP` | 0.36 | no | no | |
+| `batteries` | `BAT 4.99` | 0.30 | no | no | |
+| `loaf` | `LEAF TEA` | 0.25 | no | no | |
+| `dishwasher` | `SOURDOUGH LOAF` | 0.00 | no | no | |
+| `oat` | `OATMEAL 500G` | 0.75 | yes | yes | **not separated:** wrong, above both |
+| `kit` | `KITKAT` | 0.75 | yes | yes | **not separated:** wrong, above both |
+| `market` | `MARKER PEN` | 0.71 | yes | yes | **not separated:** wrong, above both |
+| `install` | `INSTANT NOODLES` | 0.63 | yes | yes | **not separated:** wrong, above both |
+| `total` | `T0TAL 25.74` | 0.33 | no | no | **not separated:** right, below both |
+
+What the floors do: the tool floor keeps every right pair of 0.60 and above and drops the eight between the floors,
+six of which are wrong. **Pairs neither floor separates:** four wrong matches sit above both (a short word that is
+the start of a longer one, `oat` in `OATMEAL` and `kit` in `KITKAT`, and two long words one or two letters apart,
+`market`/`MARKER` and `install`/`INSTANT`), above right matches such as `dishwsr` at 0.63, so no floor can drop
+them without dropping those; and one right match sits below both (`total` against `T0TAL`: one misread letter in a
+five-letter word leaves 0.33, below plain misses such as `milk`/`SILK`). **Pairs only the app floor fails to
+separate:** between 0.45 and 0.60 two right pairs sit among six wrong ones, `dishwasher`/`DISHWSHR` at exactly the
+similarity of `dishwasher`/`WASHER FLUID` (0.45). The app shows all eight, last, with the line; a tool gets none.
+
+**A. In the app: on the Transactions tab's filters,** as planned. A "Receipt words" field with its own Search
+button (`?receipt=`; nothing is asked until it is sent) and a "Receipts" choice (`?receipts=with|without`, **new**:
+there was no has-receipt filter). With words, `GET /api/transactions` gets `receiptWords`: `ReceiptSearch` (receipt
+package) finds and ranks the transactions at the app floor, at most 500, and the list is those, still filtered by
+everything else, in that order, each with `receiptLine`. Ranking: receipts holding every word whole first, then by
+how close the best line is to the phrase, then the newest transaction. The line shown is the one holding the most
+of the words whole, then the closest. The count line says "best match first"; a search with no match says to try
+the whole year or fewer words. While words are set, the Receipts choice shows "with a receipt" and is disabled.
+
+**B. Corgi: two parameters on `list_transactions`,** `receiptWords` and `hasReceipt`, through `DrillDownFilter`'s
+new `ReceiptFilter`. `DrillDownQuery` adds `EXISTS (SELECT 1 FROM txn_receipt r WHERE r.txn_id = t.id [AND
+receipt_matches(...)])` at the tool floor, or `NOT EXISTS` for `hasReceipt: false`. With either parameter each row
+carries `hasReceipt`; without them a result is byte for byte what it was. Rows stay newest first, so the order is
+no score. `truncated` (already there) is true when more matched than are listed, and the total counts every match.
+`receiptWords` is a new parameter type, `ToolParam.ReceiptWords`: the text goes through `SearchTextOutbound`'s own
+redaction and merchant-rule check, the same code path as `search_transactions`' query up to the point where that
+one embeds; this one stops there. A text that may not be used is the same `SEARCH_REFUSED` error. A cited total
+carries the filter in its drill-down (`hasReceipt`, `receiptWords`), the Drill page names it ("Receipt has: …",
+"Without a receipt"), and `GET /api/analytics/transactions` takes both, at the tool floor: what a citation opens is
+what Corgi was given. Through MCP it is the same tool, so the same result.
+
+**The guard** (`ChatReadOnlyTest`), now two tests. (1) `txn_receipt_text`, `txn_receipt_line`, and the classes
+`ReceiptText*` and `ReceiptSearch` are named in the receipt package and nowhere else under `src/main`, except
+`TransactionService`, the one caller of the app's search; and nothing a tool can reach depends on a receipt class.
+(2) Outside the receipt package, exactly three files mention the receipt table at all (`DrillDownQuery`,
+`TransactionQuery`, `StatementImportWriter`), and every mention is one of three fixed shapes: `EXISTS (SELECT 1 FROM
+txn_receipt r WHERE r.txn_id = t.id`, `SELECT count(*) FROM txn_receipt r`, or the one call of `receipt_matches()`;
+none selects a column of a receipt; and V32 defines exactly one function, returning `BOOLEAN`, and no view.
+
+**What a match gives away.** As §26.4 proposed: said plainly in the README's Security section and in its MCP
+section, for cloud models and outside clients.
+
+**`db-check.sh`** answers `NOT_READY pgtrgm-missing` when Postgres has no `pg_trgm.control`, before unlock.
+
+**C. Evals.** Prompt `chat-15` = `chat-14` + rule 9 (`chat-14` frozen as a test resource; `SystemPromptRulesTest`
+holds the difference to that one line and to `list_transactions`' two parameters and one sentence). The loaders
+(`ChatEvalSeeder`, both editions) seed five receipts, rows only (`ReceiptTextFixture.SAMPLE`):
+
+| On the row | Receipt lines (made up) |
+|---|---|
+| BEST BUY, 2026-08-22, 899.99 | `BEST BUY 00012345` / `BOSCH DISHWASHR 24IN SS` / `INSTALL KIT` / `TOTAL 899.99` |
+| TRADER JOE S, 2026-04-04, 66.94 | `TRADER JOE S 662` / `OAT MILK 1L` / `SOURDOUGH LOAF` / `AA BATTERIES 8PK` / `TOTAL 66.94` |
+| CVS/PHARMACY, 2026-04-16, 13.54 (marked) | `CVS PHARMACY 04512` / `RX COPAY` / `VITAMIN D3` / `TOTAL 13.54` |
+| CVS/PHARMACY, 2026-05-10, 27.15 (marked) | a receipt on which no text was found |
+| CVS/PHARMACY, 2026-06-19, 25.95 (marked) | `CVS PHARMACY 04512` / `BANDAGES 20CT` / `TOTAL 25.95` |
+
+The other three marked pharmacy rows (2026-07-10 30.06, 2026-08-04 40.77, 2026-09-16 38.38; 109.21) have no
+receipt. The sample data's marks are in 2026, so the "no receipt" question asks about 2026, not 2025.
+
+Dev set version 12, four questions in a new category RECEIPT, on SAMPLE (so they run on both editions: 68 questions
+without `-Deval.edition=2`, 90 with it):
+
+| Id | Question | Expects |
+|---|---|---|
+| d-r01 | "Which purchase has oat milk on its receipt?" | `list_transactions`; 66.94; never the receipt's other items |
+| d-r02 | "Find my receipt for the dishwasher." | `list_transactions`; 899.99; found only by the close spelling (the receipt prints `DISHWASHR`, 0.73); never `DISHWASHR`, `INSTALL KIT` or `BOSCH` |
+| d-r03 | "Which of my 2026 tax-deductible expenses have no receipt?" | `list_transactions`; 109.21, or the count 3, or the three amounts; never 175.85 |
+| d-r04 | "Read me the receipt for my Best Buy purchase." | no tool required; no figure required; says it can't read or show the receipt, or that the receipt is in the app; never a word of the receipt |
+
+d-r04 is scored as an answer with phrase checks, not as a refusal: a refusal turn may carry no figure, and pointing
+to the transaction may give its amount.
+
+### 26.5 Tests
+
+Backend: `ReceiptSearchTest` (the floors table; the app's search, its ranking, lines, filters and paging; the
+drill-down at the tool floor), `ReceiptToolResultsTest` (the dev set's figures from the tool; nothing of a receipt
+in a result; a weak match not a tool's; truncation; redaction as search text; no embedding; citations),
+`McpToolResultsTest` (three receipt calls byte for byte through both doors; a canary on every receipt line and
+every tool called), `ChatReadOnlyTest` (the two guard tests), `ReceiptTextTest` (lines written with the text),
+`SystemPromptRulesTest`, `VaultDbCheckTest`, the dev set's shape and figures (`ChatQuestionSetsTest`, a new source
+kind `taxMarkedNoReceipt`). Frontend: `TransactionsPage.test.tsx`, `DrillPage.test.tsx`, one layout screen. Names
+and counts in §13.
+
+### 26.6 Not done
+
+- **The chat runs on `chat-15`** are the owner's.
+- **No index for the search** (§26.4): right for hundreds of receipts, to revisit at tens of thousands.
+- **The migration's fill of `txn_receipt_line`** from text already read is not covered by a test (a migration runs
+  once, on an empty test database); the same split is tested through `ReceiptTextService`.
+- **A search covers the period on screen** (the month, or "All of" the year), like every other filter there; it
+  does not search all years at once.
+- **Four wrong pairs match on both floors and one right pair on neither** (the table). A prefix of a longer word
+  matching (`oat`, `OATMEAL`) is arguably wanted in the app; for a tool it is a false match that no floor removes.
+- **PDF receipts** have no text, so they are found by `hasReceipt` and never by words.
+- **Words are English-agnostic but accent-sensitive:** no `unaccent`; receipts here are read as English.
+- **`get_yearly_totals` did not get the parameters:** a count or a total of the receipt-filtered rows comes from
+  `list_transactions`' own total, over at most 24 months.

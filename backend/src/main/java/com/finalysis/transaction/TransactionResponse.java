@@ -1,5 +1,6 @@
 package com.finalysis.transaction;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.finalysis.account.AccountType;
 import com.finalysis.api.ApiMoney;
 import com.finalysis.categorize.CategoryResponse;
@@ -36,6 +37,9 @@ import java.time.OffsetDateTime;
  *                         nothing ever did
  * @param receiptCount     receipts attached to it (docs/plans/phase-10.md §20); the files are read through
  *                         {@code /receipts}
+ * @param receiptLine      only in a list searched by receipt words (docs/plans/phase-10.md §26.4): the line of this
+ *                         txn's receipt that matched, as read from it. For the user's screen: never logged, never
+ *                         sent to a model, in no other response
  * @param sourceLine       the line it was imported from, as printed (DAT-07); null when the import kept none. Local
  *                         statement text, like {@code rawDescription}: never logged, never sent to a model
  */
@@ -48,7 +52,16 @@ public record TransactionResponse(long id, long accountId, String accountName, A
                                   String aiReviewReason, boolean isTransfer, boolean transferExcluded,
                                   Statement statement, SourceLine sourceLine, boolean taxDeductible,
                                   TaxType taxType, String taxNote, TaxMarkSource taxSource,
-                                  int receiptCount) {
+                                  int receiptCount,
+                                  @JsonInclude(JsonInclude.Include.NON_NULL) String receiptLine) {
+
+    /** The same transaction found by a receipt search, with the line that matched. */
+    public TransactionResponse withReceiptLine(String line) {
+        return new TransactionResponse(id, accountId, accountName, accountType, statementId, txnDate, postDate, amount,
+                sourceSection, rawDescription, merchant, counterparty, category, categorySource, ruleId, categorizedAt,
+                categoryModel, categoryConfidence, categoryPromptVersion, aiReviewReason, isTransfer, transferExcluded,
+                statement, sourceLine, taxDeductible, taxType, taxNote, taxSource, receiptCount, line);
+    }
 
     /** A statement by its id and period. */
     public record Statement(long id, LocalDate periodStart, LocalDate periodEnd) {

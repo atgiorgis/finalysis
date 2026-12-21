@@ -9,6 +9,7 @@ import com.finalysis.categorize.MerchantIndexRefresh;
 import com.finalysis.chat.ChatInjectionFixture;
 import com.finalysis.chat.eval.ChatEvalResults.IndexBuild;
 import com.finalysis.support.ImportTestSupport;
+import com.finalysis.support.ReceiptTextFixture;
 import com.finalysis.support.SampleEdition2;
 import com.finalysis.support.TaxMarkFixture;
 import java.util.ArrayList;
@@ -26,8 +27,9 @@ import tools.jackson.databind.json.JsonMapper;
  * <ul>
  *   <li>{@code SAMPLE}: {@code sample-data/statements/} with {@code answer-key.csv}'s categories, and the accounts
  *       named as a user would name them ({@link #SAMPLE_NAMES}, step 8b), so questions such as "my Summit card" have
- *       an account name to be redacted to its alias, and six rows marked tax deductible
- *       ({@link TaxMarkFixture}, step 10-13a);</li>
+ *       an account name to be redacted to its alias, six rows marked tax deductible
+ *       ({@link TaxMarkFixture}, step 10-13a), and five receipts with their text ({@link ReceiptTextFixture},
+ *       step 10-20; edition 2 gets the same five);</li>
  *   <li>{@code SAMPLE_V2}: edition 2 of the sample data (docs/plans/phase-10.md §14), the ten years
  *       {@code scripts/gen-sample-data.py} generates, with its own answer key's categories and its six accounts named
  *       the same way, and 34 rows marked tax deductible; only an {@code -Deval.edition=2} run asks for it;</li>
@@ -108,6 +110,7 @@ class ChatEvalSeeder {
             default -> throw new IllegalArgumentException("Unknown dataset " + dataset);
         };
         markTaxDeductible(dataset);
+        attachReceipts(dataset);
         IndexBuild index = buildIndex(dataset);
         List<String> labels = new ArrayList<>(jdbc.queryForList("SELECT name FROM category ORDER BY name",
                 String.class));
@@ -131,6 +134,20 @@ class ChatEvalSeeder {
         if (marked != planned) {
             throw new IllegalStateException("The tax marks of " + dataset + " are " + planned + " rows; " + marked
                     + " were marked");
+        }
+    }
+
+    /**
+     * The fixed receipts of the sample data's two editions, with their text (docs/plans/phase-10.md §26.4): rows
+     * only, no file, nothing read. Refused unless every one found its row, so a changed edition can't shift an
+     * expected figure unnoticed.
+     */
+    private void attachReceipts(String dataset) {
+        List<ReceiptTextFixture.Receipt> receipts = ReceiptTextFixture.receipts(dataset);
+        int attached = ReceiptTextFixture.apply(jdbc, receipts);
+        if (attached != receipts.size()) {
+            throw new IllegalStateException("The receipts of " + dataset + " are " + receipts.size() + "; "
+                    + attached + " found their row");
         }
     }
 

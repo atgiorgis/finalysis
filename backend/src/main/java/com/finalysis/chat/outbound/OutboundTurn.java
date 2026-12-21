@@ -156,6 +156,12 @@ public final class OutboundTurn implements ToolScope {
         return searches.computeIfAbsent(typed, t -> search.prepare(t, this, directory()));
     }
 
+    /** The same redaction and checks as a search text; no embedding and no model call (§26.4). */
+    @Override
+    public Optional<String> receiptWords(String typed) {
+        return search.words(typed, this);
+    }
+
     /**
      * Every stored merchant whose name may be sent, by its outbound text: decided once per turn, by the same rules as
      * {@link #merchant}, without counting (only the names actually sent are counted).

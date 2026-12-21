@@ -104,3 +104,17 @@ test('a tax-mark drill-down sends the mark and its type, and names them as the u
   expect(within(screen.getByRole('list', { name: 'Filters' })).getAllByRole('listitem').map((li) => li.textContent))
     .toEqual(['September 2026', 'Spending', 'Groceries', 'Tax deductible (marked by you): Medical'])
 })
+
+test('a drill-down of a list Corgi filtered by receipts sends the filter and names it; no receipt line is shown', async () => {
+  const WORDS = '/api/analytics/transactions?from=2026-01&to=2026-12&receiptWords=OAT+MILK&page=0&size=50'
+  const NONE = '/api/analytics/transactions?from=2026-01&to=2026-12&taxDeductible=true&hasReceipt=false&page=0&size=50'
+  const first = renderApp('/drill?from=2026-01&to=2026-12&receiptWords=OAT%20MILK&receiptLine=x', { [WORDS]: fixtures.drillDownCategory })
+  expect(await screen.findByText(/Receipt has: OAT MILK/)).toBeInTheDocument()
+  expect(first.requests).toContain(WORDS)
+  expect(screen.queryByText(/On its receipt/)).not.toBeInTheDocument()
+  cleanup()
+
+  const second = renderApp('/drill?from=2026-01&to=2026-12&taxDeductible=true&hasReceipt=false', { [NONE]: fixtures.drillDownCategory })
+  expect(await screen.findByText(/Without a receipt/)).toBeInTheDocument()
+  expect(second.requests).toContain(NONE)
+})

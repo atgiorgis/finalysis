@@ -316,7 +316,15 @@ its row; the sheet lists them, shows an image in its own viewer (a HEIC through 
 computer), offers a PDF as a download, and deletes one with its file. Under each image receipt the sheet says where
 reading its text stands (reading, read, no text found, or failed with the reason and "Try again"), and "Show text"
 opens what was read, which you can copy. The text is read on this computer by macOS's own text recognition, so it
-needs a Mac; a PDF receipt is not read yet. There is no search over receipt text yet. Any transaction can have receipts, marked tax deductible or not. The tax export can also be downloaded
+needs a Mac; a PDF receipt is not read yet.
+**Receipt search.** The Transactions tab's filters have a "Receipt words" field and a "Receipts" choice (with a
+receipt, without one). Type an item or a shop as the receipt prints it and the list becomes the transactions whose
+receipts have those words, best match first, each with the line of its receipt that matched. Close spellings match
+too, so a misread or abbreviated word is still found ("dishwsr" finds DISHWASHER, and a line misread as
+"A BATTERIES" is found by "AA batteries"); weaker matches are listed last. The search works together with the
+month or whole year, the category, the account and the tax mark, so "marked tax deductible, without a receipt, all
+of 2026" is three choices. You can also ask Corgi ("find my receipt for the dishwasher", "which 2026 tax-deductible
+expenses have no receipt?"): it answers with the transactions and never with what is on a receipt. Any transaction can have receipts, marked tax deductible or not. The tax export can also be downloaded
 as a ZIP: the CSV with a column naming each row's receipt files, and a folder with the files.
 **The receipts are files in the vault and exist nowhere else. Losing the vault loses them, so the vault needs a
 backup:** copy the vault folder while the app is locked. Settings shows how much room the vault has left, and an
@@ -616,6 +624,7 @@ erDiagram
 | `csv_mapping` | How to read one account's CSV exports: delimiter, encoding, table start, which columns hold the date, description, amount (single or debit/credit), balance and check number, and the sign. `used_at` is set by the first import that uses it, which locks the fields that feed fingerprints. |
 | `txn_receipt` | The metadata of a receipt attached to a transaction: the generated name its file has in the vault's `receipts` folder, the uploaded file's name (for display only), its kind, size and SHA-256. The file itself is never in the database. Rows go with their transaction. `has_preview` says a HEIC has its JPEG preview beside it. |
 | `txn_receipt_text` | The text read from a receipt image on this computer (step 10-19), one row per receipt, going with it: the state (`PENDING`, `READ`, `NO_TEXT`, `FAILED`, `NOT_READ`), a reason code for the last two, the text, when it was read and by what, and how many readings were made. A table of its own so that no query on `txn_receipt` returns the text; the pending rows are the reading queue. Never sent to a model or a server, never in a tool result or an export, never logged. |
+| `txn_receipt_line` | A receipt's text one row per line as read (step 10-20), written with the text and going with it: what receipt search matches, and where the Transactions tab gets the line it shows. Local only, like the text. Outside the receipt code the app's SQL never names this table: it calls `receipt_matches()`. |
 | `mcp_call` | One row per tool call an outside AI client made through the [MCP server](#mcp-server): when, the client's `User-Agent` (cut to 100 characters; self-reported, not a checked identity), the tool, its arguments as JSON text (cut to 4,000 characters), the outcome, the size of the result in bytes, and whether the call asked the embedding model for a vector. The result itself is not stored. Deleted after `finalysis.chat.retention-days`, as chat history is, or by "Clear log". |
 | `mcp_refusal` | One row per request the MCP server refused before any tool ran: when, the reason (`WRONG_TOKEN`, `NOT_LOCAL`, `ORIGIN`, `HOST`, `LOCKED`, `OFF`) and the client's `User-Agent` (cut to 100 characters; self-reported). No argument, no address and no part of a token: the table has no column for them. The newest 1,000 rows are kept, and the same retention applies. |
 | `tax_mark_rule` | One rule per merchant, made only by "Mark all from this merchant": its transactions are marked tax deductible with the rule's type and note, now and at later imports. The mark itself is on `txn` (`tax_deductible`, `tax_type`, `tax_note`, and `tax_source`: you on that row, or your rule). |
@@ -712,6 +721,7 @@ erDiagram
 | V29 `mcp_call` | `mcp_call`: the MCP server's call log, with CHECK constraints on the lengths of the client name (100) and the arguments (4,000) and on the tool's name; indexed by time for the retention delete. |
 | V30 `mcp_refusal` | `mcp_refusal`: the MCP server's refused requests, with CHECK constraints on the reason (six values) and the length of the client name (100); indexed by time. |
 | V31 `txn_receipt_text` | `txn_receipt_text`: one row per receipt, cascading with it, with CHECK constraints tying the reason, the text and the read time to the state, and a partial index on the pending rows. `txn_receipt.has_preview` (false for existing rows), allowed only on a HEIC. Existing receipts get their text row the next time the vault opens. |
+| V32 `receipt_search` | `CREATE EXTENSION pg_trgm`; `txn_receipt_line` (a receipt's text one row per line, cascading with it, filled from the text already read); and the SQL function `receipt_matches(receipt, words, phrase, floor)`, which answers true or false and returns nothing of a receipt. |
 
 Applied migrations are never edited. Every schema change is a new migration.
 
@@ -774,7 +784,7 @@ Applied migrations are never edited. Every schema change is a new migration.
 | `POST` | `/api/transactions/{id}/not-transfer` | Mark a txn not a transfer: removes its link (rejecting a MATCHED pair), excludes it from detection, and clears a rule or AI category of Transfer kind (a category you set stays) | 200 `{txnId, transferExcluded, removedLinkId}` | — |
 | `DELETE` | `/api/transactions/{id}/not-transfer` | Undo it; the next detection run may link the txn, and the next rules pass may categorize it | 204 | — |
 | `GET` | `/api/review-queue` | Everything waiting for the user, across accounts; `?kind=`, `?accountId=` filter. See [Review queue](#review-queue) | 200 | — |
-| `GET` | `/api/transactions` | List txns, newest first, paged (`?page=`, `?size=` up to 200); filters `accountId`, `statementId`, `categoryId`, `uncategorized`, `source=RULE\|AI\|USER`, `isTransfer`, `from`, `to`, `merchant`, `noMerchant` (only txns without a merchant) | 200 `{items, page, size, total}` | — |
+| `GET` | `/api/transactions` | List txns, newest first, paged (`?page=`, `?size=` up to 200); filters `accountId`, `statementId`, `categoryId`, `uncategorized`, `source=RULE\|AI\|USER`, `isTransfer`, `from`, `to`, `merchant`, `noMerchant` (only txns without a merchant), `taxDeductible`, `taxType`, `hasReceipt` (with or without a receipt), `receiptWords` (only txns whose receipt text matches these words, at most 60 characters: every word on some line as a whole word or a close spelling; the list is then best match first and each item carries `receiptLine`, the line that matched; not with `hasReceipt=false`) | 200 `{items, page, size, total}` | — |
 | `GET` | `/api/transactions/uncategorized-merchants` | The txns without a category, one row per merchant (`merchant`, null for those without one; `count`, `firstDate`, `lastDate`), most txns first, paged (`?page=`, `?size=` up to 200): the review list on years of data | 200 `{items, page, size, total, transactions}` | — |
 | `PUT` | `/api/transactions/merchant-category` | `{merchant, categoryId}`: one category for every uncategorized txn of a merchant. It is the correction below, once for each direction the merchant has uncategorized txns in: your category on the newest one, the merchant's correction rule, and the rules run, so the rest and future ones follow. The rule is never made from a txn marked not a transfer | 200 `{merchant, categoryId, categorized, left}` | `category-invalid` |
 | `PUT` | `/api/transactions/{id}/tax-mark` | `{taxType, note?}`: mark the txn tax deductible (ACC-02), your own judgment; answers the txn. `taxType` is one of `CHARITABLE_DONATION`, `MEDICAL`, `BUSINESS_EXPENSE`, `HOME_AND_PROPERTY`, `EDUCATION`, `TAXES_PAID`, `OTHER`; the note is at most 200 characters. |
@@ -816,7 +826,7 @@ Applied migrations are never edited. Every schema change is a new migration.
 | `GET` | `/api/analytics/accounts` | Each account's month totals; `?from=&to=` | 200 | — |
 | `GET` | `/api/analytics/merchants` | Top merchants by `spent`, with the rest summed; `?from=&to=&accountId=&categoryId=&limit=` (10, at most 50) | 200 | — |
 | `GET` | `/api/analytics/trends` | Month over month, trailing 3 and 6 complete months, year over year; `?month=&accountId=&categoryId=` | 200 | — |
-| `GET` | `/api/analytics/transactions` | The txns behind any total, newest first, paged (`?size=` up to 200); `?month=` or `?from=&to=`, `bucket`, `measure=SPENT\|RECEIVED`, `accountId`, `categoryId`, `merchant`, `noMerchant` | 200 | — |
+| `GET` | `/api/analytics/transactions` | The txns behind any total, newest first, paged (`?size=` up to 200); `?month=` or `?from=&to=`, `bucket`, `measure=SPENT\|RECEIVED`, `accountId`, `categoryId`, `merchant`, `noMerchant`, `taxDeductible`, `taxType`, `hasReceipt`, `receiptWords` (what `list_transactions` and a citation filter by: matched more strictly than the Transactions tab's search, still newest first, and each item then carries `hasReceipt` and nothing else of a receipt) | 200 | — |
 | `GET` | `/api/analytics/coverage` | Covered spans, gaps and flagged statements per account | 200 | — |
 | `GET` | `/api/analytics/coverage/months` | Every month from the first covered day to the last with its coverage (`COMPLETE`, `PARTIAL`, `NONE`), oldest first; no totals, so it is not under the 24-month range limit. The month picker's list | 200 `{latestMonth, latestCompleteMonth, months}` | — |
 | `GET` | `/api/analytics/recurring` | Monthly recurring charges; `?status=ACTIVE\|ENDED\|ALL&accountId=&limit=` (50, at most 100) | 200 | — |
@@ -891,7 +901,7 @@ returned.
 | 422 | `setting-invalid` | An auto-lock setting outside 1 to 240 minutes | Send a value in range |
 | 422 | `password-rejected` | A new vault password under 12 or over 256 characters; one of the 1,000 most common passwords, once or repeated, with only digits or symbols added before or after (`dragondragon`, `!!monkey2024`); or, at password change, one containing an account's name or institution (four letters or more, ignoring case, spaces and punctuation). Never quotes the password | Choose another password |
 | 409 | `vault-state` | Setup on a vault that exists, unlock or recovery on one that isn't locked, password change while locked, or anything with the vault off | Read `GET /api/status` for the state |
-| 503 | `vault-not-ready` | The startup check failed (`reason`: `postgres-missing`, `postgres-wrong-version`, `pgvector-missing`, `pgvector-wrong-version`, `launchd-conflict`, `postgresapp-conflict`, `port-in-use`); `detail` says what to do and names the installed and required versions | Fix it as the message says (see [The vault's Postgres](#the-vaults-postgres-phase-8)) and try again |
+| 503 | `vault-not-ready` | The startup check failed (`reason`: `postgres-missing`, `postgres-wrong-version`, `pgvector-missing`, `pgtrgm-missing`, `pgvector-wrong-version`, `launchd-conflict`, `postgresapp-conflict`, `port-in-use`); `detail` says what to do and names the installed and required versions | Fix it as the message says (see [The vault's Postgres](#the-vaults-postgres-phase-8)) and try again |
 | 500 | `vault-file-damaged` | `vault-key.json` doesn't parse or names parameters outside the allowed range | Unlock with the recovery key (`POST /api/vault/recover`); it writes a new key file |
 | 500 | `mount-failed` | The disk image didn't open; nothing changed | Check that the image is in the vault folder and not open elsewhere |
 | 500 | `database-failed` | The image opened but the database didn't start, migrate or pass the schema check; the vault was locked again | Check the server log (step and exception class only) |
@@ -1766,6 +1776,14 @@ What a result can contain is what Cloud mode may send for chat (SEC-01): totals,
 category names, account aliases, and redacted merchant names with their amounts. It never contains account balances,
 account names, numbers or last fours, raw descriptions or statement text, tax notes, receipts, or database ids.
 
+**A client can learn that a word is on one of your receipts by asking for it.** `list_transactions` takes
+`receiptWords`, and a match returns the transaction: its date, amount, merchant, category and account alias, and
+that it has a receipt. The receipt's text is never returned, nor the line that matched, a snippet, a score or a
+count of matched words. But the match is itself information: a client that asks for a word and gets a transaction
+back knows that word is on a receipt of that transaction, and can ask word after word. The same holds for
+`hasReceipt`, which tells it which transactions have a receipt at all. Leave the server off, or keep the token
+from a client you would not want to know that. See "Receipts never leave the machine" in Security.
+
 One call does more than read: **`search_transactions` asks the active path's embedding model for a vector** of its
 search text, as it does in a chat turn (the text is redacted and checked first). So an outside client can cause an
 embedding request on whatever path Corgi is on; on Cloud that is a small Bedrock call on your AWS account, logged with
@@ -2166,7 +2184,8 @@ app starts `/usr/bin/osascript`, which is part of macOS, with a short script tha
 
 - **The text stays where the receipt is.** It is kept in the vault's database beside the receipt, with when it was
   read and by what. It is never sent to any model or server on any path, is in no chat tool result and no MCP
-  result, and is in no export: the receipt ZIP holds the files, not the text. It is never written to the
+  result, and is in no export: the receipt ZIP holds the files, not the text. (Searching is another matter: see
+  "Searching receipts" below for what a search by a model or an outside client gives away.) It is never written to the
   application log, not on success and not on failure; the log has receipt ids, states and timings. Tests fail the
   build if a chat or MCP class depends on the receipt code, if any file outside the receipt package names the
   text's table, or if a tool returns a word of a receipt's text.
@@ -2182,6 +2201,25 @@ app starts `/usr/bin/osascript`, which is part of macOS, with a short script tha
   **A real photographed receipt has not been tested yet**, nor an Apple-silicon Mac, handwriting, or a language
   other than English (the only one asked for). The text can contain mistakes: an amount at the end of a line often
   comes back as a line of its own.
+- **Searching receipts, and what a search gives away** (step 10-20). Receipt text is searched inside the vault's
+  database, by PostgreSQL's own word search and its `pg_trgm` extension for close spellings; nothing is embedded
+  and no AI call is made for it, in the app or through a tool. The Transactions tab shows you the line that
+  matched; that line is in that one response and in no other.
+  Corgi, and an outside AI client through the MCP server, can filter transactions by receipt words and by whether a
+  receipt is attached. What they get back is the transactions: date, amount, redacted merchant, category, account
+  alias, and `hasReceipt`. **They never get a receipt's text, the matching line, a snippet, a match score or a
+  count of matched words**, and the rows come newest first, not best match first, so the order says nothing
+  either. The search words pass the same redaction and checks as other search text before they are used.
+  **But a match is itself information, and it does leave.** A cloud model or an outside client that asks for
+  transactions with "insulin" on a receipt and gets one back has learned that the word is on a receipt of that
+  transaction. It can ask for one word after another and learn, word by word, what your receipts say, without ever
+  being sent a line of them. On the Cloud path that is Bedrock; through MCP it is whichever provider the client
+  uses. If that matters for what is on your receipts, use Corgi on the Local path, do not turn the MCP server on
+  for a cloud client, and search receipts in the Transactions tab, where nothing leaves the machine.
+  For a tool the match is deliberately stricter than in the app (a whole word, or a close spelling above a higher
+  floor), since its rows carry nothing that tells a strong match from a weak one. Tests fail the build if any
+  query outside the receipt code names the tables that hold receipt text or lines, or reads a receipt in any way
+  but "does one exist" and "does one match".
 - **A PDF receipt is not read** in this step, and says so.
 - **A HEIC gets a JPEG preview** beside it in the vault, made by macOS's `sips`, cleaned of metadata like any JPEG,
   so the viewer can show it. The download and the ZIP stay the HEIC.

@@ -7,6 +7,7 @@
 #   OK
 #   NOT_READY <reason> [installed=<version>] [required=<version>] [item=<file or setting name>]
 # with <reason> one of postgres-missing, postgres-wrong-version, pgvector-missing, pgvector-wrong-version,
+# pgtrgm-missing,
 # launchd-conflict, postgresapp-conflict, port-in-use. The backend turns it into a plain sentence.
 #
 # The pins: PostgreSQL 17 (any 17.x minor; minors share the data format) and exactly the pgvector that Postgres.app's
@@ -46,6 +47,11 @@ vector="$(sed -nE "s/^[[:space:]]*default_version[[:space:]]*=[[:space:]]*'([^']
 [[ -n "$vector" ]] || not_ready pgvector-missing "required=$REQUIRED_PGVECTOR"
 [[ "$vector" == "$REQUIRED_PGVECTOR" ]] \
     || not_ready pgvector-wrong-version "installed=$vector" "required=$REQUIRED_PGVECTOR"
+
+# pg_trgm, which receipt search needs (docs/plans/phase-10.md §26.2): part of PostgreSQL's own contrib extensions and
+# shipped by Postgres.app. Any version: only that it is there, so the migration that creates it can't fail after
+# the vault is open.
+[[ -f "$sharedir/extension/pg_trgm.control" ]] || not_ready pgtrgm-missing
 
 # Prints the plist as XML text (a binary plist's strings are not plain bytes); nothing for a file that isn't one.
 plist_text() {

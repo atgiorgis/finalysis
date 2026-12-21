@@ -1,5 +1,6 @@
 package com.finalysis.transaction;
 
+import com.finalysis.analytics.ReceiptFilter;
 import com.finalysis.api.InvalidField;
 import com.finalysis.api.InvalidRequestException;
 import com.finalysis.categorize.CategorySource;
@@ -21,12 +22,16 @@ import java.util.List;
  * @param taxDeductible true: only txns the user marked tax deductible; false: only unmarked ones
  *                      (docs/plans/phase-10.md §18.3)
  * @param taxType       only marks of this type; not with {@code taxDeductible} false
+ * @param hasReceipt    true: only txns with a receipt attached; false: only those without
+ * @param receiptWords  only txns whose receipt text matches these words, best match first in place of newest first
+ *                      (docs/plans/phase-10.md §26.4); blank is no filter; not with {@code hasReceipt} false
  * @param page          zero-based
  * @param size          1 to {@link #MAX_SIZE}
  */
 public record TransactionFilter(Long accountId, Long statementId, Long categoryId, Boolean uncategorized, CategorySource source,
                                 Boolean isTransfer, LocalDate from, LocalDate to, String merchant, boolean noMerchant,
-                                Boolean taxDeductible, TaxType taxType, int page, int size) {
+                                Boolean taxDeductible, TaxType taxType, Boolean hasReceipt, String receiptWords,
+                                int page, int size) {
 
     public static final int DEFAULT_SIZE = 50;
     public static final int MAX_SIZE = 200;
@@ -58,6 +63,18 @@ public record TransactionFilter(Long accountId, Long statementId, Long categoryI
         }
         if (taxType != null && Boolean.FALSE.equals(taxDeductible)) {
             errors.add(new InvalidField("taxType", "can't be combined with taxDeductible=false"));
+        }
+        if (receiptWords != null && receiptWords.isBlank()) {
+            receiptWords = null;
+        }
+        if (receiptWords != null) {
+            ReceiptFilter receipt = ReceiptFilter.of(hasReceipt, receiptWords);
+            if (receipt.contradicts()) {
+                errors.add(new InvalidField("receiptWords", "can't be combined with hasReceipt=false"));
+            } else if (receipt.unusable()) {
+                errors.add(new InvalidField("receiptWords", "must have a letter or a digit, in at most "
+                        + ReceiptFilter.MAX_LENGTH + " characters"));
+            }
         }
         if (merchant != null) {
             merchant = MerchantCleaner.normalize(merchant);

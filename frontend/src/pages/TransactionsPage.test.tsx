@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import type { Transaction } from '../api'
 import { fixtures, merchantGroupsFixture } from '../test/fixtures'
 import { renderApp } from '../test/renderApp'
-import { merchantCategoryText } from './TransactionsPage'
+import { merchantCategoryText, RECEIPT_SEARCH_NOTE } from './TransactionsPage'
 
 afterEach(() => {
   cleanup()
@@ -381,4 +381,98 @@ test('the export is also offered as a ZIP with the receipts', async () => {
   const zip = screen.getByRole('link', { name: 'with their receipts (ZIP)' })
   expect(zip).toHaveAttribute('href', '/api/tax/export?year=2026&format=zip')
   expect(zip).toHaveAttribute('download')
+})
+
+// ---- receipt search (docs/plans/phase-10.md §26)
+
+test('receipt words go to the API with the other filters; the list is ranked and each row shows the line that matched', async () => {
+  const user = userEvent.setup()
+  const WORDS = '/api/transactions?from=2026-09-01&to=2026-09-30&receiptWords=dishwsr&page=0&size=50'
+  const WORDS_YEAR_MARKED =
+    '/api/transactions?from=2026-01-01&to=2026-12-31&taxDeductible=true&receiptWords=dishwsr&page=0&size=50'
+  const strong: Transaction = { ...fixtures.transactionDetail, id: 9201, receiptCount: 1, receiptLine: 'BOSCH DISHWASHER 24IN SS 649.00' }
+  const weak: Transaction = { ...fixtures.transactionDetail, id: 9202, receiptCount: 1, receiptLine: 'DISH SOAP 2.99' }
+  const { requests, location } = renderApp('/transactions?month=2026-09', {
+    ...ROUTES,
+    [WORDS]: { items: [strong, weak], page: 0, size: 50, total: 2 },
+    [WORDS_YEAR_MARKED]: { items: [strong], page: 0, size: 50, total: 1 },
+  })
+  await screen.findByRole('region', { name: 'Transactions list' })
+  expect(screen.queryByText(/On its receipt/)).not.toBeInTheDocument()
+
+  const search = within(screen.getByRole('search', { name: 'Search receipts' }))
+  const field = search.getByRole('searchbox', { name: 'Receipt words' })
+  expect(field).toHaveAttribute('maxlength', '60')
+  expect(search.getByText(RECEIPT_SEARCH_NOTE)).toBeInTheDocument()
+  await user.type(field, '  dishwsr ')
+  expect(requests.filter((r) => r.includes('receiptWords'))).toEqual([]) // nothing is asked until the search is sent
+  await user.click(search.getByRole('button', { name: 'Search receipts' }))
+
+  expect(await screen.findByText('2 transactions in September 2026 with “dishwsr” on a receipt, best match first')).toBeInTheDocument()
+  expect(requests).toContain(WORDS)
+  expect(location()).toBe('/transactions?month=2026-09&receipt=dishwsr')
+  const rows = within(screen.getByRole('region', { name: 'Transactions list' })).getAllByRole('listitem')
+  expect(rows.map((row) => row.querySelector('.txn-receipt-line')?.textContent)).toEqual([
+    'On its receipt: BOSCH DISHWASHER 24IN SS 649.00',
+    'On its receipt: DISH SOAP 2.99',
+  ])
+  // Words are found on receipts: the choice shows "with a receipt" and can't say otherwise while they are set.
+  const receipts = screen.getByRole('combobox', { name: 'Receipts' })
+  expect(receipts).toBeDisabled()
+  expect(receipts).toHaveValue('with')
+
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Tax deductible (marked by you)' }), 'Marked, any type')
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Period' }), 'All of 2026')
+  expect(await screen.findByText('1 transaction in 2026 with “dishwsr” on a receipt, best match first')).toBeInTheDocument()
+  expect(requests).toContain(WORDS_YEAR_MARKED)
+
+  await user.click(search.getByRole('button', { name: 'Clear' }))
+  expect(location()).toBe('/transactions?month=2026-09&tax=marked&span=year')
+  expect(field).toHaveValue('')
+  expect(search.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument()
+})
+
+test('the receipts choice lists the transactions with a receipt, or without one, and a search with no match says what to try', async () => {
+  const user = userEvent.setup()
+  const WITH = '/api/transactions?from=2026-09-01&to=2026-09-30&hasReceipt=true&page=0&size=50'
+  const WITHOUT_MARKED = '/api/transactions?from=2026-09-01&to=2026-09-30&taxDeductible=true&hasReceipt=false&page=0&size=50'
+  const NOTHING = '/api/transactions?from=2026-09-01&to=2026-09-30&receiptWords=zebra&page=0&size=50'
+  const one: Transaction = { ...fixtures.transactionDetail, receiptCount: 1 }
+  const { requests, location } = renderApp('/transactions?month=2026-09&receipts=with', {
+    ...ROUTES,
+    [WITH]: { items: [one], page: 0, size: 50, total: 1 },
+    [WITHOUT_MARKED]: { items: [one, { ...one, id: 9301 }], page: 0, size: 50, total: 2 },
+    [NOTHING]: { items: [], page: 0, size: 50, total: 0 },
+  })
+
+  expect(await screen.findByText('1 transaction in September 2026')).toBeInTheDocument()
+  expect(requests).toContain(WITH)
+  expect(screen.queryByText(/On its receipt/)).not.toBeInTheDocument()
+
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Receipts' }), 'Without a receipt')
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Tax deductible (marked by you)' }), 'Marked, any type')
+  expect(await screen.findByText('2 transactions in September 2026')).toBeInTheDocument()
+  expect(requests).toContain(WITHOUT_MARKED)
+  expect(location()).toBe('/transactions?month=2026-09&receipts=without&tax=marked')
+
+  // Searching for words drops "without a receipt": the two can't both hold.
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Tax deductible (marked by you)' }), 'All transactions')
+  await user.type(screen.getByRole('searchbox', { name: 'Receipt words' }), 'zebra{Enter}')
+  expect(await screen.findByText('No receipt in this period has those words. Try the whole year, or fewer words.')).toBeInTheDocument()
+  expect(location()).toBe('/transactions?month=2026-09&receipt=zebra')
+  expect(requests).toContain(NOTHING)
+})
+
+test('a receipt search in the address is the search shown, and anything else in receipts= is no filter', async () => {
+  const WORDS = '/api/transactions?from=2026-09-01&to=2026-09-30&receiptWords=oat+milk&page=0&size=50'
+  const { requests } = renderApp('/transactions?month=2026-09&receipt=oat%20milk&receipts=maybe', {
+    ...ROUTES,
+    [WORDS]: { items: [{ ...fixtures.transactionDetail, receiptLine: 'OAT MILK 1L 4.29' }], page: 0, size: 50, total: 1 },
+  })
+
+  expect(await screen.findByText('On its receipt:')).toBeInTheDocument()
+  expect(screen.getByRole('searchbox', { name: 'Receipt words' })).toHaveValue('oat milk')
+  expect(requests.filter((r) => r.startsWith('/api/transactions?'))).toEqual([WORDS])
+  // The line is on the screen and in no storage of the browser.
+  expect(JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })).not.toContain('OAT MILK')
 })

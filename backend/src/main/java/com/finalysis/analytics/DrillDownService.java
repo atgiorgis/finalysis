@@ -71,7 +71,8 @@ public class DrillDownService {
         Map<Long, CategoryRef> categories = references.categories();
         List<Item> items = query.page(range.get(), filter).stream()
                 .map(row -> new Item(row.id(), row.accountId(), row.txnDate(), row.amount(), row.merchant(),
-                        row.categoryId() == null ? null : categories.get(row.categoryId()), row.bucket()))
+                        row.categoryId() == null ? null : categories.get(row.categoryId()), row.bucket(),
+                        filter.receipt().isEmpty() ? null : row.hasReceipt()))
                 .toList();
         int totalPages = (total.count() + filter.size() - 1) / filter.size();
         return new DrillDownResponse(range.get(), total, filter.page(), filter.size(), totalPages, items);

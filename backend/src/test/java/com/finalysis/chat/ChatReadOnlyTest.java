@@ -216,35 +216,91 @@ class ChatReadOnlyTest {
         assertThat(notes.readOnly()).isTrue();
     }
 
-    /**
-     * Receipt text (docs/plans/phase-10.md §25, D): the table and the classes that hold it are named in the receipt
-     * package and nowhere else in the app, so no tool, prompt, export or MCP class can read it, by a class or by
-     * SQL. The package rules above already keep chat and both MCP packages off every receipt class.
-     */
-    @Test
-    void receiptTextIsNamedOnlyInTheReceiptPackage() throws java.io.IOException {
+    /** Every file under {@code src/main}, by its path from there, with its text. */
+    private static java.util.Map<String, String> mainSources() throws java.io.IOException {
         java.nio.file.Path main = java.nio.file.Path.of("src/main");
         assertThat(main).isDirectory();
-        List<String> naming;
+        java.util.Map<String, String> sources = new java.util.TreeMap<>();
         try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.walk(main)) {
-            naming = files.filter(java.nio.file.Files::isRegularFile)
-                    .filter(file -> {
-                        try {
-                            String text = java.nio.file.Files.readString(file,
-                                    java.nio.charset.StandardCharsets.ISO_8859_1);
-                            return text.contains("txn_receipt_text") || text.contains("ReceiptText");
-                        } catch (java.io.IOException e) {
-                            throw new java.io.UncheckedIOException(e);
-                        }
-                    })
-                    .map(file -> main.relativize(file).toString().replace('\\', '/')).sorted().toList();
+            for (java.nio.file.Path file : files.filter(java.nio.file.Files::isRegularFile).toList()) {
+                sources.put(main.relativize(file).toString().replace('\\', '/'),
+                        java.nio.file.Files.readString(file, java.nio.charset.StandardCharsets.ISO_8859_1));
+            }
         }
-        assertThat(naming).isNotEmpty().allMatch(file -> file.startsWith("java/com/finalysis/receipt/")
-                || file.equals("resources/db/migration/V31__txn_receipt_text.sql"), "only the receipt package");
+        return sources;
+    }
+
+    private static final String RECEIPT_PACKAGE = "java/com/finalysis/receipt/";
+    private static final Set<String> RECEIPT_MIGRATIONS = Set.of("resources/db/migration/V28__txn_receipt.sql",
+            "resources/db/migration/V31__txn_receipt_text.sql", "resources/db/migration/V32__receipt_search.sql");
+
+    /**
+     * Receipt text (docs/plans/phase-10.md §25 D, §26.4): the tables that hold a receipt's text and its lines, and
+     * the classes that read them, are named in the receipt package and nowhere else in the app. So no tool, prompt,
+     * export or MCP class can select a receipt's text or a line of it, by a class or by SQL.
+     */
+    @Test
+    void receiptTextAndLinesAreNamedOnlyInTheReceiptPackage() throws java.io.IOException {
+        java.util.regex.Pattern names = java.util.regex.Pattern.compile(
+                "txn_receipt_text|txn_receipt_line|ReceiptText|ReceiptSearch\\b");
+        List<String> naming = mainSources().entrySet().stream()
+                .filter(file -> names.matcher(file.getValue()).find()).map(java.util.Map.Entry::getKey).toList();
+
+        assertThat(naming).filteredOn(file -> !file.startsWith(RECEIPT_PACKAGE) && !RECEIPT_MIGRATIONS.contains(file))
+                .as("the one caller of the app's own search: the transaction API, which shows the user their line")
+                .containsExactlyInAnyOrder("java/com/finalysis/transaction/TransactionService.java");
+        assertThat(mainSources().get("java/com/finalysis/transaction/TransactionService.java"))
+                .doesNotContain("txn_receipt").doesNotContain("ReceiptText");
         assertThat(noClasses().that().resideInAnyPackage(CHAT, "com.finalysis.mcp..", "com.finalysis.ai..",
-                        "com.finalysis.analytics..", "com.finalysis.categorize..", "com.finalysis.tax..")
-                .should().dependOnClassesThat().haveSimpleNameStartingWith("ReceiptText")
-                .allowEmptyShould(true).evaluate(app).hasViolation()).isFalse();
+                        "com.finalysis.analytics..", "com.finalysis.categorize..",
+                        "com.finalysis.dashboard..", "com.finalysis.alert..", "com.finalysis.ingestion..")
+                .should().dependOnClassesThat().resideInAPackage("com.finalysis.receipt..")
+                .allowEmptyShould(true).evaluate(app).hasViolation())
+                .as("nothing a tool can reach depends on a receipt class (the tax export is a user's download)")
+                .isFalse();
+    }
+
+    /**
+     * What the rest of the app does read of a receipt (§26.4): whether one exists, how many, and whether one
+     * matches some words. Every mention of the receipt table outside the receipt package is one of three fixed
+     * shapes, an {@code EXISTS}, a {@code count(*)} or the call of {@code receipt_matches()}, none of which can
+     * return a column of a receipt; and {@code receipt_matches()} itself returns a boolean.
+     */
+    @Test
+    void outsideTheReceiptPackageAQueryOnlyAsksWhetherAReceiptExistsOrMatches() throws java.io.IOException {
+        java.util.Map<String, String> sources = mainSources();
+        java.util.Map<String, String> outside = new java.util.TreeMap<>();
+        sources.forEach((file, text) -> {
+            if (file.startsWith("java/") && !file.startsWith(RECEIPT_PACKAGE)
+                    && (text.contains("txn_receipt") || text.contains("receipt_matches"))) {
+                outside.put(file, text);
+            }
+        });
+        assertThat(outside.keySet()).containsExactlyInAnyOrder("java/com/finalysis/analytics/DrillDownQuery.java",
+                "java/com/finalysis/transaction/TransactionQuery.java",
+                "java/com/finalysis/ingestion/StatementImportWriter.java");
+
+        java.util.regex.Pattern allowed = java.util.regex.Pattern.compile(
+                "EXISTS \\(SELECT 1 FROM txn_receipt r WHERE r\\.txn_id = t\\.id"
+                        + "|SELECT count\\(\\*\\) FROM txn_receipt r "
+                        + "|receipt_matches\\(r\\.id, string_to_array\\(:receiptWords, ' '\\), :receiptWords, "
+                        + "CAST\\(:receiptFloor AS real\\)\\)");
+        outside.forEach((file, text) -> {
+            String code = text.lines().filter(line -> !line.strip().startsWith("*") && !line.strip().startsWith("//"))
+                    .collect(java.util.stream.Collectors.joining("\n"));
+            String rest = allowed.matcher(code).replaceAll("");
+            assertThat(rest).as("%s: a receipt is read only through the three shapes", file)
+                    .doesNotContain("txn_receipt").doesNotContain("receipt_matches");
+            assertThat(code).as("%s selects no column of a receipt", file).doesNotContain("r.original_name")
+                    .doesNotContain("r.stored_name").doesNotContain("r.sha256").doesNotContain("r.*");
+        });
+
+        String migration = sources.get("resources/db/migration/V32__receipt_search.sql");
+        assertThat(migration).contains("CREATE FUNCTION receipt_matches(p_receipt BIGINT, p_words TEXT[], "
+                + "p_phrase TEXT, p_floor REAL) RETURNS BOOLEAN");
+        assertThat(migration.split("CREATE FUNCTION", -1)).as("the one function over receipt lines").hasSize(2);
+        assertThat(migration).doesNotContain("CREATE VIEW").doesNotContain("RETURNS TABLE")
+                .doesNotContain("RETURNS SETOF").doesNotContain("RETURNS TEXT");
     }
 
     @Test

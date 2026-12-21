@@ -41,6 +41,19 @@ const RECEIPTS = {
   [`/api/transactions/${fixtures.transactionDetail.id}/receipts/41/text`]: receiptTextFixture,
 }
 
+/** A receipt search's rows (step 10-20): a matching line under each merchant, one of them long and unbroken. */
+const RECEIPT_SEARCH = {
+  '/api/transactions': {
+    ...fixtures.transactionsPage,
+    items: fixtures.transactionsPage.items.slice(0, 6).map((t, i) => ({
+      ...t,
+      receiptCount: 1,
+      receiptLine: i === 1 ? `ITEM-CODE-${'0000000000'.repeat(9)}` : 'BOSCH DISHWASHER 24IN STAINLESS STEEL 649.00',
+    })),
+    total: 6,
+  },
+}
+
 /** Every screen, with the state that makes it widest: open panels, a sheet, long text. */
 const SCREENS: { name: string; path: string; ready: string; overrides?: Record<string, unknown> }[] = [
   { name: 'overview', path: '/overview?month=2026-09', ready: 'Where it went' },
@@ -55,6 +68,12 @@ const SCREENS: { name: string; path: string; ready: string; overrides?: Record<s
   { name: 'details: other', path: '/overview?month=2026-09&detail=other', ready: 'each category opens its own panel' },
   { name: 'details: income', path: '/overview?month=2026-09&detail=income', ready: '6-month trend' },
   { name: 'transaction sheet', path: `/overview?month=2026-09&txn=${fixtures.transactionDetail.id}`, ready: 'Statement line' },
+  {
+    name: 'transactions: a receipt search with its matching lines',
+    path: '/transactions?month=2026-09&receipt=dishwsr&tax=marked&span=year',
+    ready: 'On its receipt:',
+    overrides: RECEIPT_SEARCH,
+  },
   {
     name: 'transaction sheet: receipts and their text states',
     path: `/overview?month=2026-09&txn=${fixtures.transactionDetail.id}`,

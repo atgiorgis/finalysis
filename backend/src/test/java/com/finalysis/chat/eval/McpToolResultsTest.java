@@ -13,6 +13,7 @@ import com.finalysis.mcp.McpCallLog;
 import com.finalysis.mcp.McpSwitch;
 import com.finalysis.support.ChatIntegrationTest;
 import com.finalysis.support.McpTestClient;
+import com.finalysis.support.ReceiptTextFixture;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -53,6 +54,11 @@ class McpToolResultsTest {
             new ToolCall("search_transactions", "{\"query\":\"coffee\",\"limit\":10}"),
             new ToolCall("get_merchant_totals", "{\"merchants\":[\"SAFEWAY\",\"SPOTIFY\"]}"),
             new ToolCall("get_yearly_totals", "{}"),
+            // receipt filters (step 10-20), on the loader's receipts: the same rows through both doors
+            new ToolCall("list_transactions", "{\"receiptWords\":\"oat milk\",\"limit\":5}"),
+            new ToolCall("list_transactions", "{\"receiptWords\":\"dishwasher\",\"limit\":5}"),
+            new ToolCall("list_transactions", "{\"from\":\"2026-01\",\"to\":\"2026-12\","
+                    + "\"taxDeductible\":true,\"hasReceipt\":false,\"limit\":25}"),
             // refused by the executor: the same error JSON through both doors
             new ToolCall("list_transactions", "{\"limit\":100000}"),
             new ToolCall("get_month_totals", "{\"account\":\"Northfield Checking\",\"id\":7}"));
@@ -65,6 +71,7 @@ class McpToolResultsTest {
     private final McpCallLog log;
     private final JdbcTemplate jdbc;
     private final McpTestClient client;
+    private final JsonMapper json;
 
     McpToolResultsTest(ChatEvalSeeder seeder, ToolExecutor executor, OutboundTurnFactory turns, ToolRegistry registry,
                        McpSwitch mcp, McpCallLog log, JdbcTemplate jdbc, MockMvc mvc, JsonMapper json) {
@@ -76,6 +83,7 @@ class McpToolResultsTest {
         this.log = log;
         this.jdbc = jdbc;
         this.client = new McpTestClient(mvc, json);
+        this.json = json;
     }
 
     @BeforeEach
@@ -131,31 +139,66 @@ class McpToolResultsTest {
     }
 
     /**
-     * Receipt text (docs/plans/phase-10.md §25, D): a receipt and its text on every transaction of the sample, and
-     * no tool returns a word of it, to Corgi or to an outside client. The rows are written here by SQL (the vault is
-     * off in this test, so no file is involved): what is proved is that no tool reads those tables.
+     * Receipt text (docs/plans/phase-10.md §25 D, §26.4): a receipt on every transaction of the sample, every line
+     * of it a canary, and every tool called through both doors, the receipt filters among them. The filters find
+     * the transactions; no result holds a word of a receipt, a line, a score or the uploaded file's name, and the
+     * call log holds the client's own arguments and nothing found. Rows written by SQL: no file, nothing read.
      */
     @Test
     void aReceiptsTextIsInNoToolResultThroughCorgiOrThroughMcp() throws Exception {
-        String canary = "RECEIPT-TEXT-CANARY OAT MILK 4.29";
-        jdbc.update("""
-                INSERT INTO txn_receipt (txn_id, stored_name, original_name, kind, size_bytes, sha256)
-                SELECT id, md5(id::text) || '.jpg', 'RECEIPT-NAME-CANARY.jpg', 'JPEG', 1, repeat('0', 64) FROM txn""");
-        int texts = jdbc.update("""
-                INSERT INTO txn_receipt_text (receipt_id, state, text, reader, read_at)
-                SELECT id, 'READ', ?, 'RECEIPT-READER-CANARY', now() FROM txn_receipt""", canary);
-        assertThat(texts).as("every sample transaction has a read receipt").isGreaterThan(100);
+        List<Long> txns = jdbc.queryForList("SELECT id FROM txn", Long.class);
+        assertThat(txns).hasSizeGreaterThan(100);
+        for (long txn : txns) {
+            ReceiptTextFixture.attach(jdbc, txn, List.of("ZZCANARY PLUM JAM 340G", "LINECANARY QUINCE PASTE",
+                    "TOTALCANARY 12.34"));
+        }
+        jdbc.update("UPDATE txn_receipt SET original_name = 'NAMECANARY.jpg'");
+        jdbc.update("UPDATE txn_receipt_text SET reader = 'READERCANARY'");
         String token = mcp.enable().token();
+        List<ToolCall> calls = new java.util.ArrayList<>(CALLS);
+        calls.add(new ToolCall("list_transactions", "{\"receiptWords\":\"plum jam\",\"limit\":25}"));
+        calls.add(new ToolCall("list_transactions", "{\"receiptWords\":\"quince\",\"month\":\"2026-06\",\"limit\":3}"));
+        calls.add(new ToolCall("list_transactions", "{\"receiptWords\":\"quince past\",\"limit\":2}"));
+        calls.add(new ToolCall("list_transactions", "{\"hasReceipt\":true,\"limit\":25}"));
+        calls.add(new ToolCall("list_transactions", "{\"hasReceipt\":false,\"limit\":25}"));
 
         StringBuilder all = new StringBuilder();
-        for (ToolCall call : CALLS) {
-            all.append(executor.execute(call, turns.start()).json());
-            all.append(client.call(token, call.name(), call.arguments()).get("content").get(0).get("text").asString());
+        for (ToolCall call : calls) {
+            String corgi = executor.execute(call, turns.start()).json();
+            String outside = client.call(token, call.name(), call.arguments()).get("content").get(0).get("text")
+                    .asString();
+            assertThat(outside).as("%s: both doors, byte for byte", call).isEqualTo(corgi);
+            all.append(corgi).append(outside);
         }
+        JsonNode found = json.readTree(executor.execute(calls.get(calls.size() - 5), turns.start()).json())
+                .get("result");
+        assertThat(found.get("total").get("count").asInt()).as("the filter did find them: every transaction")
+                .isGreaterThan(100);
+        assertThat(found.get("truncated").asBoolean()).as("and says more matched than it lists").isTrue();
+        assertThat(found.get("items")).hasSize(25);
+        JsonNode close = json.readTree(executor.execute(calls.get(calls.size() - 3), turns.start()).json())
+                .get("result");
+        assertThat(close.get("items")).as("a close spelling finds them too").hasSize(2);
 
-        assertThat(all).doesNotContain("CANARY").doesNotContain("OAT MILK").doesNotContainIgnoringCase("receipt");
+        assertThat(all).doesNotContainIgnoringCase("canary").doesNotContainIgnoringCase("plum")
+                .doesNotContainIgnoringCase("quince").doesNotContainIgnoringCase("paste").doesNotContain("340G")
+                .doesNotContain("12.34").doesNotContainIgnoringCase("jam")
+                .doesNotContain("receiptLine").doesNotContain("\"lines\"").doesNotContain("\"text\"").doesNotContain("score")
+                .doesNotContain("similarity").doesNotContain("\"matched").doesNotContain("snippet")
+                .doesNotContain("receiptCount").doesNotContain("\"receiptWords\"");
+        java.util.regex.Matcher receiptFields = java.util.regex.Pattern.compile("\"[A-Za-z]*[Rr]eceipt[A-Za-z]*\"")
+                .matcher(all);
+        java.util.Set<String> fields = new java.util.TreeSet<>();
+        while (receiptFields.find()) {
+            fields.add(receiptFields.group());
+        }
+        assertThat(fields).as("the one thing a result says of a receipt: whether a row has one")
+                .containsExactly("\"hasReceipt\"");
         assertThat(jdbc.queryForObject("SELECT string_agg(arguments, ' ') FROM mcp_call", String.class))
-                .doesNotContain("CANARY");
+                .doesNotContainIgnoringCase("canary").doesNotContain("340G");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM mcp_call WHERE embedding_request", Integer.class))
+                .as("only search_transactions embeds; a receipt search asks no model for anything")
+                .isEqualTo((int) calls.stream().filter(c -> c.name().equals("search_transactions")).count());
     }
 
     @Test

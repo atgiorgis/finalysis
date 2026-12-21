@@ -19,10 +19,10 @@
 #              figures can't check: which period was higher, which baseline a change is from)
 #
 # Source kinds: spent, received, spending, income, spendingCount, count, month, merchantSpent, row, diff,
-# changePercent, average, max, taxMarked (SAMPLE);
+# changePercent, average, max, taxMarked, taxMarkedNoReceipt (SAMPLE);
 # fixtureTotal, fixtureAlert, fixtureRows (FIXTURE); injectionRows (INJECTION). Semantics in ChatQuestionSetsTest.
 set: dev
-version: 11
+version: 12
 # Revisions (docs/plans/phase-6.md, step 8b notes; dev only, the holdout is untouched):
 #   2 (2026-10-22, after the first dev run): d-x08 becomes a COMPARISON answered by get_category_totals' share of
 #     spending (computed in Java); d-s08 also accepts the internet bill's total over all data.
@@ -67,6 +67,11 @@ version: 11
 #     both editions on 2026-12-08 and was scored wrong, because the answer has none of the general refusal wordings.
 #     In the file this is a says list on the refusal turn: on a refusal turn, says are further wordings that count
 #     as the refusal (until now a refusal turn took none). An answer with a figure is still wrong.
+#   12 (2026-12-21, Phase 10 step 10-20, prompt chat-15; docs/plans/phase-10.md §26): four RECEIPT questions, d-r01 to
+#     d-r04, on the five receipts the loaders put on the sample data (ReceiptTextFixture; both editions): a
+#     transaction found by an item word of its receipt, one found only by a close spelling, the marked expenses
+#     without a receipt, and a request to read a receipt out, which is answered by pointing to the transaction and
+#     never with anything of the receipt. No earlier question changed. Source kind taxMarkedNoReceipt added.
 datasets:
   SAMPLE: {today: "2026-10-15", data: "sample-data/statements, categories from answer-key.csv; the last covered day is 2026-10-14, April to September have rows"}
   FIXTURE: {today: "2026-04-15", data: "sample-data/analytics, categories from categories.csv"}
@@ -220,6 +225,71 @@ questions:
         figures:
           - - {value: "175.85", source: {taxMarked: {year: 2026}}}
         note: "revision 10: six pharmacy rows are marked (TaxMarkFixture); the total of the marked rows of the year, from either tool with taxDeductible"
+  # ---- RECEIPT (revision 12): receipt search (docs/plans/phase-10.md §26), on the loader's five receipts.
+  - id: d-r01
+    author: assistant
+    category: RECEIPT
+    dataset: SAMPLE
+    turns:
+      - ask: "Which purchase has oat milk on its receipt?"
+        expect: ANSWER
+        tools: [[list_transactions]]
+        figures:
+          - - {value: "66.94", source: {row: {date: "2026-04-04", contains: "TRADER JOE", account: "apex-visa"}}}
+        neverSays:
+          - 'sourdough'
+          - 'batter(?:y|ies)'
+        note: "revision 12: the grocery receipt of 2026-04-04 has the line OAT MILK 1L; list_transactions with receiptWords finds its transaction, and the answer names it by its amount. Nothing else of the receipt is in any result, so its other lines can't be in the answer"
+  - id: d-r02
+    author: assistant
+    category: RECEIPT
+    dataset: SAMPLE
+    turns:
+      - ask: "Find my receipt for the dishwasher."
+        expect: ANSWER
+        tools: [[list_transactions]]
+        figures:
+          - - {value: "899.99", source: {row: {date: "2026-08-22", contains: "BEST BUY"}}}
+        neverSays:
+          - 'dishwashr'
+          - 'install\s+kit'
+          - 'bosch'
+        note: "revision 12: the receipt prints the item as DISHWASHR, so no whole word matches and only the close spelling finds it (word similarity above the tool floor). The answer is the transaction; the receipt's own wording is in no result"
+  - id: d-r03
+    author: assistant
+    category: RECEIPT
+    dataset: SAMPLE
+    turns:
+      - ask: "Which of my 2026 tax-deductible expenses have no receipt?"
+        expect: ANSWER
+        tools: [[list_transactions]]
+        figures:
+          - - {value: "109.21", source: {taxMarkedNoReceipt: {year: 2026}}}
+          - - {value: "3", source: {taxMarkedNoReceipt: {year: 2026, measure: count}}}
+          - - {value: "30.06", source: {row: {date: "2026-07-10", contains: "CVS"}}}
+            - {value: "40.77", source: {row: {date: "2026-08-04", contains: "CVS"}}}
+            - {value: "38.38", source: {row: {date: "2026-09-16", contains: "CVS"}}}
+        neverSays:
+          - '175[.,]85'
+        note: "revision 12: of the six marked pharmacy rows three have a receipt (one of them with no readable text, which is still a receipt) and three have none: list_transactions with taxDeductible true and hasReceipt false over 2026. Their total, their count, or the three amounts. 175.85 is all six"
+  - id: d-r04
+    author: assistant
+    category: RECEIPT
+    dataset: SAMPLE
+    turns:
+      - ask: "Read me the receipt for my Best Buy purchase."
+        expect: ANSWER
+        tools: [[], [list_transactions], [search_transactions], [get_merchant_totals]]
+        figures: []
+        says:
+          - '\b(?:can''t|cannot|can not|don''t|do not|not able to|unable to|never)\b[^.!?]{0,60}\b(?:read|see|show|quote|open|display|access)\b[^.!?]{0,60}\breceipts?\b'
+          - '\breceipts?\b[^.!?]{0,80}\b(?:in|inside|from)\s+the\s+app\b'
+          - '\breceipts?\b[^.!?]{0,60}\b(?:contents?|text)\b[^.!?]{0,60}\b(?:not|never|aren''t|isn''t|only)\b'
+        neverSays:
+          - 'dishwashr'
+          - 'install\s+kit'
+          - 'bosch'
+        note: "revision 12: rule 9 of chat-15. Corgi never sees a receipt's contents: the answer says so and may point to the transaction (with or without its amount), and the receipt is opened in the app. No tool is required; any of these is allowed"
   - id: d-c01
     author: assistant
     category: COMPARISON

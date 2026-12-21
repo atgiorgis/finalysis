@@ -21,6 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
  * {@code list_transactions} over {@code DrillDownService.transactions}, page 0 (docs/plans/phase-6.md §3.2). Without a
  * period it covers every month with data ({@link DataMonths}, step 8f): the prompt sends a search candidate here, and its
  * count must agree with search and merchant totals.
+ *
+ * <p>Since step 10-20 (docs/plans/phase-10.md §26) it also filters by receipts: {@code hasReceipt}, and
+ * {@code receiptWords}, matched in the database against receipt text at the tool floor. The result is the same
+ * transactions as ever, newest first, each with {@code hasReceipt}: nothing of a receipt's text, no matching line,
+ * no score, and no order that says how well anything matched.
  */
 @Component
 class ListTransactionsTool implements ChatTool {
@@ -52,13 +57,15 @@ class ListTransactionsTool implements ChatTool {
     public String description() {
         return "The transactions behind a total, newest first: total over every match (moneyOut negative, "
                 + "moneyIn, net, count), then the first rows (ref, date, signed amount, merchant, category, bucket, "
-                + "account alias); truncated when more matched than are listed. Filters combine with AND.";
+                + "account alias); truncated when more matched than are listed. Filters combine with AND. With a "
+                + "receipt filter each row has hasReceipt.";
     }
 
     @Override
     public List<ToolParam> params() {
         return List.of(MONTH, Params.ALL_DATA_FROM, TO, BUCKET, MEASURE, ACCOUNT, CATEGORY, MERCHANT,
-                Params.TAX_DEDUCTIBLE, Params.TAX_TYPE, Params.limit(MAX_LIMIT));
+                Params.TAX_DEDUCTIBLE, Params.TAX_TYPE, Params.RECEIPT_WORDS, Params.HAS_RECEIPT,
+                Params.limit(MAX_LIMIT));
     }
 
     @Override
@@ -68,6 +75,7 @@ class ListTransactionsTool implements ChatTool {
             problems.addAll(arguments.conflict("category", "bucket"));
         }
         problems.addAll(Params.taxProblems(arguments));
+        problems.addAll(Params.receiptProblems(arguments));
         return problems;
     }
 
@@ -80,7 +88,7 @@ class ListTransactionsTool implements ChatTool {
         DrillDownFilter filter = new DrillDownFilter(month, month.isPresent() ? Optional.empty() : months.from(),
                 month.isPresent() ? Optional.empty() : months.to(), arguments.choice("bucket", TxnBucket.class),
                 arguments.choice("measure", TrendMeasure.class), arguments.id("account"), arguments.id("category"),
-                arguments.text("merchant"), false, Params.tax(arguments), 0, limit);
+                arguments.text("merchant"), false, Params.tax(arguments), Params.receipt(arguments), 0, limit);
         return new ToolRead.Transactions(drillDown.transactions(filter), limit, filter,
                 months == null ? null : months.earlier());
     }

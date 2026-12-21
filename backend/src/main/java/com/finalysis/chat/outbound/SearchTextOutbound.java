@@ -49,17 +49,34 @@ public class SearchTextOutbound {
         return genericWords.useful(words);
     }
 
-    /** The search as it may leave, embedded when a model is configured; empty when it may not leave. */
-    Optional<SearchText> prepare(String typed, OutboundTurn turn, MerchantDirectory merchants) {
+    /**
+     * A text redacted and checked exactly as a search text is, and not embedded (docs/plans/phase-10.md §26.4):
+     * the words a receipt filter matches in the database. No model is called and nothing is counted as sent.
+     */
+    Optional<String> words(String typed, OutboundTurn turn) {
+        return checked(typed, turn);
+    }
+
+    /** The text as it may be used: redacted, upper case, single spaces; empty when it may not. */
+    private Optional<String> checked(String typed, OutboundTurn turn) {
         QuestionRedactor.OutboundQuestion redacted = redactor.redact(typed, turn);
         if (!redacted.sendable()) {
             return Optional.empty();
         }
         String text = SPACES.matcher(redacted.text().toUpperCase(Locale.ROOT)).replaceAll(" ").strip();
-        List<String> words = MerchantDirectory.wordsOf(text);
-        if (words.isEmpty() || !guard.allowsMerchant(text, turn.redaction())) {
+        if (MerchantDirectory.wordsOf(text).isEmpty() || !guard.allowsMerchant(text, turn.redaction())) {
             return Optional.empty();
         }
+        return Optional.of(text);
+    }
+
+    /** The search as it may leave, embedded when a model is configured; empty when it may not leave. */
+    Optional<SearchText> prepare(String typed, OutboundTurn turn, MerchantDirectory merchants) {
+        String text = checked(typed, turn).orElse(null);
+        if (text == null) {
+            return Optional.empty();
+        }
+        List<String> words = MerchantDirectory.wordsOf(text);
         float[] vector = null;
         if (embedder.enabled()) {
             turn.embeddingRequested();

@@ -1,6 +1,7 @@
 package com.finalysis.chat.citation;
 
 import com.finalysis.analytics.DrillDownFilter;
+import com.finalysis.analytics.ReceiptFilter;
 import com.finalysis.tax.TaxFilter;
 import com.finalysis.tax.TaxType;
 import com.finalysis.analytics.DrillDownResponse;
@@ -196,7 +197,9 @@ public class CitationResolver {
                 Optional.ofNullable(p.get("categoryId")).map(Long::valueOf),
                 Optional.ofNullable(p.get("merchant")), "true".equals(p.get("noMerchant")),
                 new TaxFilter(Optional.ofNullable(p.get("taxDeductible")).map(Boolean::valueOf),
-                        Optional.ofNullable(p.get("taxType")).map(TaxType::valueOf)), 0, SAMPLE);
+                        Optional.ofNullable(p.get("taxType")).map(TaxType::valueOf)),
+                new ReceiptFilter(Optional.ofNullable(p.get("hasReceipt")).map(Boolean::valueOf),
+                        Optional.ofNullable(p.get("receiptWords"))), 0, SAMPLE);
     }
 
     private static Map<String, String> params(String... pairs) {

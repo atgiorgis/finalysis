@@ -15,19 +15,31 @@ import org.springframework.stereotype.Component;
 @Component
 class DrillDownQuery {
 
+    /**
+     * A txn's receipts are read here as two yes-or-no questions and nothing else (docs/plans/phase-10.md §26.4):
+     * whether one is attached, and whether one matches the words, which {@code receipt_matches()} answers inside the
+     * database. This class never names the tables that hold a receipt's text or lines.
+     */
+    private static final String HAS_RECEIPT = "EXISTS (SELECT 1 FROM txn_receipt r WHERE r.txn_id = t.id)";
+    private static final String RECEIPT_MATCHES = "EXISTS (SELECT 1 FROM txn_receipt r WHERE r.txn_id = t.id AND "
+            + "receipt_matches(r.id, string_to_array(:receiptWords, ' '), :receiptWords, CAST(:receiptFloor AS real)))";
+
     static final String INNER_SQL = "SELECT t.id, t.account_id, t.txn_date, t.amount, t.merchant, t.category_id, "
+            + HAS_RECEIPT + " AS has_receipt, "
             + TxnBucketSql.BUCKET + " AS bucket\nFROM " + TxnBucketSql.FROM
             + "\nWHERE t.txn_date >= :from AND t.txn_date < :dayAfter\n";
 
     /** One txn of the page; {@code categoryId} null when uncategorized. */
     record Row(long id, long accountId, LocalDate txnDate, BigDecimal amount, String merchant, Long categoryId,
-               TxnBucket bucket) {
+               TxnBucket bucket, boolean hasReceipt) {
     }
 
     private final JdbcClient jdbc;
+    private final ReceiptSearchProperties receiptSearch;
 
-    DrillDownQuery(JdbcClient jdbc) {
+    DrillDownQuery(JdbcClient jdbc, ReceiptSearchProperties receiptSearch) {
         this.jdbc = jdbc;
+        this.receiptSearch = receiptSearch;
     }
 
     List<Row> page(MonthRange range, DrillDownFilter filter) {
@@ -39,7 +51,7 @@ class DrillDownQuery {
                 .query((rs, row) -> new Row(rs.getLong("id"), rs.getLong("account_id"),
                         rs.getObject("txn_date", LocalDate.class), rs.getBigDecimal("amount"),
                         rs.getString("merchant"), rs.getObject("category_id", Long.class),
-                        TxnBucket.valueOf(rs.getString("bucket"))))
+                        TxnBucket.valueOf(rs.getString("bucket")), rs.getBoolean("has_receipt")))
                 .list();
     }
 
@@ -84,6 +96,12 @@ class DrillDownQuery {
         filter.tax().deductible().ifPresent(d -> sql.append(d ? "  AND t.tax_deductible\n"
                 : "  AND NOT t.tax_deductible\n"));
         filter.tax().type().ifPresent(t -> sql.append("  AND t.tax_type = :taxType\n"));
+        if (filter.receipt().words().isPresent()) {
+            sql.append("  AND ").append(RECEIPT_MATCHES).append('\n');
+        } else {
+            filter.receipt().has().ifPresent(has -> sql.append(has ? "  AND " : "  AND NOT ").append(HAS_RECEIPT)
+                    .append('\n'));
+        }
         return sql.toString();
     }
 
@@ -96,8 +114,8 @@ class DrillDownQuery {
         return sql.toString();
     }
 
-    private static JdbcClient.StatementSpec params(JdbcClient.StatementSpec spec, MonthRange range,
-                                                   DrillDownFilter filter) {
+    private JdbcClient.StatementSpec params(JdbcClient.StatementSpec spec, MonthRange range,
+                                            DrillDownFilter filter) {
         spec = spec.param("from", range.firstDay()).param("dayAfter", range.dayAfter());
         if (filter.accountId().isPresent()) {
             spec = spec.param("accountId", filter.accountId().get());
@@ -110,6 +128,10 @@ class DrillDownQuery {
         }
         if (filter.tax().type().isPresent()) {
             spec = spec.param("taxType", filter.tax().type().get().name());
+        }
+        if (filter.receipt().words().isPresent()) {
+            spec = spec.param("receiptWords", String.join(" ", filter.receipt().searchWords()))
+                    .param("receiptFloor", receiptSearch.toolFloor());
         }
         if (filter.bucket().isPresent()) {
             spec = spec.param("bucket", filter.bucket().get().name());

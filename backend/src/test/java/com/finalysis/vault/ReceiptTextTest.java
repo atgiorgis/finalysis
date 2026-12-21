@@ -461,6 +461,31 @@ class ReceiptTextTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM txn_receipt_text", Integer.class)).isZero();
     }
 
+    /** Step 10-20 (docs/plans/phase-10.md §26.4): the lines a search matches are written with the text. */
+    @Test
+    void aReadReceiptsLinesAreStoredWithItsTextSoTheTransactionIsFoundByThem() throws Exception {
+        long id = attachAndRead(txn, "a.jpg", ReceiptFiles.plainJpeg());
+        reader.answering(path -> new NoText(StandInReceiptReader.NAME));
+        long blank = attachAndRead(otherTxn, "blank.png", ReceiptFiles.plainPng());
+
+        assertThat(jdbc.queryForList("SELECT line FROM txn_receipt_line WHERE receipt_id = ? ORDER BY line_no",
+                String.class, id)).containsExactly(LINES);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM txn_receipt_line WHERE receipt_id = ?", Integer.class,
+                blank)).as("no text, no lines").isZero();
+
+        JsonNode found = json.readTree(mvc.perform(get("/api/transactions").param("receiptWords", "oat mil"))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(found.get("items")).hasSize(1);
+        assertThat(found.get("items").get(0).get("id").asLong()).isEqualTo(txn);
+        assertThat(found.get("items").get(0).get("receiptLine").asString()).isEqualTo("OAT MILK 1L");
+
+        mvc.perform(delete("/api/transactions/{t}/receipts/{r}", txn, id));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM txn_receipt_line", Integer.class))
+                .as("the lines go with the receipt").isZero();
+        assertThat(json.readTree(mvc.perform(get("/api/transactions").param("receiptWords", "oat milk")).andReturn()
+                .getResponse().getContentAsString()).get("items")).isEmpty();
+    }
+
     // ------------------------------------------------------------------ B. the HEIC preview
 
     @Test

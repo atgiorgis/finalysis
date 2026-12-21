@@ -54,6 +54,8 @@ public record ReadyCheck(boolean ok, String reason, String installed, String req
                     + "installed. Use Postgres.app's PostgreSQL 17, which includes it.";
             case "pgvector-wrong-version" -> Brand.SHORT_NAME + " needs pgvector " + or(required, "")
                     + "; the installed one is " + or(installed, "another version") + ". See the README's setup section.";
+            case "pgtrgm-missing" -> Brand.SHORT_NAME + " needs PostgreSQL's pg_trgm extension for receipt search, "
+                    + "and this PostgreSQL does not include it. Use Postgres.app's PostgreSQL 17, which does.";
             case "launchd-conflict" -> "A background service is set to start a database from the "
                     + Brand.SHORT_NAME + " vault. Remove it (see the README) and restart " + Brand.SHORT_NAME + ".";
             case "postgresapp-conflict" -> "Postgres.app has a server that uses the " + Brand.SHORT_NAME

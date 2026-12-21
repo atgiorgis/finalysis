@@ -107,6 +107,12 @@ function TxnRows({
                 {showReason && t.aiReviewReason && ` · ${REVIEW_REASONS[t.aiReviewReason] ?? t.aiReviewReason}`}
                 {showReason && t.transferExcluded && ' · marked not a transfer'}
               </span>
+              {t.receiptLine && (
+                <span className="txn-meta txn-receipt-line">
+                  <span className="muted">On its receipt: </span>
+                  {t.receiptLine}
+                </span>
+              )}
             </span>
             <span className="txn-amount">
               {formatMoney(t.amount)}
@@ -134,6 +140,12 @@ function TxnRows({
     </ul>
   )
 }
+
+/** The longest receipt search the API takes. */
+const RECEIPT_WORDS_MAX = 60
+
+export const RECEIPT_SEARCH_NOTE =
+  'Searches the text read from your receipt images on this computer. Close spellings match too, so a misread or abbreviated word can still be found; weaker matches are listed last.'
 
 function countText(total: number | null, what: string): string {
   return total === null ? '' : total === 1 ? `1 ${what}` : `${formatCount(total)} ${what}s`
@@ -178,6 +190,11 @@ function AllTransactions({ month }: { month: string }) {
   const { statement, error: statementError } = useStatement(statementId)
   const tax = params.get('tax') ?? ''
   const wholeYear = params.get('span') === 'year'
+  const receiptsParam = params.get('receipts')
+  const receipts = receiptsParam === 'with' || receiptsParam === 'without' ? receiptsParam : ''
+  const receiptWords = (params.get('receipt') ?? '').trim().slice(0, RECEIPT_WORDS_MAX)
+  const [typedWords, setTypedWords] = useState(receiptWords)
+  useEffect(() => setTypedWords(receiptWords), [receiptWords])
   const year = month.slice(0, 4)
   const { first, last } = monthDays(month)
   const taxType = TAX_TYPES.find((t) => t.type === tax)?.type
@@ -186,6 +203,8 @@ function AllTransactions({ month }: { month: string }) {
     to: statementId ? undefined : wholeYear ? `${year}-12-31` : last,
     taxDeductible: tax === 'marked' || taxType ? true : undefined,
     taxType,
+    hasReceipt: receipts === 'with' ? true : receipts === 'without' ? false : undefined,
+    receiptWords: receiptWords || undefined,
     statementId: statementId ?? undefined,
     categoryId: /^\d+$/.test(category) ? category : undefined,
     uncategorized: category === 'none' ? true : undefined,
@@ -264,6 +283,18 @@ function AllTransactions({ month }: { month: string }) {
             ))}
           </select>
         </label>
+        <label>
+          Receipts
+          <select
+            value={receiptWords ? 'with' : receipts}
+            disabled={!!receiptWords}
+            onChange={(e) => set('receipts', e.target.value)}
+          >
+            <option value="">With or without a receipt</option>
+            <option value="with">With a receipt</option>
+            <option value="without">Without a receipt</option>
+          </select>
+        </label>
         {!statementId && (
           <label>
             Period
@@ -274,6 +305,47 @@ function AllTransactions({ month }: { month: string }) {
           </label>
         )}
       </div>
+      <form
+        className="receipt-search"
+        role="search"
+        aria-label="Search receipts"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setParams((current) => {
+            const updated = new URLSearchParams(current)
+            const words = typedWords.trim()
+            if (words) {
+              updated.set('receipt', words)
+              updated.delete('receipts') // words are found on receipts: "without a receipt" can't apply
+            } else {
+              updated.delete('receipt')
+            }
+            return updated
+          })
+        }}
+      >
+        <label>
+          Receipt words
+          <input
+            type="search"
+            value={typedWords}
+            maxLength={RECEIPT_WORDS_MAX}
+            placeholder="An item or a shop, as printed"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => setTypedWords(e.target.value)}
+          />
+        </label>
+        <button type="submit" className="button-secondary">
+          Search receipts
+        </button>
+        {receiptWords && (
+          <button type="button" className="button-secondary" onClick={() => set('receipt', '')}>
+            Clear
+          </button>
+        )}
+        <p className="muted receipt-note">{RECEIPT_SEARCH_NOTE}</p>
+      </form>
       <p className="tax-export">
         <a href={taxExportHref(year)} download>
           Export {year}’s tax-deductible transactions (CSV)
@@ -290,9 +362,10 @@ function AllTransactions({ month }: { month: string }) {
         <section className="card" aria-label="Transactions list">
           <p className="muted">
             {countText(list.total, 'transaction')} {statementId ? 'in this statement' : wholeYear ? `in ${year}` : `in ${formatMonth(month)}`}
+            {receiptWords && ` with “${receiptWords}” on a receipt, best match first`}
           </p>
           {list.items.length === 0 ? (
-            <p>No transactions match.</p>
+            <p>{receiptWords ? 'No receipt in this period has those words. Try the whole year, or fewer words.' : 'No transactions match.'}</p>
           ) : (
             <TxnRows items={list.items} withYear={!!statementId} />
           )}

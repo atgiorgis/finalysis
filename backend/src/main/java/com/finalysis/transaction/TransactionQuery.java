@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.Optional;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -53,12 +54,27 @@ class TransactionQuery {
 
     /** Call in one transaction, so the total and the page come from the same snapshot. */
     TransactionPage list(TransactionFilter filter) {
+        return list(filter, null);
+    }
+
+    /**
+     * @param ranked null, or the only txns to list, in the order to list them (a receipt search's matches, best
+     *               first, docs/plans/phase-10.md §26.4); the other filters still apply
+     */
+    TransactionPage list(TransactionFilter filter, List<Long> ranked) {
         MapSqlParameterSource params = new MapSqlParameterSource();
         String where = where(filter, params);
+        String order = "t.txn_date DESC, t.id DESC";
+        if (ranked != null) {
+            // ids this code got from the receipt search, as text: digits and commas
+            params.addValue("ranked", ranked.stream().map(String::valueOf).collect(Collectors.joining(",")));
+            where += (where.isEmpty() ? " WHERE " : " AND ") + "t.id = ANY(string_to_array(:ranked, ',')::bigint[])";
+            order = "array_position(string_to_array(:ranked, ',')::bigint[], t.id)";
+        }
         long total = jdbc.queryForObject("SELECT count(*) FROM txn t" + where, params, Long.class);
         params.addValue("limit", filter.size()).addValue("offset", (long) filter.page() * filter.size());
         List<TransactionResponse> items = jdbc.query(
-                SELECT + where + " ORDER BY t.txn_date DESC, t.id DESC LIMIT :limit OFFSET :offset", params,
+                SELECT + where + " ORDER BY " + order + " LIMIT :limit OFFSET :offset", params,
                 TransactionQuery::row);
         return new TransactionPage(items, filter.page(), filter.size(), total);
     }
@@ -132,6 +148,10 @@ class TransactionQuery {
             conditions.add("t.tax_type = :taxType");
             params.addValue("taxType", filter.taxType().name());
         }
+        if (filter.hasReceipt() != null) {
+            conditions.add((filter.hasReceipt() ? "" : "NOT ")
+                    + "EXISTS (SELECT 1 FROM txn_receipt r WHERE r.txn_id = t.id)");
+        }
         return conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
     }
 
@@ -158,6 +178,6 @@ class TransactionQuery {
                         rs.getString("source_line_text")),
                 rs.getBoolean("tax_deductible"), taxType == null ? null : TaxType.valueOf(taxType),
                 rs.getString("tax_note"), taxSource == null ? null : TaxMarkSource.valueOf(taxSource),
-                rs.getInt("receipt_count"));
+                rs.getInt("receipt_count"), null);
     }
 }

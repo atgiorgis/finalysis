@@ -39,4 +39,13 @@ public interface ToolScope {
      * merchant rules, and embedded when a model is configured. Empty when it may not leave the machine.
      */
     Optional<SearchText> searchText(String typed);
+
+    /**
+     * Words to match against receipt text (docs/plans/phase-10.md §26.4): redacted like the question and checked by
+     * the same rules as a search text, and nothing more. Never embedded, never sent anywhere: they are matched in
+     * the database. Empty when the text is one that may not be used.
+     */
+    default Optional<String> receiptWords(String typed) {
+        return Optional.empty();
+    }
 }

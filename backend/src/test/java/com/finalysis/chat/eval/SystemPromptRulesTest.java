@@ -38,8 +38,39 @@ class SystemPromptRulesTest {
     }
 
     @Test
-    void theVersionIsChat14() {
-        assertThat(ChatPrompt.VERSION).isEqualTo("chat-14");
+    void theVersionIsChat15() {
+        assertThat(ChatPrompt.VERSION).isEqualTo("chat-15");
+    }
+
+    /** The chat-14 prompt, frozen: the text the four runs of 2026-12-08 on 99fe110 were made on. */
+    private static List<String> chat14() throws IOException {
+        return frozen("chat/system-prompt-chat-14.txt");
+    }
+
+    /**
+     * Phase 10 step 10-20 (docs/plans/phase-10.md §26.3): chat-15 is chat-14 word for word and in order, plus one
+     * line, rule 9, right after rule 8: a receipt's contents are never read out, and the transaction is what Corgi
+     * can point to. The definitions changed in one tool only: list_transactions gained two parameters and a
+     * sentence, and lost nothing.
+     */
+    @Test
+    void chat15IsChat14PlusRule9AndTwoParametersOnListTransactions() throws IOException {
+        List<String> chat14 = chat14();
+        List<String> chat15 = prompt().lines().toList();
+
+        assertThat(chat15).containsSubsequence(chat14).hasSize(chat14.size() + 1);
+        List<String> added = chat15.stream().filter(line -> !chat14.contains(line)).toList();
+        assertThat(added).containsExactly("9. You never see what is on a receipt. Asked to read out, quote or "
+                + "summarize a receipt, say that you can point to its transaction (list_transactions with "
+                + "receiptWords or hasReceipt) and that the receipt itself is opened in the app.");
+        assertThat(chat15.get(chat15.indexOf(added.getFirst()) - 1)).startsWith("8. When the tools find nothing");
+
+        String list = definition("list_transactions");
+        assertThat(list).contains("\"receiptWords\"", "\"hasReceipt\"", "With a receipt filter each row has hasReceipt.",
+                "never the receipt's text");
+        assertThat(definitions().split("receiptWords", -1)).as("receiptWords is a parameter of one tool").hasSize(2);
+        assertThat(definitions().split("\"hasReceipt\"", -1)).as("hasReceipt is a parameter of one tool").hasSize(2);
+        assertThat(ToolRegistryTestSupport.registry().definitions()).as("still 13 tools").hasSize(13);
     }
 
     /** The chat-13 prompt, frozen: the text the four runs of 2026-12-08 were made on. */
@@ -67,7 +98,7 @@ class SystemPromptRulesTest {
     @Test
     void chat14KeepsEveryChat13LineExceptSevenAndAddsNone() throws IOException {
         List<String> chat13 = chat13();
-        List<String> chat14 = prompt().lines().toList();
+        List<String> chat14 = chat14();
 
         List<String> gone = chat13.stream().filter(line -> !chat14.contains(line)).toList();
         assertThat(gone).extracting(line -> line.substring(0, 30)).containsExactly(

@@ -42,7 +42,8 @@ public class UncategorizedNotesReader {
                     add(new MonthRange(t.response().month(), t.response().month()), t.response().accountId(), notes);
             case ToolRead.TopMerchants m when m.response().categoryId() != null ->
                     add(m.response().range(), m.response().accountId(), notes);
-            case ToolRead.Transactions t when t.filter().categoryId().isPresent() && t.filter().tax().isEmpty() ->
+            case ToolRead.Transactions t when t.filter().categoryId().isPresent() && t.filter().tax().isEmpty()
+                    && t.filter().receipt().isEmpty() ->
                     add(t.response().range(), t.accountId(), notes);
             case ToolRead.Comparison c when c.response().category() != null -> {
                 add(c.response().a().range(), c.response().accountId(), notes);

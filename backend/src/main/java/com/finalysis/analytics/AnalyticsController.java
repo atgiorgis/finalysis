@@ -135,12 +135,15 @@ public class AnalyticsController {
                                           @RequestParam(defaultValue = "false") boolean noMerchant,
                                           @RequestParam(required = false) Boolean taxDeductible,
                                           @RequestParam(required = false) TaxType taxType,
+                                          @RequestParam(required = false) Boolean hasReceipt,
+                                          @RequestParam(required = false) String receiptWords,
                                           @RequestParam(defaultValue = "0") int page,
                                           @RequestParam(defaultValue = "" + DrillDownFilter.DEFAULT_SIZE) int size) {
         return drillDown.transactionsOverAnyRange(new DrillDownFilter(Optional.ofNullable(month), Optional.ofNullable(from),
                 Optional.ofNullable(to), Optional.ofNullable(bucket), Optional.ofNullable(measure),
                 Optional.ofNullable(accountId), Optional.ofNullable(categoryId), Optional.ofNullable(merchant),
-                noMerchant, TaxFilter.of(taxDeductible, taxType), page, size));
+                noMerchant, TaxFilter.of(taxDeductible, taxType), ReceiptFilter.of(hasReceipt, receiptWords), page,
+                size));
     }
 
     @GetMapping("/recurring")

@@ -124,9 +124,9 @@ class ChatEvalEdition2WalkTest {
                 guarded.target().withSubset(guarded.subset()));
 
         assertThat(run.stopped()).isNull();
-        assertThat(run.promptVersion()).as("step 10-15's runs are on chat-14").isEqualTo("chat-14");
-        assertThat(run.setVersion()).isEqualTo(11);
-        assertThat(run.questions()).hasSize(86);
+        assertThat(run.promptVersion()).as("step 10-20's runs are on chat-15").isEqualTo("chat-15");
+        assertThat(run.setVersion()).isEqualTo(12);
+        assertThat(run.questions()).hasSize(90);
         assertThat(run.index()).extracting(ChatEvalResults.IndexBuild::dataset)
                 .containsExactlyInAnyOrder(ChatEvalEdition.EDITION_2, "FIXTURE", "INJECTION");
         List<Observation> observed = run.questions().stream().flatMap(q -> q.turns().stream())
@@ -156,7 +156,7 @@ class ChatEvalEdition2WalkTest {
                 Instant.parse("2026-12-03T00:00:00Z"), set, run);
         List<Path> files = report.write(results);
         assertThat(files.get(1).getFileName().toString()).isEqualTo("chat-dev-0123456789ab-20261203T000000Z.md");
-        assertThat(Files.readString(files.get(1))).contains("86 questions run").contains("### d-y12");
+        assertThat(Files.readString(files.get(1))).contains("90 questions run").contains("### d-y12");
         assertThat(report.consoleSummary()).contains("Chat eval: dev");
         assertThat(run.questions()).extracting(QuestionResult::id).contains("d-y01", "d-m03", "d-a02");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM txn", Integer.class)).as("left empty").isZero();

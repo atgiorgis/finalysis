@@ -8,12 +8,15 @@ import com.finalysis.categorize.CategorizationService;
 import com.finalysis.categorize.CorrectionService;
 import com.finalysis.categorize.CorrectionService.Correction;
 import com.finalysis.categorize.CorrectionService.Undo;
+import com.finalysis.receipt.ReceiptSearch;
 import com.finalysis.tax.TaxMarkService;
 import com.finalysis.transfer.NotTransferResponse;
 import com.finalysis.transfer.TransferLock;
 import com.finalysis.transfer.TransferService;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,10 +44,13 @@ public class TransactionService {
     private final TransferLock transferLock;
     private final CategorizationLock categorizationLock;
     private final TaxMarkService taxMarks;
+    private final ReceiptSearch receiptSearch;
 
     public TransactionService(TransactionQuery query, CorrectionService corrections, TransferService transfers,
                               CategorizationService categorization, TransferLock transferLock,
-                              CategorizationLock categorizationLock, TaxMarkService taxMarks) {
+                              CategorizationLock categorizationLock, TaxMarkService taxMarks,
+                              ReceiptSearch receiptSearch) {
+        this.receiptSearch = receiptSearch;
         this.query = query;
         this.corrections = corrections;
         this.transfers = transfers;
@@ -56,7 +62,17 @@ public class TransactionService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public TransactionPage list(TransactionFilter filter) {
-        return query.list(filter);
+        if (filter.receiptWords() == null) {
+            return query.list(filter, null);
+        }
+        // Receipt search (docs/plans/phase-10.md §26.4): the receipt code finds and ranks the transactions; the list
+        // is then those, filtered as always and in that order, each with the line of its receipt that matched.
+        List<ReceiptSearch.Match> matches = receiptSearch.find(filter.receiptWords());
+        Map<Long, String> lines = new HashMap<>();
+        matches.forEach(match -> lines.put(match.txnId(), match.line()));
+        TransactionPage page = query.list(filter, matches.stream().map(ReceiptSearch.Match::txnId).toList());
+        return new TransactionPage(page.items().stream().map(t -> t.withReceiptLine(lines.get(t.id()))).toList(),
+                page.page(), page.size(), page.total());
     }
 
     @Transactional(readOnly = true)

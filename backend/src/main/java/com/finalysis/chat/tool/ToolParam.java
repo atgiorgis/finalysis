@@ -97,7 +97,7 @@ public record ToolParam(String name, Type type, boolean required, String descrip
 
     /** What a parameter holds. */
     public sealed interface Type permits Month, Alias, Category, Choice, WholeNumber, Flag, Merchant, Merchants, Search,
-            Period {
+            ReceiptWords, Period {
 
         /** This type's part of the JSON schema. */
         void schema(ObjectNode property);
@@ -328,6 +328,35 @@ public record ToolParam(String name, Type type, boolean required, String descrip
                 return Parsed.problem(name, ToolProblem.TEXT_TOO_LONG);
             }
             return scope.searchText(text).map(Parsed::ok)
+                    .orElseGet(() -> Parsed.problem(name, ToolProblem.SEARCH_REFUSED));
+        }
+    }
+
+    /**
+     * Words to look for on receipts, {@value Search#MIN_QUERY} to {@value Search#MAX_QUERY} characters
+     * (docs/plans/phase-10.md §26.4); parsed to the text the scope redacted and checked as it does a search text.
+     * Unlike {@link Search} nothing is embedded: the words are matched in the database, on this computer.
+     */
+    public record ReceiptWords() implements Type {
+
+        @Override
+        public void schema(ObjectNode property) {
+            property.put("type", "string").put("minLength", Search.MIN_QUERY).put("maxLength", Search.MAX_QUERY);
+        }
+
+        @Override
+        public Parsed parse(String name, JsonNode value, ToolScope scope) {
+            if (!value.isString()) {
+                return Parsed.problem(name, ToolProblem.NOT_TEXT);
+            }
+            String text = value.stringValue();
+            if (text.strip().length() < Search.MIN_QUERY) {
+                return Parsed.problem(name, ToolProblem.TEXT_TOO_SHORT);
+            }
+            if (text.length() > Search.MAX_QUERY) {
+                return Parsed.problem(name, ToolProblem.TEXT_TOO_LONG);
+            }
+            return scope.receiptWords(text).map(Parsed::ok)
                     .orElseGet(() -> Parsed.problem(name, ToolProblem.SEARCH_REFUSED));
         }
     }

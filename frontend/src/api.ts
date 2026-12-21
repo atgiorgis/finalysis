@@ -434,6 +434,11 @@ export interface Transaction {
   taxSource: 'USER' | 'RULE' | null
   /** Receipts attached to it (step 10-13b); the files are read through `receipts`. */
   receiptCount: number
+  /**
+   * Only in a list searched by receipt words (step 10-20): the line of this transaction's receipt that matched, as
+   * read from the receipt on this computer. Shown on the row; kept nowhere else.
+   */
+  receiptLine?: string
 }
 
 export type ReceiptKind = 'JPEG' | 'PNG' | 'HEIC' | 'PDF'

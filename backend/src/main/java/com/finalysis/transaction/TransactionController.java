@@ -47,10 +47,12 @@ public class TransactionController {
                                 @RequestParam(defaultValue = "false") boolean noMerchant,
                                 @RequestParam(required = false) Boolean taxDeductible,
                                 @RequestParam(required = false) TaxType taxType,
+                                @RequestParam(required = false) Boolean hasReceipt,
+                                @RequestParam(required = false) String receiptWords,
                                 @RequestParam(defaultValue = "0") int page,
                                 @RequestParam(defaultValue = "" + TransactionFilter.DEFAULT_SIZE) int size) {
         return transactions.list(new TransactionFilter(accountId, statementId, categoryId, uncategorized, source, isTransfer, from, to,
-                merchant, noMerchant, taxDeductible, taxType, page, size));
+                merchant, noMerchant, taxDeductible, taxType, hasReceipt, receiptWords, page, size));
     }
 
     /**

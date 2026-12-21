@@ -54,7 +54,7 @@ class ChatEvalCommandsTest {
         assertThat(run.maxCost()).isEqualByComparingTo("5.00");
         assertThat(run.subset()).isEmpty();
         assertThat(ChatEvalEdition.select(ChatEvalSet.load(ChatLiveEvalIT.REPOSITORY.resolve(
-                "sample-data/chat/dev.yml")), run.edition()).questions()).hasSize(64);
+                "sample-data/chat/dev.yml")), run.edition()).questions()).hasSize(68);
     }
 
     @Test
@@ -76,9 +76,9 @@ class ChatEvalCommandsTest {
             assertThat(run.target().ollama()).isFalse();
             ChatEvalSet set = ChatEvalEdition.select(ChatEvalSet.load(ChatLiveEvalIT.REPOSITORY.resolve(
                     "sample-data/chat/dev.yml")), run.edition());
-            assertThat(set.questions()).hasSize(86);
+            assertThat(set.questions()).hasSize(90);
             assertThat(set.questions()).noneMatch(q -> q.dataset().equals("SAMPLE"));
-            assertThat(set.questions()).filteredOn(q -> q.dataset().equals(ChatEvalEdition.EDITION_2)).hasSize(75);
+            assertThat(set.questions()).filteredOn(q -> q.dataset().equals(ChatEvalEdition.EDITION_2)).hasSize(79);
         }
         assertThat(guarded(MavenCommand.RUN_3).model()).isEqualTo(MavenCommand.SONNET);
         assertThat(guarded(MavenCommand.RUN_3).maxTurnCost()).isNull();

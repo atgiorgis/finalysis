@@ -32,7 +32,7 @@ class ReadyCheckTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"postgres-missing", "postgres-wrong-version", "pgvector-missing", "pgvector-wrong-version",
-            "launchd-conflict", "postgresapp-conflict", "port-in-use", "something-new"})
+            "pgtrgm-missing", "launchd-conflict", "postgresapp-conflict", "port-in-use", "something-new"})
     void everyReasonHasASentence(String reason) {
         ReadyCheck check = ReadyCheck.parse("NOT_READY " + reason);
         assertThat(check.ok()).isFalse();

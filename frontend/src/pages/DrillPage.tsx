@@ -19,6 +19,8 @@ export const DRILL_PARAMS = [
   'noMerchant',
   'taxDeductible',
   'taxType',
+  'hasReceipt',
+  'receiptWords',
 ] as const
 
 const PAGE_SIZE = 50
@@ -65,6 +67,15 @@ function describe(
     parts.push(params.taxType ? `${TAX_LABEL}: ${taxTypeLabel(params.taxType)}` : TAX_LABEL)
   } else if (params.taxDeductible === 'false') {
     parts.push('Not marked tax deductible')
+  }
+  // A total Corgi cited from a list filtered by receipts (step 10-20): the filter, in words. The rows are the same
+  // transactions; a receipt's line is shown only by the Transactions tab's own search.
+  if (params.receiptWords) {
+    parts.push(`Receipt has: ${params.receiptWords}`)
+  } else if (params.hasReceipt === 'true') {
+    parts.push('With a receipt')
+  } else if (params.hasReceipt === 'false') {
+    parts.push('Without a receipt')
   }
   return parts
 }

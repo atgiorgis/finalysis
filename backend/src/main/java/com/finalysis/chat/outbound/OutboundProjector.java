@@ -19,6 +19,7 @@ import com.finalysis.analytics.ComparisonResponse;
 import com.finalysis.analytics.CoverageResponse;
 import com.finalysis.analytics.DataQuality;
 import com.finalysis.analytics.DrillDownFilter;
+import com.finalysis.analytics.ReceiptFilter;
 import com.finalysis.tax.TaxFilter;
 import com.finalysis.analytics.DrillDownResponse;
 import com.finalysis.analytics.MerchantTotalsResponse;
@@ -427,18 +428,22 @@ public class OutboundProjector {
                             "accountId", id(filter.accountId().orElse(null)),
                             "categoryId", id(filter.categoryId().orElse(null)),
                             "merchant", filter.merchant().orElse(null),
-                            "taxDeductible", taxDeductible(filter.tax()), "taxType", taxType(filter.tax())),
+                            "taxDeductible", taxDeductible(filter.tax()), "taxType", taxType(filter.tax()),
+                            "hasReceipt", filter.receipt().words().isPresent() ? null
+                                    : filter.receipt().has().map(String::valueOf).orElse(null),
+                            "receiptWords", filter.receipt().words().orElse(null)),
                     "month", filter.month().map(YearMonth::toString).orElse(null),
                     "from", filter.month().isPresent() ? null : r.range().from().toString(),
                     "to", filter.month().isPresent() ? null : r.range().to().toString());
             Map<String, FigureBasis> figures = new HashMap<>();
             flowFigures(figures, "total.", drill);
             ref = turn.refs().ref(new RefRegistry.Cell("Transactions · " + span(r.range())
-                    + scope(filter.accountId().orElse(null), turn) + taxLabel(filter.tax()), List.of(drill), figures));
+                    + scope(filter.accountId().orElse(null), turn) + taxLabel(filter.tax())
+                    + receiptLabel(filter.receipt()), List.of(drill), figures));
         }
         List<TxnView> items = r.items().stream().limit(limit)
                 .map(i -> txn(i.id(), i.accountId(), i.txnDate(), i.amount(), i.merchant(), i.category(),
-                        i.bucket().name(), turn))
+                        i.bucket().name(), turn).withHasReceipt(i.hasReceipt()))
                 .toList();
         return new TransactionsView(ref, month(r.range() == null ? null : r.range().from()),
                 month(r.range() == null ? null : r.range().to()), flow(r.total()), items,
@@ -634,6 +639,15 @@ public class OutboundProjector {
             return " · Not marked tax deductible";
         }
         return " · Tax deductible (marked by you)" + tax.type().map(t -> ": " + t.label()).orElse("");
+    }
+
+    /** A citation's words for the receipt filter (§26.4). Local: a cell's label is never sent. */
+    private static String receiptLabel(ReceiptFilter receipt) {
+        if (receipt.isEmpty()) {
+            return "";
+        }
+        return receipt.words().map(words -> " · Receipt has: " + words)
+                .orElse(receipt.has().get() ? " · With a receipt" : " · Without a receipt");
     }
 
     // ------------------------------------------------------------------ get_recurring_charges

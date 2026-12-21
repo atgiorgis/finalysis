@@ -41,7 +41,7 @@ class ToolRegistryTest {
         PLAN.put("get_trends", List.of("month", "account", "category"));
         PLAN.put("compare_periods", List.of("measure!", "category", "account", "a!", "b!"));
         PLAN.put("list_transactions", List.of("month", "from", "to", "bucket", "measure", "account", "category",
-                "merchant", "taxDeductible", "taxType", "limit!"));
+                "merchant", "taxDeductible", "taxType", "receiptWords", "hasReceipt", "limit!"));
         PLAN.put("get_recurring_charges", List.of("account", "status!", "merchant", "limit!"));
         PLAN.put("get_alerts", List.of("month", "from", "to", "type", "account", "includeDismissed", "limit!"));
         PLAN.put("get_data_coverage", List.of());

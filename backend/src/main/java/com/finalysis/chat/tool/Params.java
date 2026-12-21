@@ -1,5 +1,6 @@
 package com.finalysis.chat.tool;
 
+import com.finalysis.analytics.ReceiptFilter;
 import com.finalysis.tax.TaxFilter;
 import com.finalysis.tax.TaxType;
 import java.util.List;
@@ -38,7 +39,30 @@ final class Params {
     static final ToolParam TAX_TYPE = ToolParam.optional("taxType", new ToolParam.Choice(TaxType.class),
             "Only marks of this type (CHARITABLE_DONATION for charity). Not with taxDeductible false.");
 
+    /**
+     * The receipt filter of {@code list_transactions} (docs/plans/phase-10.md §26.3). The descriptions are where the
+     * model learns the rule: it gets transactions, never what is on a receipt.
+     */
+    static final ToolParam RECEIPT_WORDS = ToolParam.optional("receiptWords", new ToolParam.ReceiptWords(),
+            "Only transactions with a receipt whose text has these words (an item, a shop; close spellings "
+                    + "match). You get the transactions, never the receipt's text.");
+    static final ToolParam HAS_RECEIPT = ToolParam.optional("hasReceipt", new ToolParam.Flag(),
+            "true: only transactions with a receipt attached; false: only those without.");
+
     private Params() {
+    }
+
+    /** The receipt filter a call asked for; words alone mean "with a receipt". */
+    static ReceiptFilter receipt(ToolArguments arguments) {
+        return new ReceiptFilter(arguments.has("hasReceipt")
+                ? Optional.of(arguments.flag("hasReceipt", true)) : Optional.empty(),
+                arguments.text("receiptWords"));
+    }
+
+    /** Words asked for among the transactions without a receipt. */
+    static List<FieldProblem> receiptProblems(ToolArguments arguments) {
+        return arguments.has("receiptWords") && !arguments.flag("hasReceipt", true)
+                ? List.of(new FieldProblem("receiptWords", ToolProblem.CONFLICT, "hasReceipt")) : List.of();
     }
 
     /** The tax filter a call asked for; a type alone means marked. */
