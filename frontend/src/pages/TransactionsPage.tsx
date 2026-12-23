@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   corrections,
@@ -12,6 +12,7 @@ import {
   type UncategorizedMerchantsPage,
 } from '../api'
 import CategorizeNow from '../components/categorize/CategorizeNow'
+import ExportMenu from '../components/transactions/ExportMenu'
 import { AI_NAME } from '../corgi'
 import { formatCount, formatDate, formatMoney, formatMonth, formatPeriod } from '../format'
 import { monthDays } from '../months'
@@ -20,7 +21,7 @@ import { CATEGORY_GROUPS } from '../shell/TxnActions'
 import { PaperclipIcon, TaxIcon } from '../shell/icons'
 import { taxMarkSummary } from '../shell/TaxMark'
 import { useTxnSheet } from '../shell/TxnSheet'
-import { TAX_DISCLAIMER, TAX_LABEL, TAX_TYPES, taxExportHref } from '../tax'
+import { TAX_LABEL, TAX_TYPES } from '../tax'
 
 const PAGE_SIZE = 50
 
@@ -174,10 +175,13 @@ function useStatement(id: string | null): { statement: StatementDetail | null; e
 }
 
 /**
- * All transactions of the month, or of its whole year (`?span=year`), filtered by category, account and the
- * tax-deductible mark (`?tax=`, docs/plans/phase-10.md §18.3), with the year's export beside the filters; or, with
- * `?statement=` (the Import tab's link, step 7d), every row that statement imported, whatever its month
- * (docs/plans/phase-7.md §2.4).
+ * All transactions of the month, or of its whole year (`?span=year`), filtered by category and account, and, in the
+ * More filters panel (docs/plans/phase-10.md §28), by the tax-deductible mark (`?tax=`, §18.3), by having a receipt
+ * and by a receipt's words (§26); or, with `?statement=` (the Import tab's link, step 7d), every row that statement
+ * imported, whatever its month (docs/plans/phase-7.md §2.4).
+ *
+ * The panel is closed until asked for, except when one of its three filters is set: then it is open, on load or when
+ * a link sets one, and its button carries their count, so a filter that is narrowing the list is never out of sight.
  */
 function AllTransactions({ month }: { month: string }) {
   const [params, setParams] = useSearchParams()
@@ -198,10 +202,20 @@ function AllTransactions({ month }: { month: string }) {
   const year = month.slice(0, 4)
   const { first, last } = monthDays(month)
   const taxType = TAX_TYPES.find((t) => t.type === tax)?.type
+  const taxSet = tax === 'marked' || !!taxType
+  // Words are found on receipts, so with words the receipts choice is theirs and counts once.
+  const moreCount = (taxSet ? 1 : 0) + (receiptWords || receipts ? 1 : 0)
+  const [moreOpen, setMoreOpen] = useState(moreCount > 0)
+  useEffect(() => {
+    if (moreCount > 0) {
+      setMoreOpen(true)
+    }
+  }, [moreCount > 0])
+  const moreId = useId()
   const query = {
     from: statementId ? undefined : wholeYear ? `${year}-01-01` : first,
     to: statementId ? undefined : wholeYear ? `${year}-12-31` : last,
-    taxDeductible: tax === 'marked' || taxType ? true : undefined,
+    taxDeductible: taxSet ? true : undefined,
     taxType,
     hasReceipt: receipts === 'with' ? true : receipts === 'without' ? false : undefined,
     receiptWords: receiptWords || undefined,
@@ -222,6 +236,17 @@ function AllTransactions({ month }: { month: string }) {
       }
       return updated
     })
+
+  const clearMore = () => {
+    setTypedWords('')
+    setParams((current) => {
+      const updated = new URLSearchParams(current)
+      for (const name of ['tax', 'receipts', 'receipt']) {
+        updated.delete(name)
+      }
+      return updated
+    })
+  }
 
   const statementAccount = statement ? accounts.find((a) => a.id === statement.accountId) : undefined
 
@@ -271,30 +296,6 @@ function AllTransactions({ month }: { month: string }) {
             ))}
           </select>
         </label>
-        <label>
-          {TAX_LABEL}
-          <select value={tax} onChange={(e) => set('tax', e.target.value)}>
-            <option value="">All transactions</option>
-            <option value="marked">Marked, any type</option>
-            {TAX_TYPES.map((t) => (
-              <option key={t.type} value={t.type}>
-                Marked: {t.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Receipts
-          <select
-            value={receiptWords ? 'with' : receipts}
-            disabled={!!receiptWords}
-            onChange={(e) => set('receipts', e.target.value)}
-          >
-            <option value="">With or without a receipt</option>
-            <option value="with">With a receipt</option>
-            <option value="without">Without a receipt</option>
-          </select>
-        </label>
         {!statementId && (
           <label>
             Period
@@ -304,58 +305,95 @@ function AllTransactions({ month }: { month: string }) {
             </select>
           </label>
         )}
-      </div>
-      <form
-        className="receipt-search"
-        role="search"
-        aria-label="Search receipts"
-        onSubmit={(e) => {
-          e.preventDefault()
-          setParams((current) => {
-            const updated = new URLSearchParams(current)
-            const words = typedWords.trim()
-            if (words) {
-              updated.set('receipt', words)
-              updated.delete('receipts') // words are found on receipts: "without a receipt" can't apply
-            } else {
-              updated.delete('receipt')
-            }
-            return updated
-          })
-        }}
-      >
-        <label>
-          Receipt words
-          <input
-            type="search"
-            value={typedWords}
-            maxLength={RECEIPT_WORDS_MAX}
-            placeholder="An item or a shop, as printed"
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => setTypedWords(e.target.value)}
-          />
-        </label>
-        <button type="submit" className="button-secondary">
-          Search receipts
+        <button
+          type="button"
+          className="button-secondary more-filters-button"
+          aria-expanded={moreOpen}
+          aria-controls={moreOpen ? moreId : undefined}
+          onClick={() => setMoreOpen((v) => !v)}
+        >
+          More filters{moreCount > 0 && ` · ${moreCount}`}
         </button>
-        {receiptWords && (
-          <button type="button" className="button-secondary" onClick={() => set('receipt', '')}>
+      </div>
+      {moreOpen && (
+        <div id={moreId} className="more-filters" role="group" aria-label="More filters">
+          <div className="filters">
+            <label>
+              {TAX_LABEL}
+              <select value={tax} onChange={(e) => set('tax', e.target.value)}>
+                <option value="">All transactions</option>
+                <option value="marked">Marked, any type</option>
+                {TAX_TYPES.map((t) => (
+                  <option key={t.type} value={t.type}>
+                    Marked: {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Receipts
+              <select
+                value={receiptWords ? 'with' : receipts}
+                disabled={!!receiptWords}
+                onChange={(e) => set('receipts', e.target.value)}
+              >
+                <option value="">With or without a receipt</option>
+                <option value="with">With a receipt</option>
+                <option value="without">Without a receipt</option>
+              </select>
+            </label>
+          </div>
+          <form
+            className="receipt-search"
+            role="search"
+            aria-label="Search receipts"
+            onSubmit={(e) => {
+              e.preventDefault()
+              setParams((current) => {
+                const updated = new URLSearchParams(current)
+                const words = typedWords.trim()
+                if (words) {
+                  updated.set('receipt', words)
+                  updated.delete('receipts') // words are found on receipts: "without a receipt" can't apply
+                } else {
+                  updated.delete('receipt')
+                }
+                return updated
+              })
+            }}
+          >
+            <label>
+              Receipt words
+              <input
+                type="search"
+                value={typedWords}
+                maxLength={RECEIPT_WORDS_MAX}
+                placeholder="An item or a shop, as printed"
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) => setTypedWords(e.target.value)}
+              />
+            </label>
+            <button type="submit" className="button-secondary">
+              Search receipts
+            </button>
+            {receiptWords && (
+              <button type="button" className="button-secondary" onClick={() => set('receipt', '')}>
+                Clear words
+              </button>
+            )}
+            <p className="muted receipt-note">{RECEIPT_SEARCH_NOTE}</p>
+          </form>
+          <button
+            type="button"
+            className="button-secondary more-filters-clear"
+            disabled={moreCount === 0 && !typedWords}
+            onClick={clearMore}
+          >
             Clear
           </button>
-        )}
-        <p className="muted receipt-note">{RECEIPT_SEARCH_NOTE}</p>
-      </form>
-      <p className="tax-export">
-        <a href={taxExportHref(year)} download>
-          Export {year}’s tax-deductible transactions (CSV)
-        </a>
-        {' · '}
-        <a href={taxExportHref(year, 'zip')} download>
-          with their receipts (ZIP)
-        </a>
-        <span className="muted"> {TAX_DISCLAIMER}</span>
-      </p>
+        </div>
+      )}
       {list.error && <p className="error">Couldn’t load the transactions: {list.error}</p>}
       {!list.error && !list.loaded && <p className="muted">Loading…</p>}
       {list.loaded && (
@@ -687,7 +725,10 @@ export default function TransactionsPage() {
 
   return (
     <section className="page">
-      <h1>Transactions</h1>
+      <div className="page-head">
+        <h1>Transactions</h1>
+        {view === 'all' && month && <ExportMenu year={month.slice(0, 4)} />}
+      </div>
       <div className="segmented" role="group" aria-label="Show">
         <button type="button" aria-pressed={view === 'all'} onClick={() => show('all')}>
           All

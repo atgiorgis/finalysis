@@ -17,6 +17,10 @@ const SEPTEMBER = '/api/transactions?from=2026-09-01&to=2026-09-30&page=0&size=5
 const GROUPS = '/api/transactions/uncategorized-merchants?page=0&size=50'
 const KIOSK_ROWS = '/api/transactions?uncategorized=true&merchant=CORNER+KIOSK&page=0&size=50'
 const BARE_ROWS = '/api/transactions?uncategorized=true&noMerchant=true&page=0&size=50'
+/** What the Export menu asks when it opens: the year's marked transactions, for their count. */
+const markedIn = (year: string) => `/api/transactions?from=${year}-01-01&to=${year}-12-31&taxDeductible=true&page=0&size=1`
+const DISCLAIMER =
+  'This is not tax software. Check IRS guidance or a tax professional about what qualifies and how long to keep records.'
 
 /** Two transactions waiting for a category, from the captured one: one the AI left, one marked not a transfer. */
 const waiting: Transaction[] = [
@@ -308,6 +312,7 @@ test('the tax filter and the whole-year view go to the API as the mark, its type
   })
   await screen.findByRole('region', { name: 'Transactions list' })
 
+  await user.click(screen.getByRole('button', { name: 'More filters' }))
   await user.selectOptions(screen.getByRole('combobox', { name: 'Tax deductible (marked by you)' }), 'Marked, any type')
   expect(await screen.findByText('1 transaction in September 2026')).toBeInTheDocument()
   expect(requests).toContain(MARKED)
@@ -317,18 +322,6 @@ test('the tax filter and the whole-year view go to the API as the mark, its type
   expect(await screen.findByText('2 transactions in 2026')).toBeInTheDocument()
   expect(requests).toContain(MEDICAL_YEAR)
   expect(location()).toBe('/transactions?month=2026-09&tax=MEDICAL&span=year')
-})
-
-test('the year’s export is a link beside the filters, with the line that this is not tax software', async () => {
-  renderApp('/transactions?month=2026-09', ROUTES)
-  await screen.findByRole('region', { name: 'Transactions list' })
-
-  const link = screen.getByRole('link', { name: 'Export 2026’s tax-deductible transactions (CSV)' })
-  expect(link).toHaveAttribute('href', '/api/tax/export?year=2026')
-  expect(link).toHaveAttribute('download')
-  expect(link.parentElement).toHaveTextContent(
-    'This is not tax software. Check IRS guidance or a tax professional about what qualifies and how long to keep records.',
-  )
 })
 
 test('a marked row carries a tax icon named for its type; an unmarked row carries nothing, and no button', async () => {
@@ -374,15 +367,6 @@ test('a row with receipts carries a paperclip named with their count; both marks
   ])
 })
 
-test('the export is also offered as a ZIP with the receipts', async () => {
-  renderApp('/transactions?month=2026-09', ROUTES)
-  await screen.findByRole('region', { name: 'Transactions list' })
-
-  const zip = screen.getByRole('link', { name: 'with their receipts (ZIP)' })
-  expect(zip).toHaveAttribute('href', '/api/tax/export?year=2026&format=zip')
-  expect(zip).toHaveAttribute('download')
-})
-
 // ---- receipt search (docs/plans/phase-10.md §26)
 
 test('receipt words go to the API with the other filters; the list is ranked and each row shows the line that matched', async () => {
@@ -400,6 +384,7 @@ test('receipt words go to the API with the other filters; the list is ranked and
   await screen.findByRole('region', { name: 'Transactions list' })
   expect(screen.queryByText(/On its receipt/)).not.toBeInTheDocument()
 
+  await user.click(screen.getByRole('button', { name: 'More filters' }))
   const search = within(screen.getByRole('search', { name: 'Search receipts' }))
   const field = search.getByRole('searchbox', { name: 'Receipt words' })
   expect(field).toHaveAttribute('maxlength', '60')
@@ -426,10 +411,10 @@ test('receipt words go to the API with the other filters; the list is ranked and
   expect(await screen.findByText('1 transaction in 2026 with “dishwsr” on a receipt, best match first')).toBeInTheDocument()
   expect(requests).toContain(WORDS_YEAR_MARKED)
 
-  await user.click(search.getByRole('button', { name: 'Clear' }))
+  await user.click(search.getByRole('button', { name: 'Clear words' }))
   expect(location()).toBe('/transactions?month=2026-09&tax=marked&span=year')
   expect(field).toHaveValue('')
-  expect(search.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument()
+  expect(search.queryByRole('button', { name: 'Clear words' })).not.toBeInTheDocument()
 })
 
 test('the receipts choice lists the transactions with a receipt, or without one, and a search with no match says what to try', async () => {
@@ -475,4 +460,236 @@ test('a receipt search in the address is the search shown, and anything else in 
   expect(requests.filter((r) => r.startsWith('/api/transactions?'))).toEqual([WORDS])
   // The line is on the screen and in no storage of the browser.
   expect(JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })).not.toContain('OAT MILK')
+})
+
+// ---- the Export menu (docs/plans/phase-10.md §28)
+
+test('the export is a menu on the heading row: the year’s CSV and ZIP, then the line that this is not tax software', async () => {
+  const user = userEvent.setup()
+  const { requests } = renderApp('/transactions?month=2026-09', {
+    ...ROUTES,
+    [markedIn('2026')]: { items: [], page: 0, size: 1, total: 3 },
+  })
+  await screen.findByRole('region', { name: 'Transactions list' })
+
+  // Closed: no export link, no disclaimer on the page, and nothing asked about marks.
+  const button = screen.getByRole('button', { name: 'Export' })
+  expect(button.parentElement?.parentElement).toContainElement(screen.getByRole('heading', { level: 1, name: 'Transactions' }))
+  expect(button).toHaveAttribute('aria-haspopup', 'menu')
+  expect(button).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: /Export|receipts \(ZIP\)/ })).not.toBeInTheDocument()
+  expect(screen.queryByText(DISCLAIMER)).not.toBeInTheDocument()
+  expect(requests).not.toContain(markedIn('2026'))
+
+  await user.click(button)
+  expect(button).toHaveAttribute('aria-expanded', 'true')
+  const menu = screen.getByRole('menu', { name: 'Export' })
+  expect(requests).toContain(markedIn('2026'))
+  const csv = await within(menu).findByRole('menuitem', { name: 'Tax-deductible transactions, 2026 (CSV)' })
+  await vi.waitFor(() => expect(csv).toHaveAttribute('href', '/api/tax/export?year=2026'))
+  expect(csv).toHaveAttribute('download')
+  expect(csv).not.toHaveAttribute('aria-disabled')
+  const zip = within(menu).getByRole('menuitem', { name: 'Tax-deductible transactions with receipts, 2026 (ZIP)' })
+  expect(zip).toHaveAttribute('href', '/api/tax/export?year=2026&format=zip')
+  expect(zip).toHaveAttribute('download')
+  expect(within(menu).getAllByRole('menuitem')).toEqual([csv, zip])
+  // The sentence is under the items, apart from them: in the menu's box, described by it, and not an item.
+  const note = screen.getByText(DISCLAIMER)
+  expect(menu).toHaveAccessibleDescription(DISCLAIMER)
+  expect(menu).not.toContainElement(note)
+  expect(menu.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('the Export menu with no transaction marked for the year: both items are disabled and say so', async () => {
+  const user = userEvent.setup()
+  renderApp('/transactions?month=2026-09', {
+    ...ROUTES,
+    [markedIn('2026')]: { items: [], page: 0, size: 1, total: 0 },
+  })
+  await screen.findByRole('region', { name: 'Transactions list' })
+
+  await user.click(screen.getByRole('button', { name: 'Export' }))
+  const menu = screen.getByRole('menu', { name: 'Export' })
+  expect(await within(menu).findAllByText('No transactions marked for 2026')).toHaveLength(2)
+  const items = within(menu).getAllByRole('menuitem')
+  expect(items.map((item) => item.textContent)).toEqual([
+    'Tax-deductible transactions, 2026 (CSV)No transactions marked for 2026',
+    'Tax-deductible transactions with receipts, 2026 (ZIP)No transactions marked for 2026',
+  ])
+  for (const item of items) {
+    expect(item).toHaveAttribute('aria-disabled', 'true')
+    expect(item).not.toHaveAttribute('href')
+  }
+  // A disabled item can be reached and read, and choosing it does nothing: the menu stays.
+  expect(items[0]).toHaveFocus()
+  await user.keyboard('{Enter}')
+  await user.keyboard(' ')
+  await user.click(items[1])
+  expect(menu).toBeInTheDocument()
+  expect(screen.getByText(DISCLAIMER)).toBeInTheDocument()
+})
+
+test('the Export menu’s year follows the year picker', async () => {
+  const user = userEvent.setup()
+  const months = ['2025-11', '2025-12', '2026-08', '2026-09'].map((month) => ({ month, coverage: 'COMPLETE' }))
+  const { requests } = renderApp('/transactions?month=2026-09', {
+    ...ROUTES,
+    '/api/analytics/coverage/months': { latestMonth: '2026-09', latestCompleteMonth: '2026-09', months },
+    '/api/transactions': fixtures.transactionsPage,
+    [markedIn('2026')]: { items: [], page: 0, size: 1, total: 3 },
+    [markedIn('2025')]: { items: [], page: 0, size: 1, total: 0 },
+  })
+  await screen.findByRole('region', { name: 'Transactions list' })
+
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Year' }), '2025')
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Month' }), '2025-11')
+  await user.click(screen.getByRole('button', { name: 'Export' }))
+
+  const menu = screen.getByRole('menu', { name: 'Export' })
+  expect(await within(menu).findAllByText('No transactions marked for 2025')).toHaveLength(2)
+  expect(within(menu).getByRole('menuitem', { name: /^Tax-deductible transactions, 2025 \(CSV\)/ })).toBeInTheDocument()
+  expect(within(menu).getByRole('menuitem', { name: /^Tax-deductible transactions with receipts, 2025 \(ZIP\)/ })).toBeInTheDocument()
+  expect(requests).toContain(markedIn('2025'))
+  expect(requests).not.toContain(markedIn('2026'))
+})
+
+test('the Export menu by keyboard: Enter or Space opens it, the arrows move, Escape closes it and returns focus', async () => {
+  const user = userEvent.setup()
+  renderApp('/transactions?month=2026-09', { ...ROUTES, [markedIn('2026')]: { items: [], page: 0, size: 1, total: 3 } })
+  await screen.findByRole('region', { name: 'Transactions list' })
+  const button = screen.getByRole('button', { name: 'Export' })
+
+  button.focus()
+  await user.keyboard('{Enter}')
+  const [csv, zip] = within(screen.getByRole('menu', { name: 'Export' })).getAllByRole('menuitem')
+  expect(csv).toHaveFocus()
+  await user.keyboard('{ArrowDown}')
+  expect(zip).toHaveFocus()
+  await user.keyboard('{ArrowDown}') // past the last item is the first
+  expect(csv).toHaveFocus()
+  await user.keyboard('{ArrowUp}')
+  expect(zip).toHaveFocus()
+  await user.keyboard('{Home}')
+  expect(csv).toHaveFocus()
+  await user.keyboard('{End}')
+  expect(zip).toHaveFocus()
+
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  expect(button).toHaveFocus()
+  expect(button).toHaveAttribute('aria-expanded', 'false')
+
+  await user.keyboard(' ')
+  expect(within(screen.getByRole('menu', { name: 'Export' })).getAllByRole('menuitem')[0]).toHaveFocus()
+  await user.keyboard('{Escape}')
+  await user.keyboard('{ArrowDown}') // the down arrow on the button opens it too
+  expect(screen.getByRole('menu', { name: 'Export' })).toBeInTheDocument()
+})
+
+test('the Export menu closes on a click outside it, and on a second click of its button', async () => {
+  const user = userEvent.setup()
+  renderApp('/transactions?month=2026-09', ROUTES)
+  const list = await screen.findByRole('region', { name: 'Transactions list' })
+  const button = screen.getByRole('button', { name: 'Export' })
+
+  await user.click(button)
+  expect(screen.getByRole('menu')).toBeInTheDocument()
+  await user.click(within(list).getByText('265 transactions in September 2026'))
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+  await user.click(button)
+  expect(screen.getByRole('menu')).toBeInTheDocument()
+  await user.click(button)
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+})
+
+test('to review has no Export menu and no More filters', async () => {
+  renderApp('/transactions?month=2026-09&view=review', ROUTES)
+
+  await screen.findByRole('region', { name: 'Needs a category' })
+  expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /More filters/ })).not.toBeInTheDocument()
+})
+
+// ---- More filters (docs/plans/phase-10.md §28)
+
+test('More filters is closed by default: Category, Account and Period show, the other three open with the button', async () => {
+  const user = userEvent.setup()
+  renderApp('/transactions?month=2026-09', ROUTES)
+  await screen.findByRole('region', { name: 'Transactions list' })
+
+  for (const name of ['Category', 'Account', 'Period']) {
+    expect(screen.getByRole('combobox', { name })).toBeInTheDocument()
+  }
+  const button = screen.getByRole('button', { name: 'More filters' })
+  expect(button).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('group', { name: 'More filters' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: 'Tax deductible (marked by you)' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: 'Receipts' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('search', { name: 'Search receipts' })).not.toBeInTheDocument()
+  expect(screen.queryByText(RECEIPT_SEARCH_NOTE)).not.toBeInTheDocument()
+
+  await user.click(button)
+  expect(button).toHaveAttribute('aria-expanded', 'true')
+  const panel = within(screen.getByRole('group', { name: 'More filters' }))
+  expect(panel.getByRole('combobox', { name: 'Tax deductible (marked by you)' })).toBeInTheDocument()
+  expect(panel.getByRole('combobox', { name: 'Receipts' })).toBeInTheDocument()
+  expect(panel.getByRole('searchbox', { name: 'Receipt words' })).toBeInTheDocument()
+  expect(panel.getByRole('button', { name: 'Search receipts' })).toBeInTheDocument()
+  expect(panel.getByText(RECEIPT_SEARCH_NOTE)).toBeInTheDocument()
+  expect(panel.getByRole('button', { name: 'Clear' })).toBeDisabled() // nothing to clear yet
+
+  await user.click(button)
+  expect(screen.queryByRole('group', { name: 'More filters' })).not.toBeInTheDocument()
+})
+
+test('an address that sets one of the three opens More filters, with their count on the button', async () => {
+  const one = renderApp('/transactions?month=2026-09&tax=MEDICAL', { ...ROUTES, '/api/transactions': fixtures.transactionsPage })
+  expect(await screen.findByRole('button', { name: 'More filters · 1' })).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByRole('combobox', { name: 'Tax deductible (marked by you)' })).toHaveValue('MEDICAL')
+  expect(one.requests).toContain(
+    '/api/transactions?from=2026-09-01&to=2026-09-30&taxDeductible=true&taxType=MEDICAL&page=0&size=50',
+  )
+  cleanup()
+
+  renderApp('/transactions?month=2026-09&receipts=without', { ...ROUTES, '/api/transactions': fixtures.transactionsPage })
+  expect(await screen.findByRole('button', { name: 'More filters · 1' })).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByRole('combobox', { name: 'Receipts' })).toHaveValue('without')
+  cleanup()
+
+  // Category and account are not the panel's: they leave it closed. So does a tax value that is no filter.
+  renderApp('/transactions?month=2026-09&category=2&accountId=3&tax=bogus', { ...ROUTES, '/api/transactions': fixtures.transactionsPage })
+  expect(await screen.findByRole('button', { name: 'More filters' })).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('Clear in More filters resets its three filters and leaves the others, in the address and in the request', async () => {
+  const user = userEvent.setup()
+  const { requests, location } = renderApp(
+    '/transactions?month=2026-09&category=2&tax=marked&receipt=dishwsr&span=year',
+    { ...ROUTES, '/api/transactions': fixtures.transactionsPage },
+  )
+
+  // Words and the mark are two filters; the receipts choice is the words' own while they are set.
+  const button = await screen.findByRole('button', { name: 'More filters · 2' })
+  const panel = within(screen.getByRole('group', { name: 'More filters' }))
+  expect(panel.getByRole('searchbox', { name: 'Receipt words' })).toHaveValue('dishwsr')
+  expect(requests).toContain(
+    '/api/transactions?from=2026-01-01&to=2026-12-31&taxDeductible=true&receiptWords=dishwsr&categoryId=2&page=0&size=50',
+  )
+
+  await user.click(panel.getByRole('button', { name: 'Clear' }))
+
+  expect(location()).toBe('/transactions?month=2026-09&category=2&span=year')
+  expect(requests).toContain('/api/transactions?from=2026-01-01&to=2026-12-31&categoryId=2&page=0&size=50')
+  expect(button).toHaveAccessibleName('More filters')
+  // The panel stays where the user was working, with nothing set in it.
+  expect(button).toHaveAttribute('aria-expanded', 'true')
+  expect(panel.getByRole('combobox', { name: 'Tax deductible (marked by you)' })).toHaveValue('')
+  expect(panel.getByRole('combobox', { name: 'Receipts' })).toHaveValue('')
+  expect(panel.getByRole('combobox', { name: 'Receipts' })).toBeEnabled()
+  expect(panel.getByRole('searchbox', { name: 'Receipt words' })).toHaveValue('')
+  expect(panel.getByRole('button', { name: 'Clear' })).toBeDisabled()
+  expect(screen.getByRole('combobox', { name: 'Category' })).toHaveValue('2')
+  expect(screen.getByRole('combobox', { name: 'Period' })).toHaveValue('year')
 })

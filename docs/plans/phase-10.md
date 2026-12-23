@@ -568,6 +568,7 @@ Recorded so they aren't lost; none is in Phase 10.
 | **10-19** | Receipt text, part 1 (§25, **built**): receipt images read on this Mac by the operating system's text recognition, in the background; the text beside the receipt in the vault's database; a JPEG preview for a HEIC; state and text under each receipt. No search (part 2) | `receipt`, V31, `Receipts.tsx`, README | none (a real photographed receipt is still to be tried) | $0 | ACC-03, SEC-01 notes; v1.99 |
 | **10-20** | Receipt text, part 2: search (§26, **built**): receipts found by their words, word and fuzzy matching, in Transactions; Corgi finds transactions by receipt words and by having a receipt, through two parameters on `list_transactions`, and never gets receipt text | `receipt`, `transaction`, `analytics`, `chat.tool`, V32, `TransactionsPage.tsx`, eval loaders, README | the chat runs on `chat-15`, dev set 12 | $0 | ACC-03, CHT-01, SEC-01 notes; v1.100 |
 | **10-21** | December demo pack (§27, **built**): `scripts/gen-demo-pack.py` and its lock continue edition 2's household to 2026-12-22: a catch-up of October and November, six December files for five accounts (one new) for the Import tab, three receipts, and an answer key the generator computes | `scripts/gen-demo-pack.py`, `scripts/load-sample-data.sh --catch-up`, four test classes, `docs/demo/` (no product code) | preparing a vault, the hand test and the recording | $0 | QA-01 note; v1.101 |
+| **10-22** | Transactions: Export menu and More filters (§28, **built**): the year's tax export moves from two links under the filters to an "Export" menu on the heading row, and the tax, receipts and receipt-words filters into a "More filters" panel, so the list starts on the first screen | `frontend/` only: `TransactionsPage.tsx`, `components/transactions/ExportMenu.tsx`, `index.css`, their tests and layout checks | review | $0 | none changed (no version bump) |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -4681,3 +4682,81 @@ the rules and the app agreed on every alert, link and total.
   full build. The first fast build failed in two existing classes that walk `sample-data/` and found the new
   generated folder (`SampleDataTest`, `SampleDataParserSelectionTest`); both now leave `demo-december/` and its
   lock out, as they do edition 2's.
+
+## 28. 10-22: Transactions, Export menu and More filters (2026-12-23; built the same day)
+
+**Source.** The owner's screenshot of the Transactions tab: the filters and the tax export filled the screen before
+the first transaction, and the export links and the "not tax software" sentence were always there although many
+users will never mark a transaction.
+
+**What stays.** Frontend only: no API, database, tool, prompt or tool result. The To review view, the list, its
+ranking, the matching receipt line, and what every filter does and how it is written in the address.
+
+### 28.1 As built
+
+- **Export menu** (`components/transactions/ExportMenu.tsx`). An "Export" button at the right end of the heading
+  row, on the All view. Its items are "Tax-deductible transactions, <year> (CSV)" and "Tax-deductible transactions
+  with receipts, <year> (ZIP)", the same two addresses as the links had (`taxExportHref`), and under them, outside
+  the list of items, the sentence that this is not tax software (`TAX_DISCLAIMER`, the menu's description). The
+  year is the month picker's. A menu button: click, Enter, Space or the down arrow opens it with the first item
+  focused; the arrows, Home and End move; Escape closes it and returns focus to the button; a click outside or Tab
+  closes it.
+- **Nothing marked for the year.** The menu asks when it opens, with the list's own read
+  (`GET /api/transactions?from=<year>-01-01&to=<year>-12-31&taxDeductible=true&page=0&size=1`) and uses its
+  `total`: a count from SQL, no new endpoint, and no request from a page whose menu is never opened. At zero both
+  items are disabled (`aria-disabled`, no address) and each says "No transactions marked for <year>"; they stay
+  focusable so the reason can be read by keyboard. If the count can't be read the items stay usable.
+- **More filters.** Category, Account, Period and a "More filters" button are one row at desktop width
+  (`repeat(3, minmax(0, 16rem)) max-content`), stacked on a phone. Tax deductible, Receipts, and Receipt words with
+  its Search button and help text are in the panel the button opens. With any of the three set the button reads
+  "More filters · <count>" and the panel is open, on load and when a link sets one while the page is open; the
+  user can still close it, and the count stays on the button. Receipt words and the receipts choice count once
+  together, since with words the choice is theirs. "Clear" in the panel resets the three and leaves category,
+  account and period.
+- **A select no longer reaches under its neighbour.** With three columns the Account select, as wide as its longest
+  option, ran under Period: a filter's label now has `min-width: 0`, and the layout check compares the controls'
+  edges.
+
+### 28.2 The height to the first transaction row
+
+From the top of the page, on the layout check's fixtures (September 2026, no filter set):
+
+| | before | after, panel closed | after, panel open |
+|---|---|---|---|
+| Desktop, 1280 px | 675 px | 369 px | 643 px |
+| Phone, 375 px | 1041 px | 619 px | 1078 px |
+
+The phone's viewport is 812 px high, so the list now starts on the first screen there too. With the panel open
+the phone is 37 px taller than before: the panel's border and padding, and its Clear button.
+
+### 28.3 Tests
+
+- `TransactionsPage.test.tsx`: the two tests of the export links removed; two changed (they open the panel before
+  using a moved filter; in one, the words' own button is now "Clear words"); nine added: the menu's items, addresses and
+  sentence, its disabled state, its year, its keyboard, its closing, none of it on To review, and the panel closed
+  by default, open with a count from the address, and Clear.
+- `e2e/layout.spec.ts`: four added, at both widths, with step 10-18's stricter check
+  (`nothingWiderThanTheScreen`): the panel closed (the first row on the first screen, Export beside the heading,
+  the filters one row on desktop and not overlapping), the panel open empty and with two filters set, and the menu
+  open with and without marked transactions (on the screen, 44 px items, arrow and Escape).
+
+### 28.4 Choices and not done
+
+- **The menu is on the All view only.** The brief leaves To review unchanged, and the year the export follows
+  belongs to the All view.
+- **The receipt search's own "Clear" is now "Clear words"**, since the panel has a "Clear" for all three.
+- **The count is asked when the menu opens, not when the page loads**, so until it answers (one local read) the
+  items show without a reason and can't be chosen.
+- **The disabled state reads the list's count, not the export's.** Both count the year's marked transactions; a
+  transfer can't be marked, so they agree.
+- **No requirement changed**, so `docs/requirements.md` stays at v1.101. The README's two sentences that named the
+  export link and the filters' place are corrected.
+- **Not checked by a test:** a link that sets one of the three filters while the page is already open (the effect
+  is there; the tests cover the address on load). A real download from the menu in a browser: the hand test's.
+- **Builds.** No backend file changed: `npm test` and `npm run test:layout` only. Unit: 462 (455 before; two
+  removed, nine added). Layout: 221 passed and 1 skipped (213 before; four tests at two widths).
+- **One unit failure that did not repeat.** The first full `npm test` failed one test in a file this step does not
+  touch: `src/shell/TaxMark.test.tsx`, "the switch is a real checkbox with a visible label, operable from the
+  keyboard" (the switch not checked after Space). The file alone passed three times and the full suite twice more
+  (462 of 462 each), and the unchanged code passed once (455). Not explained: recorded here by name, as the Phase 7
+  step 8 notes ask.

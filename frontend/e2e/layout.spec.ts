@@ -1192,3 +1192,119 @@ test('outside AI clients: the question before Clear log fits', async ({ page }, 
     expect(await smallTargets(page), 'touch targets at least 44 px').toEqual([])
   }
 })
+
+// ------------------------------------------------- Phase 10 step 10-22: Transactions, Export menu and More filters
+
+const MARKED_2026 = '/api/transactions?from=2026-01-01&to=2026-12-31&taxDeductible=true&page=0&size=1'
+
+async function transactionsFit(page: Page, phone: boolean) {
+  await noHorizontalScroll(page)
+  await nothingWiderThanTheScreen(page)
+  expect(await outsideTheirCard(page), 'controls inside their card').toEqual([])
+  if (phone) {
+    expect(await smallTargets(page), 'touch targets at least 44 px').toEqual([])
+  }
+}
+
+/** From the top of the page to the first transaction row. */
+async function firstRowTop(page: Page): Promise<number> {
+  return page.evaluate(() => Math.round(document.querySelector('.txn-row')!.getBoundingClientRect().top + window.scrollY))
+}
+
+test('transactions: with More filters closed the list starts on the first screen, and the filters are one row on desktop', async ({ page }, info) => {
+  const phone = info.project.name === 'phone'
+  await mockApi(page)
+  await page.goto('/transactions?month=2026-09')
+  await expect(page.getByText('transactions in September 2026')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'More filters' })).toHaveAttribute('aria-expanded', 'false')
+  await transactionsFit(page, phone)
+
+  // Before this step the first row was at 1041 px on the phone and 675 px on desktop.
+  expect(await firstRowTop(page), 'the first transaction row').toBeLessThan(page.viewportSize()!.height)
+
+  // The heading and its Export button share a row at both widths.
+  const heading = (await page.getByRole('heading', { level: 1, name: 'Transactions' }).boundingBox())!
+  const exportButton = (await page.getByRole('button', { name: 'Export' }).boundingBox())!
+  expect(exportButton.y, 'Export beside the heading').toBeLessThan(heading.y + heading.height)
+  expect(exportButton.x).toBeGreaterThan(heading.x + heading.width - 1)
+
+  if (!phone) {
+    const boxes = await Promise.all(
+      [
+        page.getByRole('combobox', { name: 'Category' }),
+        page.getByRole('combobox', { name: 'Account' }),
+        page.getByRole('combobox', { name: 'Period' }),
+        page.getByRole('button', { name: 'More filters' }),
+      ].map(async (control) => (await control.boundingBox())!),
+    )
+    const bottoms = boxes.map((box) => Math.round(box.y + box.height))
+    expect(new Set(bottoms).size, `one row: ${bottoms.join(', ')}`).toBe(1)
+    // Side by side, none under its neighbour (a select as wide as its longest option once reached under the next).
+    for (let i = 1; i < boxes.length; i++) {
+      expect(boxes[i].x, 'starts after the control before it').toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width)
+    }
+  }
+})
+
+test('transactions: More filters open, empty and then with two filters set, fits', async ({ page }, info) => {
+  const phone = info.project.name === 'phone'
+  await mockApi(page, RECEIPT_SEARCH)
+  await page.goto('/transactions?month=2026-09')
+  await expect(page.getByText('transactions in September 2026')).toBeVisible()
+  await page.getByRole('button', { name: 'More filters' }).click()
+  const panel = page.getByRole('group', { name: 'More filters' })
+  await expect(panel.getByRole('searchbox', { name: 'Receipt words' })).toBeVisible()
+  await transactionsFit(page, phone)
+
+  await page.goto('/transactions?month=2026-09&receipt=dishwsr&tax=marked&span=year')
+  await expect(page.getByText('On its receipt:').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'More filters · 2' })).toHaveAttribute('aria-expanded', 'true')
+  await expect(panel.getByRole('button', { name: 'Clear words' })).toBeVisible()
+  await transactionsFit(page, phone)
+  // Everything of the panel is inside its box.
+  const box = (await panel.boundingBox())!
+  for (const control of await panel.locator('select, input, button, p').all()) {
+    const inner = (await control.boundingBox())!
+    expect(inner.x, 'inside the panel').toBeGreaterThanOrEqual(box.x)
+    expect(inner.x + inner.width, 'inside the panel').toBeLessThanOrEqual(box.x + box.width + 1)
+  }
+})
+
+for (const marked of [3, 0]) {
+  test(`transactions: the Export menu open, ${marked === 0 ? 'with nothing marked for the year' : 'with marked transactions'}, fits`, async ({ page }, info) => {
+    const phone = info.project.name === 'phone'
+    await mockApi(page, { [MARKED_2026]: { items: [], page: 0, size: 1, total: marked } })
+    await page.goto('/transactions?month=2026-09')
+    await expect(page.getByText('transactions in September 2026')).toBeVisible()
+    const button = page.getByRole('button', { name: 'Export' })
+    await button.click()
+    const menu = page.getByRole('menu', { name: 'Export' })
+    const items = menu.getByRole('menuitem')
+    await expect(items).toHaveCount(2)
+    if (marked === 0) {
+      await expect(menu.getByText('No transactions marked for 2026')).toHaveCount(2)
+    } else {
+      await expect(items.first()).toHaveAttribute('href', '/api/tax/export?year=2026')
+    }
+    await expect(items.first()).toBeFocused()
+    await expect(page.getByText('This is not tax software.')).toBeVisible()
+    await transactionsFit(page, phone)
+
+    // The menu's box, its sentence included, is on the screen and under its button.
+    const width = page.viewportSize()!.width
+    const pop = (await page.locator('.export-menu-pop').boundingBox())!
+    const anchor = (await button.boundingBox())!
+    expect(pop.x, 'the menu starts on the screen').toBeGreaterThanOrEqual(0)
+    expect(pop.x + pop.width, 'the menu ends on the screen').toBeLessThanOrEqual(width)
+    expect(pop.y).toBeGreaterThanOrEqual(anchor.y + anchor.height)
+    for (const item of await items.all()) {
+      expect((await item.boundingBox())!.height, 'a menu item is a 44 px target').toBeGreaterThanOrEqual(MIN_TARGET)
+    }
+
+    await page.keyboard.press('ArrowDown')
+    await expect(items.nth(1)).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(button).toBeFocused()
+  })
+}

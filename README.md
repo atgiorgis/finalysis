@@ -309,8 +309,8 @@ corrections (set a category, undo, not a transfer).
 **Tax deductible (marked by you)** (ACC-02). You can mark a transaction you consider tax deductible, with a type
 (charitable donation, medical, business expense, home and property, education, taxes paid, other) and a note, from
 its row or its sheet; "Mark all from this merchant" marks the merchant's transactions and future imports, and can be
-undone the same way. The filter lists the marked ones for the month or the whole year, and the export link downloads a
-year as a CSV (date, merchant, amount, account, type, note, statement), with totals per type at the end. The app
+undone the same way. The filter (Transactions → More filters) lists the marked ones for the month or the whole year, and the Export menu
+beside the Transactions heading downloads a year as a CSV (date, merchant, amount, account, type, note, statement), with totals per type at the end. The app
 records your mark and never decides or suggests what is deductible; Corgi reports what you marked and nothing more.
 This is not tax software. Check IRS guidance or a tax professional about what qualifies and how long to keep
 records; that goes for the receipts too.
@@ -322,14 +322,14 @@ computer), offers a PDF as a download, and deletes one with its file. Under each
 reading its text stands (reading, read, no text found, or failed with the reason and "Try again"), and "Show text"
 opens what was read, which you can copy. The text is read on this computer by macOS's own text recognition, so it
 needs a Mac; a PDF receipt is not read yet.
-**Receipt search.** The Transactions tab's filters have a "Receipt words" field and a "Receipts" choice (with a
-receipt, without one). Type an item or a shop as the receipt prints it and the list becomes the transactions whose
+**Receipt search.** The Transactions tab's "More filters" panel has a "Receipt words" field and a "Receipts" choice
+(with a receipt, without one). Type an item or a shop as the receipt prints it and the list becomes the transactions whose
 receipts have those words, best match first, each with the line of its receipt that matched. Close spellings match
 too, so a misread or abbreviated word is still found ("dishwsr" finds DISHWASHER, and a line misread as
 "A BATTERIES" is found by "AA batteries"); weaker matches are listed last. The search works together with the
 month or whole year, the category, the account and the tax mark, so "marked tax deductible, without a receipt, all
 of 2026" is three choices. You can also ask Corgi ("find my receipt for the dishwasher", "which 2026 tax-deductible
-expenses have no receipt?"): it answers with the transactions and never with what is on a receipt. Any transaction can have receipts, marked tax deductible or not. The tax export can also be downloaded
+expenses have no receipt?"): it answers with the transactions and never with what is on a receipt. Any transaction can have receipts, marked tax deductible or not. The Export menu also offers the tax export
 as a ZIP: the CSV with a column naming each row's receipt files, and a folder with the files.
 **The receipts are files in the vault and exist nowhere else. Losing the vault loses them, so the vault needs a
 backup:** copy the vault folder while the app is locked. Settings shows how much room the vault has left, and an

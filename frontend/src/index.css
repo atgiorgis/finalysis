@@ -950,6 +950,8 @@
 
 .filters label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-1);
   font-size: 0.875rem;
   color: var(--text-muted);
@@ -1011,10 +1013,101 @@
   font-size: 0.8125rem;
 }
 
+/* Category, Account, Period and the More filters button on one row (step 10-22). */
 @media (min-width: 768px) {
   .filters {
-    grid-template-columns: repeat(2, minmax(0, 18rem));
+    grid-template-columns: repeat(3, minmax(0, 16rem)) max-content;
+    align-items: end;
   }
+}
+
+/* ---- Transactions: the heading row's Export menu and the More filters panel (step 10-22) ---- */
+
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.page-head h1 {
+  min-width: 0;
+  margin: 0;
+}
+.export-menu {
+  position: relative;
+  flex: none;
+}
+.export-menu-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.export-menu-caret {
+  width: 0;
+  height: 0;
+  border: 5px solid transparent;
+  border-top-color: currentcolor;
+  border-bottom-width: 0;
+}
+.export-menu-pop {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(24rem, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: 0 8px 24px var(--backdrop);
+}
+.export-menu-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--touch-target);
+  padding: var(--space-1) var(--space-3);
+  border-radius: calc(var(--radius-control) - 4px);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+.export-menu-item:hover,
+.export-menu-item:focus-visible {
+  background: var(--selected-bg);
+}
+.export-menu-item[aria-disabled='true'] {
+  color: var(--text-muted);
+  cursor: default;
+}
+.export-menu-item[aria-disabled='true']:hover {
+  background: none;
+}
+.export-menu-why {
+  font-size: 0.8125rem;
+}
+.export-menu-note {
+  margin: var(--space-1) 0 0;
+  padding: var(--space-3);
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+}
+
+.more-filters-button {
+  justify-self: start;
+}
+.more-filters {
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.more-filters-clear {
+  margin-top: var(--space-3);
 }
 
 /* ---- alerts and recurring ---- */
@@ -2834,10 +2927,6 @@
 }
 .tax-mark-form .txn-action-buttons {
   margin-top: 0;
-}
-.tax-export {
-  margin: var(--space-3) 0;
-  overflow-wrap: anywhere;
 }
 
 /* ---- receipts (step 10-13b) ---- */
