@@ -49,6 +49,14 @@ class SampleDataLoaderScriptTest {
             "descriptionColumns":["Description"],"amountColumn":"Amount","debitColumn":null,"creditColumn":null,\
             "sign":"NEGATIVE_IS_DEBIT"}""";
 
+    private static final String EDITION_2_ACCOUNTS = """
+            [{"id":21,"name":"Northfield Bank Checking","institution":"Northfield Bank","type":"CHECKING","lastFour":"1001","closedOn":null},
+             {"id":22,"name":"Northfield Bank Savings","institution":"Northfield Bank","type":"SAVINGS","lastFour":"1002","closedOn":null},
+             {"id":23,"name":"Apex Rewards Visa","institution":"Apex","type":"CREDIT_CARD","lastFour":"2001","closedOn":null},
+             {"id":24,"name":"Summit Cash Card","institution":"Summit","type":"CREDIT_CARD","lastFour":"3001","closedOn":null},
+             {"id":25,"name":"Harborline Joint Checking","institution":"Harborline Bank","type":"CHECKING","lastFour":"4410","closedOn":"2026-03-31"},
+             {"id":26,"name":"Crestline Platinum Card","institution":"Crestline","type":"CREDIT_CARD","lastFour":"7781","closedOn":"2024-06-30"}]""";
+
     /** One request the fake received. */
     record Call(String method, String target, String body) {
 
@@ -61,6 +69,8 @@ class SampleDataLoaderScriptTest {
     private final List<Call> calls = new ArrayList<>();
     private boolean locked;
     private boolean hasAccounts;
+    /** The vault holds edition 2: its six accounts, with ids 21 to 26. */
+    private boolean hasEdition2;
     private int nextId = 11;
 
     @TempDir
@@ -100,7 +110,8 @@ class SampleDataLoaderScriptTest {
                 send(exchange, 401, "{\"type\":\"urn:finalysis:problem:wrong-password\",\"detail\":\"The password is wrong.\"}");
             }
         } else if (method.equals("GET") && path.equals("/api/accounts")) {
-            send(exchange, 200, hasAccounts ? "[{\"id\":1,\"name\":\"Everyday Checking\"}]" : "[]");
+            send(exchange, 200, hasEdition2 ? EDITION_2_ACCOUNTS
+                    : hasAccounts ? "[{\"id\":1,\"name\":\"Everyday Checking\",\"lastFour\":\"1001\"}]" : "[]");
         } else if (method.equals("POST") && path.equals("/api/accounts")) {
             send(exchange, 201, "{\"id\":" + nextId++ + "}");
         } else if (method.equals("POST") && path.endsWith("/imports/preview")) {
@@ -392,6 +403,70 @@ class SampleDataLoaderScriptTest {
         assertThat(run.exit()).as(run.output()).isZero();
         assertThat(calls).noneMatch(c -> c.target().contains("/closure"));
         assertThat(run.output()).doesNotContain("Closed:");
+    }
+
+    /**
+     * The catch-up (docs/plans/phase-10.md §27.1): a second run on edition 2's vault. The script generates October
+     * and November 2026, checks them against the pack's lock, finds the four open accounts by name and last four,
+     * and imports the seven statements into them with each file's period and the cards' balances. It creates no
+     * account, saves no mapping and closes nothing.
+     */
+    @Test
+    void theCatchUpGoesIntoEdition2sAccountsAndCreatesNone() throws Exception {
+        assumeTrue(Files.isExecutable(Path.of("/usr/bin/python3")), "python3");
+        hasEdition2 = true;
+
+        Run run = run("", "--catch-up");
+
+        assertThat(run.exit()).as(run.output()).isZero();
+        List<String[]> generated = Files.readAllLines(
+                REPO.resolve("sample-data/demo-december/catch-up/statements-manifest.csv")).stream().skip(1)
+                .map(line -> line.split(",", -1)).toList();
+        assertThat(generated).hasSize(7);
+        assertThat(run.output())
+                .contains("Account: Northfield Bank Checking (ending 1001), already in the vault")
+                .contains("Account: Summit Cash Card (ending 3001), already in the vault")
+                .contains("Files: 7 imported, 0 already imported, 0 in the review queue, 0 refused")
+                .containsPattern("Import time: \\d+\\.\\d s for 7 files \\(edition 2, catch-up\\)")
+                .doesNotContain("Closed:").doesNotContain("mapping saved");
+        assertThat(lines()).noneMatch(line -> line.equals("POST /api/accounts") || line.contains("/csv-mapping")
+                || line.contains("/preview") || line.contains("/closure"));
+        List<Call> imports = calls.stream().filter(c -> c.target().contains("/imports?")).toList();
+        assertThat(imports.stream().map(c -> fileName(c.body())))
+                .containsExactlyElementsOf(generated.stream().map(r -> Path.of(r[0]).getFileName().toString()).toList());
+        // Each file goes into its own account, with its period; a card's with its balances.
+        Map<String, Integer> ids = Map.of("northfield-checking", 21, "northfield-savings", 22, "apex-visa", 23,
+                "summit-card", 24);
+        for (int i = 0; i < generated.size(); i++) {
+            String[] row = generated.get(i);
+            assertThat(imports.get(i).target()).startsWith("/api/accounts/" + ids.get(row[1]) + "/imports?periodStart="
+                    + row[2] + "&periodEnd=" + row[3]);
+            if (row[1].equals("apex-visa") || row[1].equals("summit-card")) {
+                assertThat(imports.get(i).target()).endsWith("&openingBalance=" + row[4] + "&closingBalance=" + row[5]);
+            } else {
+                assertThat(imports.get(i).target()).doesNotContain("Balance=");
+            }
+        }
+    }
+
+    /** A vault that isn't edition 2's is refused before anything is written: the catch-up never creates accounts. */
+    @Test
+    void theCatchUpRefusesAVaultWithoutEdition2sAccounts() throws Exception {
+        assumeTrue(Files.isExecutable(Path.of("/usr/bin/python3")), "python3");
+        hasAccounts = true;
+        Run other = run("", "--catch-up");
+
+        assertThat(other.exit()).isNotZero();
+        assertThat(other.output()).contains("this vault has no account \"Northfield Bank Checking\" ending 1001")
+                .contains("--edition 2").contains("nothing was changed");
+        assertThat(lines()).containsExactly("GET /api/status", "GET /api/accounts");
+
+        calls.clear();
+        hasAccounts = false;
+        Run empty = run("", "--catch-up");
+        assertThat(empty.exit()).isNotZero();
+        assertThat(lines()).containsExactly("GET /api/status", "GET /api/accounts");
+        assertThat(run("", "--help").output()).contains("--catch-up").contains("docs/demo/README.md");
     }
 
     @Test

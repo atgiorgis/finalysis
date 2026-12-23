@@ -1,0 +1,7 @@
+# The December 2026 demo pack: what scripts/gen-demo-pack.py must produce.
+# The rows are not committed. Rewritten only by --write-lock, after a deliberate change.
+pack=december-2026
+seed=20261223
+edition2=fdd7a22a1d5d12ad99da89d39b671dc9790a862ac6ff56b5b269ceeb97bab1b1
+transactions=192
+sha256=6bd0f9ef6759ad1301d57c573634dd4fa1ea3681b56df5c2270308b966978594

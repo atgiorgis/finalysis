@@ -28,6 +28,8 @@ private-data/
 !sample-data/**
 # Edition 2 of the sample data is generated (scripts/gen-sample-data.py); only its lock is committed.
 sample-data/edition-2/
+# So is the December 2026 demo pack (scripts/gen-demo-pack.py); only its lock and its answer key are committed.
+sample-data/demo-december/
 
 
 # Model files (local LLM weights, OCR language data)

@@ -7,6 +7,7 @@ import com.finalysis.receipt.ReceiptTextReader.Failed;
 import com.finalysis.receipt.ReceiptTextReader.NoText;
 import com.finalysis.receipt.ReceiptTextReader.Reading;
 import com.finalysis.receipt.ReceiptTextReader.Text;
+import com.finalysis.support.DecemberDemoPack;
 import com.finalysis.support.ReceiptFiles;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
@@ -102,6 +103,32 @@ class MacVisionRecognitionTest {
         assertThat(lines(timed("the HEIC's JPEG preview", Files.write(
                 folder.toAbsolutePath().resolve("e".repeat(32) + ".jpg"), preview.bytes()))))
                 .containsExactlyElementsOf(ReceiptFiles.PRINTED);
+    }
+
+    /**
+     * The three receipts of the December 2026 demo pack (docs/plans/phase-10.md §27.4), as
+     * {@code DecemberDemoReceiptsTest} draws them: each is read, the one turned three degrees too, with the lines
+     * the demo searches for.
+     */
+    @Test
+    void theDecemberDemoReceiptsAreRead() throws Exception {
+        String hex = "234";
+        for (DecemberDemoPack.Receipt receipt : DecemberDemoPack.receipts()) {
+            String digit = hex.substring(DecemberDemoPack.receipts().indexOf(receipt)).substring(0, 1);
+            Reading reading = timed("the demo's " + receipt.fileName(),
+                    stored(digit, receipt.format(), DecemberDemoPack.image(receipt)));
+
+            String read = String.join("\n", lines(reading));
+            String total = receipt.amount().substring(1);
+            assertThat(read).as(receipt.name()).contains(receipt.lines().getFirst()).contains(total);
+            List<String> named = receipt.lines().stream().filter(line -> line.matches("[A-Z].* [0-9]+\\.[0-9]{2}"))
+                    .map(line -> line.substring(0, line.lastIndexOf("  ")).strip()).filter(n -> n.contains(" "))
+                    .toList();
+            assertThat(named).as("%s: its items and totals by name", receipt.name()).isNotEmpty()
+                    .allSatisfy(name -> assertThat(read).contains(name));
+        }
+        assertThat(String.join("\n", lines(reader.read(stored("5", "jpg",
+                DecemberDemoPack.image(DecemberDemoPack.receipts().getFirst())), LIMIT)))).contains("MODEL PX-55Q8A");
     }
 
     @Test

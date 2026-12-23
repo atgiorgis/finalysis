@@ -58,6 +58,10 @@ class SampleDataParserSelectionTest {
             return files.filter(Files::isRegularFile)
                     .map(ImportTestSupport.SAMPLE_DATA::relativize)
                     .filter(path -> !path.startsWith("edition-2") && !path.equals(Path.of("edition-2.lock")))
+                    // The December demo pack is generated too (docs/plans/phase-10.md §27); DecemberDemoImportTest
+                    // imports its files.
+                    .filter(path -> !path.startsWith("demo-december")
+                            && !path.equals(Path.of("demo-december.lock")))
                     .sorted()
                     .toList()
                     .stream();

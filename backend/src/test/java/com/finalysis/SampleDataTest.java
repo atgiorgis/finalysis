@@ -147,9 +147,11 @@ class SampleDataTest {
         // pdf/ belongs to tools/SyntheticPdfGenerator.java and is checked by SyntheticPdfTest. The chat question sets
         // are hand-written (the owner's holdout questions verbatim) and checked by ChatQuestionSetsTest.
         // Edition 2 (scripts/gen-sample-data.py) is generated into the git-ignored edition-2/ and pinned by
-        // edition-2.lock; SampleDataEdition2Test checks it.
+        // edition-2.lock; SampleDataEdition2Test checks it. The December demo pack (scripts/gen-demo-pack.py) likewise:
+        // demo-december/ and demo-december.lock, checked by DecemberDemoPackTest.
         committed.keySet().removeIf(file -> file.startsWith("pdf") || CHAT_QUESTION_SETS.contains(file)
-                || file.startsWith("edition-2") || file.equals(Path.of("edition-2.lock")));
+                || file.startsWith("edition-2") || file.equals(Path.of("edition-2.lock"))
+                || file.startsWith("demo-december") || file.equals(Path.of("demo-december.lock")));
         assertThat(generated.keySet()).containsExactlyInAnyOrderElementsOf(committed.keySet());
         generated.forEach((file, bytes) -> assertThat(bytes).as(file.toString()).isEqualTo(committed.get(file)));
     }

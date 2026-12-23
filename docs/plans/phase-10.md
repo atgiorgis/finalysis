@@ -567,6 +567,7 @@ Recorded so they aren't lost; none is in Phase 10.
 | **10-18** | MCP server, part 2 (§24, **built**): Settings → Outside AI clients (the switch, the token shown once, New token, the status, setup help), the access log (calls with filters, pages and counts; refused requests in a second view), the read-only annotation on each MCP tool | `com.finalysis.mcp` (V30 `mcp_refusal`), `config.RefusedRequest`, `chat.mcp`, `frontend` (`components/mcp`, `McpLogPage`) | connecting Claude Code and Gemini CLI, parts 1 and 2 together | $0 | INT-01 part 2 Built; v1.98 |
 | **10-19** | Receipt text, part 1 (§25, **built**): receipt images read on this Mac by the operating system's text recognition, in the background; the text beside the receipt in the vault's database; a JPEG preview for a HEIC; state and text under each receipt. No search (part 2) | `receipt`, V31, `Receipts.tsx`, README | none (a real photographed receipt is still to be tried) | $0 | ACC-03, SEC-01 notes; v1.99 |
 | **10-20** | Receipt text, part 2: search (§26, **built**): receipts found by their words, word and fuzzy matching, in Transactions; Corgi finds transactions by receipt words and by having a receipt, through two parameters on `list_transactions`, and never gets receipt text | `receipt`, `transaction`, `analytics`, `chat.tool`, V32, `TransactionsPage.tsx`, eval loaders, README | the chat runs on `chat-15`, dev set 12 | $0 | ACC-03, CHT-01, SEC-01 notes; v1.100 |
+| **10-21** | December demo pack (§27, **built**): `scripts/gen-demo-pack.py` and its lock continue edition 2's household to 2026-12-22: a catch-up of October and November, six December files for five accounts (one new) for the Import tab, three receipts, and an answer key the generator computes | `scripts/gen-demo-pack.py`, `scripts/load-sample-data.sh --catch-up`, four test classes, `docs/demo/` (no product code) | preparing a vault, the hand test and the recording | $0 | QA-01 note; v1.101 |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -4512,3 +4513,171 @@ and counts in §13.
 - **Words are English-agnostic but accent-sensitive:** no `unaccent`; receipts here are read as English.
 - **`get_yearly_totals` did not get the parameters:** a count or a total of the receipt-filtered rows comes from
   `list_transactions`' own total, over at most 24 months.
+
+---
+
+## 27. 10-21: December demo pack (2026-12-23; built the same day)
+
+**Source.** The owner's brief of 2026-12-23: before a hand test of the whole app and a screen recording, fresh
+statements for December 2026 that continue the edition 2 household and exercise as many transaction scenarios as
+possible, with the answers written down beforehand.
+
+**What stays.** Every line of product code: this step is a generator, a loader option, tests and docs. Edition 1's
+files, edition 2's generator, lock and checksum, `Edition1ToolResultsTest`. No prompt, tool definition or tool
+result. No live AI call, no EC2 or Tailscale action; the holdouts are not run, named or opened; synthetic data
+only.
+
+### 27.1 What was checked first, and what it decided
+
+- **Edition 1 ends unevenly.** Its last Apex statement is 2026-09-15 to 2026-10-14, with nothing after 10-01 and
+  no payment of the September balance (1,725.28). So the catch-up cannot put anything on the Apex card before
+  10-15. It pays the September balance late (checking 10-13, the card 10-15), the rest of October's on 11-09, and
+  dates October's Netflix and Spotify charges 10-11 and 10-14, both posted 10-15: each stays 25 to 35 days after
+  its September charge, so the two series are not cut (`MonthlySeries`), and Netflix's ten years stay one series
+  for "how much has it gone up since 2017".
+- **An OFX file in an account whose history is CSV is flagged for review** ("account mixes import formats",
+  `StatementImportWriter`). All six of edition 2's accounts are loaded from CSV. So the four existing accounts get
+  CSV files, in their own layouts, and the second format (QFX, OFX 2) goes to the one account with no history, the
+  new card. Two formats across the five accounts, as the brief asks, and no statement in the review queue for a
+  reason the demo did not intend.
+- **The Import tab sends a file and nothing else:** no period, no balances. A CSV file's period is its first and
+  last printed date. So each December card file has a row on its first and its last day (November is a complete
+  month only if the Apex statement file starts on 11-15), and the files reconcile only where they print a balance:
+  the two bank files do (a running balance); the three card CSV files and the new card's QFX (a closing balance and
+  no statement before it) are imported **unverified**. That is the app as it is; the key lists the balance each
+  would reconcile to, and the catch-up, which the loader sends with periods and balances, reconciles throughout.
+- **Transfer detection looks at amounts, accounts and dates only**, five days either way. The generator therefore
+  works out every candidate pair itself and fails if one exists that the key does not name.
+- **Checking, savings and the closed joint account share a CSV layout; so do the Summit card and the closed
+  Crestline card.** A batch can't tell those files by their contents, so their names carry the last four digits
+  (checking, Summit) or the account's name (savings); Apex's layout is its own (`AccountSuggester`).
+- **There is no charity category**, so the donation has no category in the key; with the two vague names it is one
+  of three December transactions expected to stay in review.
+
+### 27.2 The pack (`scripts/gen-demo-pack.py`, seed 20261223, `sample-data/demo-december.lock`)
+
+A new script, not a mode of `gen-sample-data.py`: the edition 2 generator is not edited, so its bytes cannot move.
+The new script loads it as a module for its random numbers and money, generates edition 2 in memory, checks it
+against edition 2's own lock, and builds on it. Output, in `sample-data/demo-december/` (git-ignored; the lock is
+committed, the rows are not, as edition 2):
+
+- **`catch-up/`**: seven statements and a manifest. October and November for checking, savings and Summit; the
+  Apex statement 10-15 to 11-14. Ordinary activity: rent, pay every second Friday, the bills, groceries, fuel,
+  dining, the subscriptions, card payments, savings interest; one subscription that begins in October
+  (CINEMORA STREAMING), so its third charge falls in December; the November purchase December's refund is for.
+  94 transactions.
+- **`december/`**: six files, 98 transactions.
+
+  | File | Account | Format | Period | Transactions |
+  |---|---|---|---|---|
+  | `Northfield-Checking-x1001-2026-12-22.csv` | Northfield Bank Checking | CSV | 12-01 to 12-22 | 16 |
+  | `Northfield Savings - Transaction History.csv` | Northfield Bank Savings | CSV | 12-02 to 12-15 | 3 |
+  | `Apex_Statement_Closing_2026-12-14.csv` | Apex Rewards Visa | CSV | 11-15 to 12-14 | 27 |
+  | `Apex_RecentActivity_2026-12-22.csv` | Apex Rewards Visa | CSV | 12-15 to 12-22 | 11 |
+  | `summit-card-3001-activity-2026-12.csv` | Summit Cash Card | CSV | 12-01 to 12-22 | 37 |
+  | `Meridian-Card-Activity.qfx` | Meridian Store Card (new, opened 12-03, last four 6402) | QFX | 12-03 to 12-22 | 4 |
+
+- **`receipt-text/` and `receipts.csv`**: the printed lines of three receipts and the transaction each belongs
+  to (§27.4).
+- **`answer-key.csv`, `december-manifest.csv`, `accounts.csv`, `withheld.csv`, `expected.json`**: for the tests.
+
+**The scenarios** (each row of the answer key carries the tag it is there for, and the generator refuses to write
+a pack that lacks one):
+
+| The brief | In the pack |
+|---|---|
+| Two paychecks and a year-end bonus | Pay on 12-11 and 12-22 (the payday of 12-25, paid early before the holiday) and a bonus of 3,200.00 on 12-18 |
+| Rent, three utilities, the subscriptions | Rent; wireless, power, water; Netflix and Google One |
+| A price increase, a new subscription, one that does not charge | Netflix 15.49 to 17.99 on 12-06; NIMBUSVAULT CLOUD STORAGE, first charge 12-08; Spotify, due about 12-12, absent. Beyond the brief: CINEMORA's third charge on 12-18 raises the new-recurring alert, which a first charge cannot |
+| A possible duplicate | The same coffee, 6.75, twice on 12-09 on the Summit card |
+| A large purchase; holiday shopping that raises a spike | PIXELWORKS ELECTRONICS, 2,149.99 on 12-13 (more than the rent, so "biggest purchase" has one answer); eleven more shopping rows on two cards |
+| A refund; a charge reversed within days | 42.17 back from Target on 12-05 for part of a November purchase; train tickets, 250.00 on 12-14, reversed 12-16 |
+| A checking-to-savings transfer and a card payment, each side in its own file | 500.00 on 12-02; the Apex payment, 12-09 and 12-10 |
+| The rival case of 10-16 | 250.00 from checking to savings on 12-15, and the tickets' reversal, 250.00 into the Summit card on 12-16: in the batch's order the two bank sides link and the reversal is the link's rival in the review queue |
+| ATM, bank fee, savings interest, person-to-person | 80.00 withdrawn with a 3.50 out-of-network fee; a bonus-rate interest credit of 15.00 (below); a Zelle payment |
+| Donation, medical bill, pharmacy, vehicle registration | A food pantry, a medical group, the pharmacy, a registration renewal |
+| Rideshares, fuel, groceries at three stores, dining at five places with delivery | Uber and Lyft; Shell; Safeway, Trader Joe's, Giant Food; a café, Chipotle, DoorDash, a ramen bar, TST* OLIVE & EMBER |
+| Eight merchants the rules do not know, two of them vague | Ten left for Corgi, and three for review: NORTHGATE SVCS 0092 and SQ *J M STUDIO (vague), and the donation |
+| Store numbers and city suffixes | Most card merchants, in three towns |
+| A foreign purchase with its fee on its own line | LIBRAIRIE DU PONT PARIS FR, 38.42, and FOREIGN TRANSACTION FEE, 1.15 |
+| A first purchase on the new card, and an opening credit | 312.40 at the store on the day the card opened, and NEW ACCOUNT WELCOME REBATE, 62.48 |
+
+**Represented differently than asked, or only in part:**
+
+- **Savings interest.** The account's interest posts on the last day of the month, after the file ends. The
+  December file's interest is a mid-month credit, `INTEREST PAID RELATIONSHIP BONUS`, which the rules categorize
+  as Interest; the regular December interest is not in the pack.
+- **The subscription that does not charge** raises nothing: no check watches for a missed charge, and the series
+  stays "active" until 45 days pass. The key says so.
+- **Reconciliation of the card files** (§27.1): unverified on the Import tab, by the app's design.
+- **A balance transfer** is not in the pack; the new card has the opening credit the brief allows instead.
+- **The donation's category** (§27.1).
+
+### 27.3 The answer key (`docs/demo/december-answer-key.md`)
+
+Written by `gen-demo-pack.py --write-lock`, never by hand; a run without that flag fails when the committed key is
+not the one it computes. It holds: each file's account, period, count, money in and out and balances, and how the
+batch suggests its account; income, spending and net for October, November, December and the three together, and
+spending by category; the alerts; the transfer pairs and the rival; the recurring changes; what the rules
+categorize, what is left for Corgi and what for review; the four transactions of the tax-mark demo; the receipts;
+and the expected answers to the brief's nine questions with the tool that gives each, for 2026-12-23.
+
+The generator reads the app's rules in its own words (the five alert checks with their default settings, transfer
+candidates, the seed rules its descriptions can meet, the spending buckets). That is a second implementation, so
+`DecemberDemoImportTest` holds every one of those figures to the app's.
+
+Headline figures: December to the 22nd, income 8,114.09, spending 7,830.66, net 283.43; October to December, income
+20,441.58, spending 14,670.20, net 5,771.38. Alerts, all in December: spikes in Shopping (3,667.86 against a
+three-month average of 301.20), Health, Dining and Transportation; the large purchase; the duplicate; Netflix's
+increase; CINEMORA as a new recurring charge. None in October or November.
+
+### 27.4 Receipts
+
+Three, each for one December transaction on the Apex card: the electronics receipt (JPEG, with `MODEL PX-55Q8A`),
+a grocery receipt of eleven items that add up to the charge (JPEG, the page turned three degrees on a grey
+table), and the pharmacy receipt (PNG). The generator writes their lines; `DecemberDemoPack.picture` draws them
+the way `ReceiptFiles.printed` draws its page, and `DecemberDemoReceiptsTest`, run with `-Ddemo.receipts=write`,
+writes the files to `sample-data/demo-december/receipts/`. Drawn in Java, not in the Python script: the standard
+library has no fonts and no JPEG encoder, and the test receipts are drawn this way already. The pictures are not
+under the lock (an image encoder's bytes may differ between Java versions); their lines are.
+
+`MacVisionRecognitionTest`, the one class that starts the real recognition, reads all three on this Mac (1.1 to
+1.4 s each): the store, the model line, every item's name and every amount. The recognition returns an item's name
+and its price as two lines (it reads the page in columns), so a receipt search for "bananas" or "PX-55Q8A" finds
+its line, and one for an item's name together with its price does not.
+
+### 27.5 The loader's `--catch-up`
+
+`scripts/load-sample-data.sh --catch-up` is a second run on a vault that holds edition 2. It runs the generator
+(which checks the lock), finds the four open accounts in `GET /api/accounts` by name and last four, and imports the
+seven statements with each file's period and the cards' balances. It creates no account, saves no mapping and
+closes nothing; a vault without those four accounts is refused before anything is written, so the rule that sample
+data never mixes with real statements holds. Run twice, it reports seven files as already imported.
+
+### 27.6 Tests
+
+| Class | Holds |
+|---|---|
+| `DecemberDemoPackTest` (fast) | the same seed gives the same bytes and the lock's checksum; the committed key is the generator's; the pack's lock names edition 2's checksum; every balance carries from edition 2 through the catch-up into December; six files, two formats, the names; every scenario's tag; the receipts' lines |
+| `DecemberDemoImportTest` (slow: it imports edition 2) | after edition 2 and the catch-up, sent as the loader sends it: every catch-up statement reconciled. The December files, sent as the batch sends them: each file's suggested account and reason, its period, no statement for review, the bank files reconciled; the rules categorize exactly what the key says they do; the transfers linked are exactly the key's nine pairs, and the reversal is the one rival; every merchant passes redaction or is the one withheld; then, with the key's categories: the eight alerts with what each observed and compared, the months' income, spending, net and refunds, October and November complete, December's spending by category, and the answers (biggest purchase, dining in 2026, groceries by year and in all, groceries in November and December, Netflix's first and latest price, charity before and after the mark) |
+| `DecemberDemoReceiptsTest` (fast) | the three files are a JPEG, a JPEG and a PNG the app's own check accepts, with print on them |
+| `MacVisionRecognitionTest`, one new test (Mac only) | the three receipts are read |
+| `SampleDataLoaderScriptTest`, two new tests | `--catch-up` against the fake backend: the calls, in order, into the four accounts; a vault that is not edition 2's refused |
+
+`DecemberDemoImportTest` found nothing to correct in the pack's rows on its first run: the generator's reading of
+the rules and the app agreed on every alert, link and total.
+
+### 27.7 Not done
+
+- **Corgi's answers are not measured.** The key gives the figure each question should produce and the tool that
+  holds it; the tests hold those figures to the services the tools read. Asking Corgi is the owner's, in the hand
+  test.
+- **The categories Corgi gives the ten merchants left to it** are the key's expectation, not a measurement. The
+  key's totals assume them.
+- **A later import of the real December statements** (the whole month, or the Apex statement closing 01-14) would
+  overlap these files' periods and be flagged for review: the pack is for a demo vault, not one that goes on.
+- **The answers are for 2026-12-23.** In January "this month" is another month.
+- **Builds.** No product code changed, so by the brief: the fast build and the new and changed test classes, no
+  full build. The first fast build failed in two existing classes that walk `sample-data/` and found the new
+  generated folder (`SampleDataTest`, `SampleDataParserSelectionTest`); both now leave `demo-december/` and its
+  lock out, as they do edition 2's.
