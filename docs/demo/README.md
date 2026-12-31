@@ -1,19 +1,26 @@
 # December 2026 demo pack
 
 Fresh statements for hand-testing the whole app and recording it: the household of sample-data edition 2, continued
-to 2026-12-22. Everything here is synthetic and generated; nothing but the generator, its lock and the answer key is
-in the repo (`docs/plans/phase-10.md` §27 has the design).
+to 2026-12-31, the whole of December. Everything here is synthetic and generated; nothing but the generator, its lock
+and the answer key is in the repo (`docs/plans/phase-10.md` §27 has the design, §31 the step that took the pack from
+the 22nd to the end of the month).
 
 | What | Where | How it gets into the app |
 |---|---|---|
 | Ten years, 2016-10 to 2026-09 (edition 2) | `sample-data/edition-2/` | `scripts/load-sample-data.sh --edition 2` |
 | The catch-up: October and November 2026, seven statements | `sample-data/demo-december/catch-up/` | `scripts/load-sample-data.sh --catch-up` |
-| December 1 to 22: six files for five accounts, one of them new | `sample-data/demo-december/december/` | by hand, dragged onto the Import tab |
+| December 1 to 31: six files for five accounts, one of them new | `sample-data/demo-december/december/` | by hand, dragged onto the Import tab |
 | Three receipts | `sample-data/demo-december/receipts/` | by hand, attached to their transactions |
 | What to expect | [december-answer-key.md](december-answer-key.md) | read beside the app |
 
-The answers in the key are for **2026-12-23**. On a later day "this month" is another month; ask about December by
+The answers in the key are for **2026-12-31**. On a later day "this month" is another month; ask about December by
 name.
+
+**December is a complete month.** The app shows "December (partial)" while any account lacks a statement for some
+day of the month. The six files leave no day out: each account's files begin on the 1st and end on the 31st (a CSV
+file covers its first to its last printed date, so each has a row on both days; the new card's QFX file states the
+whole month). Import all six: with one missing, December is partial again. The answer key's "A complete month" has
+the rule in full.
 
 ## Prepare a vault
 
@@ -29,6 +36,8 @@ The backend must be stopped for step 1: Maven draws the receipts, and it uses `b
    The first writes `sample-data/demo-december/` and stops unless the result matches
    `sample-data/demo-december.lock`. The second writes `electronics-receipt.jpg`, `grocery-receipt.jpg` and
    `pharmacy-receipt.png` into `sample-data/demo-december/receipts/`. Generating again leaves the receipts in place.
+   A folder generated before step 10-25 is brought up to date by the first command: it replaces the `december/`
+   folder, so the two files whose names ended in `2026-12-22` are gone.
 
 2. Start the backend on a vault of its own, so your usual vault is never opened (leave `SPRING_PROFILES_ACTIVE=aws`
    out to start without Cloud):
@@ -73,6 +82,10 @@ Two things to know before recording:
   from. The two bank files reconcile. The key lists the balance each file would reconcile to.
 - The key's totals and its Health, Dining and Transportation spikes assume the key's categories. The large purchase,
   the duplicate, the price increase and the Shopping spike are raised right after the import, before any Corgi run.
+- Spotify, which does not charge in December, is listed under Recurring as **ended**, not active: the card's
+  statements now run 49 days past its last charge, and a series is active for 45.
+- A vault that already holds the six files of the earlier pack (to the 22nd) cannot take these on top: the periods
+  overlap. Delete those six statements first ("December only" below), or start a new vault.
 
 ## Reset
 

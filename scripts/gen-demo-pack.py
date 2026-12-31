@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Generates the December 2026 demo pack (docs/plans/phase-10.md section 27, step 10-21; QA-01, QA-06).
+"""Generates the December 2026 demo pack (docs/plans/phase-10.md section 27, step 10-21, and section 31, step 10-25,
+which took it from the 22nd to the whole month; QA-01, QA-06).
 
 The household of edition 2 (scripts/gen-sample-data.py), continued past its last statement:
 
     catch-up/    October and November 2026 for the four open accounts, in each account's own CSV layout, with a
                  manifest. scripts/load-sample-data.sh --catch-up imports them into a vault that holds edition 2.
-    december/    six files for five accounts, 2026-12-01 to 2026-12-22, loaded by no script: they are dragged onto
+    december/    six files for five accounts, 2026-12-01 to 2026-12-31, loaded by no script: they are dragged onto
                  the Import tab by hand. One account, a store card opened on 2026-12-03, is not in the vault yet.
+                 Together they cover every day of December for every account, so the app has a complete month.
     receipt-text/, receipts.csv
                  the printed lines of three receipts, each matching one December transaction. The pictures are drawn
                  from them by the backend's DecemberDemoReceiptsTest (README in docs/demo/), into receipts/.
@@ -56,8 +58,20 @@ Decimal = decimal.Decimal
 money = base.money
 CHK, SAV, APX, SUM = base.CHK, base.SAV, base.APX, base.SUM
 NEW = "meridian-store-card"
-TODAY = D(2026, 12, 23)             # the day the answers are for
-LAST_DAY = D(2026, 12, 22)          # the December files end here
+TODAY = D(2026, 12, 31)             # the day the answers are for
+LAST_DAY = D(2026, 12, 31)          # the December files end here
+FIRST_PACK_DAY = D(2026, 12, 22)    # where the pack of step 10-21 ended: no row up to this day may change (FROZEN)
+MONTH_START, MONTH_END = D(2026, 12, 1), D(2026, 12, 31)
+ADDED_ON_THE_FIRST = "first_day_coverage"   # the tag of the one row added on or before FIRST_PACK_DAY
+ACTIVE_DAYS = 45                    # finalysis.analytics.recurring: a series without a charge for longer has ended
+
+# What step 10-21's pack was, held here so that a change to this script cannot move it: a SHA-256 over the rows dated
+# up to FIRST_PACK_DAY (account, date, description, amount; sorted), their number, and a SHA-256 over the catch-up
+# folder (each file's path and SHA-256, in path order). Step 10-25 added rows after that day, and one on the 1st
+# (ADDED_ON_THE_FIRST), which this count leaves out; it changed none. The values are the lock's seed's: a run with
+# another seed (--seed, which the tests use to see that the seed matters) is not held to them.
+FROZEN = {"seed": 20261223, "rows": 192, "sha256": "384c2e66ec823602847c04737e4a0b2900109f10f1c7170f5d20e5f36a7fee69",
+          "catchUp": "d6d90b7a03d31497cf926f62a12710b48dd364d95637c1a0c0148d396fe0ee97"}
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 # slug, name, institution, type, last four
@@ -173,7 +187,9 @@ class Pack:
                     cents = low + (own.below(high - low + 1) + own.below(high - low + 1)) // 2
                     post = day
                     if lag:
-                        post = min(day + datetime.timedelta(days=own.pick([0, 0, 1, 2])), LAST_DAY)
+                        # A purchase of the first pack posts within it, as it did there.
+                        post = min(day + datetime.timedelta(days=own.pick([0, 0, 1, 2])),
+                                   FIRST_PACK_DAY if day <= FIRST_PACK_DAY else LAST_DAY)
                     self.add(account, day, text, -cents, category, post=post, bank=bank)
                 day += datetime.timedelta(days=1)
 
@@ -194,7 +210,8 @@ class Pack:
         self.add(APX, D(2026, 11, 14), "SAFEWAY #1234 ARLINGTON VA", -6718, "Groceries", post=D(2026, 11, 15),
                  bank="Groceries")
         self.add(APX, D(2026, 12, 15), "TRADER JOE S #662 ARLINGTON VA", -5231, "Groceries", bank="Groceries")
-        self.add(APX, LAST_DAY, "SHELL OIL 57442 ARLINGTON VA", -4412, "Transportation", bank="Gas/Automotive")
+        self.add(APX, D(2026, 12, 22), "SHELL OIL 57442 ARLINGTON VA", -4412, "Transportation",
+                 bank="Gas/Automotive")
         # The pharmacy, now and then: never a month apart three times running, or it would read as a subscription.
         for day in (D(2026, 10, 24), D(2026, 11, 16)):
             self.add(APX, day, "CVS/PHARMACY #04512 ARLINGTON VA", -rng.between(2100, 4400), "Health",
@@ -247,6 +264,17 @@ class Pack:
         self.add(APX, D(2026, 12, 10), "NORTHGATE SVCS 0092", -5840, NONE, bank="Services", tags=("vague",))
         self.add(APX, D(2026, 12, 19), "SQ *J M STUDIO", -4500, NONE, bank="Merchandise", tags=("vague",))
         self.receipts_for(large, grocery, pharmacy)
+        # The last week of the year (step 10-25): groceries for the holiday, last-minute presents, one of the toys
+        # returned, and a purchase that posts on the 31st, so the activity file runs to the month's last day. The
+        # amounts are modest on purpose: the week adds no alert to those of the first pack (build_key checks).
+        self.add(APX, D(2026, 12, 23), "SAFEWAY #1234 ARLINGTON VA", -4186, "Groceries", bank="Groceries",
+                 tags=("holiday_week",))
+        self.add(APX, D(2026, 12, 23), "TARGET 00023481 ARLINGTON VA", -5239, "Shopping", bank="Merchandise",
+                 tags=("holiday_week", "holiday_shopping"))
+        self.add(APX, D(2026, 12, 28), "TINKERTOWN TOYS #31 FAIRFAX VA REFUND", 4290, REFUNDS, bank="Merchandise",
+                 tags=("holiday_week", "holiday_return"))
+        self.add(APX, D(2026, 12, 30), "SHELL OIL 57442 ARLINGTON VA", -3867, "Transportation", post=MONTH_END,
+                 bank="Gas/Automotive", tags=("holiday_week",))
 
     def summit(self):
         rng = self.rng.fork("summit")
@@ -269,7 +297,7 @@ class Pack:
         self.add(SUM, D(2026, 12, 6), "UBER *TRIP", -1840, "Transportation", tags=("rideshare",))
         self.add(SUM, D(2026, 12, 13), "LYFT *RIDE", -2215, "Transportation", tags=("rideshare",))
         self.add(SUM, D(2026, 12, 20), "GIANT FOOD #0217 ARLINGTON VA", -5872, "Groceries")
-        self.add(SUM, LAST_DAY, "CHIPOTLE 2291", -1985, "Dining")
+        self.add(SUM, D(2026, 12, 22), "CHIPOTLE 2291", -1985, "Dining")
         # The same coffee twice on one day: the possible duplicate.
         for _ in range(2):
             self.add(SUM, D(2026, 12, 9), "SQ *BLUE BEAN CAFE 4412", -675, "Dining", tags=("duplicate",), exact=True)
@@ -277,6 +305,9 @@ class Pack:
         # checking to savings, to the cent: the second candidate deposit of step 10-16's rival case.
         self.add(SUM, D(2026, 12, 14), "COASTLINER RAIL", -25000, "Transportation", tags=("reversed",))
         self.add(SUM, D(2026, 12, 16), "COASTLINER RAIL REVERSAL", 25000, REFUNDS, tags=("reversal", "rival"))
+        # The last week of the year (step 10-25): dinner out on the 24th, and a ride home on the 31st.
+        self.add(SUM, D(2026, 12, 24), "TST* OLIVE & EMBER", -9480, "Dining", tags=("holiday_week",))
+        self.add(SUM, D(2026, 12, 31), "UBER *TRIP", -2890, "Transportation", tags=("holiday_week", "rideshare"))
 
     def store_card(self):
         opened = D(2026, 12, 3)
@@ -286,6 +317,8 @@ class Pack:
         self.add(NEW, D(2026, 12, 12), "MERIDIAN DEPT STORE #204 ARLINGTON VA", -14875, "Shopping",
                  tags=("holiday_shopping",))
         self.add(NEW, D(2026, 12, 19), "MERIDIAN.COM ONLINE ORDER", -8620, "Shopping", tags=("holiday_shopping",))
+        self.add(NEW, D(2026, 12, 26), "MERIDIAN DEPT STORE #204 ARLINGTON VA", -4680, "Shopping",
+                 tags=("holiday_week",))
 
     def card_payment(self, account, bank_day, card_day, cents, bank_text, card_text):
         self.add(CHK, bank_day, bank_text, -cents, "Transfer", True, tags=("card_payment",))
@@ -312,9 +345,11 @@ class Pack:
                      -(9400 + rng.between(0, 2600) + (1800 if month == 12 else 0)), "Utilities")
             self.add(CHK, D(2026, month, 22), "CITY OF ARLINGTON WATER UTIL PMT", -(4300 + rng.between(0, 1100)),
                      "Utilities")
-        # Every second Friday, as in edition 1. The payday of 2026-12-25 is paid early, before the holiday.
+        # Every second Friday, as in edition 1. The payday of 2026-12-25 is paid early, before the holiday. From the
+        # year's end the employer pays on the 15th and on the last day of the month: 2026-12-31 is the first of those
+        # (step 10-25). It is drawn last, so the paychecks before it are what they were.
         for day in (D(2026, 10, 2), D(2026, 10, 16), D(2026, 10, 30), D(2026, 11, 13), D(2026, 11, 27),
-                    D(2026, 12, 11), D(2026, 12, 22)):
+                    D(2026, 12, 11), D(2026, 12, 22), D(2026, 12, 31)):
             self.add(CHK, day, "BRIGHTWAY LOGISTICS PAYROLL PPD ID: 4419920113", pay(), "Income",
                      tags=("paycheck",) if day.month == 12 else ())
         self.add(CHK, D(2026, 12, 18), "BRIGHTWAY LOGISTICS PAYROLL YEAR-END BONUS PPD ID: 4419920113", 320000,
@@ -347,8 +382,12 @@ class Pack:
                           "SUMMIT CARD ONLINE PMT", "ONLINE PAYMENT - THANK YOU")
         self.card_payment(SUM, D(2026, 11, 25), D(2026, 11, 28), self.owed(SUM, D(2026, 10, 31)),
                           "SUMMIT CARD ONLINE PMT", "ONLINE PAYMENT - THANK YOU")
-        # Savings: the month's interest on the last day, as in edition 1. December's has not posted by the 22nd, so
-        # the December file's interest is a bonus-rate credit in mid-month.
+        # December's Summit payment (step 10-25): the 25th is a holiday, so it leaves checking on the 24th and
+        # reaches the card on the 28th.
+        self.card_payment(SUM, D(2026, 12, 24), D(2026, 12, 28), self.owed(SUM, D(2026, 11, 30)),
+                          "SUMMIT CARD ONLINE PMT", "ONLINE PAYMENT - THANK YOU")
+        # Savings: the month's interest on the last day, as in edition 1, and in December a bonus-rate credit in
+        # mid-month as well (the first pack's only interest, since it ended before the month did).
         balance = EDITION_END[SAV][1]
         for month, last in ((10, 31), (11, 30)):
             balance += sum(r.cents for r in self.rows if r.account == SAV and r.date.month == month)
@@ -357,6 +396,13 @@ class Pack:
             balance += interest
         self.add(SAV, D(2026, 12, 15), "INTEREST PAID RELATIONSHIP BONUS", 1500, "Interest",
                  tags=("savings_interest",))
+        # The one row step 10-25 added before FIRST_PACK_DAY (the owner's decision, plan section 31.2): savings had
+        # no row on the 1st, and a CSV file covers its first to its last printed date, so without one the account
+        # misses a day of December and the month is partial.
+        self.add(SAV, MONTH_START, "INTEREST PAID PRIOR PERIOD ADJUSTMENT", 37, "Interest", tags=(ADDED_ON_THE_FIRST,))
+        balance += sum(r.cents for r in self.rows if r.account == SAV and r.date.month == 12)
+        self.add(SAV, MONTH_END, "INTEREST PAYMENT", int(balance * 0.040 / 12 + 0.5), "Interest",
+                 tags=("savings_interest", "month_end_interest"))
 
     # ---- receipts
 
@@ -470,12 +516,13 @@ def statement_qfx(rows, start, end, opening):
 # (AccountMatch, backend). Checking, savings and the closed joint account share one CSV layout, and so do the Summit
 # card and the closed Crestline card, so those files are told apart by their names; Apex's layout is its own.
 DECEMBER_FILES = [
-    ("Northfield-Checking-x1001-2026-12-22.csv", CHK, "CSV", D(2026, 12, 1), LAST_DAY, "LAST_FOUR_IN_NAME"),
+    ("Northfield-Checking-x1001-2026-12-31.csv", CHK, "CSV", D(2026, 12, 1), LAST_DAY, "LAST_FOUR_IN_NAME"),
     ("Northfield Savings - Transaction History.csv", SAV, "CSV", D(2026, 12, 1), LAST_DAY, "ACCOUNT_NAME"),
     ("Apex_Statement_Closing_2026-12-14.csv", APX, "CSV", D(2026, 11, 15), D(2026, 12, 14), "CONTENT"),
-    ("Apex_RecentActivity_2026-12-22.csv", APX, "CSV", D(2026, 12, 15), LAST_DAY, "CONTENT"),
+    ("Apex_RecentActivity_2026-12-31.csv", APX, "CSV", D(2026, 12, 15), LAST_DAY, "CONTENT"),
     ("summit-card-3001-activity-2026-12.csv", SUM, "CSV", D(2026, 12, 1), LAST_DAY, "LAST_FOUR_IN_NAME"),
-    ("Meridian-Card-Activity.qfx", NEW, "QFX (OFX 2)", D(2026, 12, 3), LAST_DAY, "CONTENT"),
+    # The store card's export is asked for the whole month: its dates are the request's, not the first purchase's.
+    ("Meridian-Card-Activity.qfx", NEW, "QFX (OFX 2)", D(2026, 12, 1), LAST_DAY, "CONTENT"),
 ]
 SUGGESTED = {"LAST_FOUR_IN_NAME": "the last four digits in the file's name", "ACCOUNT_NAME": "the account's name "
              "in the file's name", "CONTENT": "the file's contents"}
@@ -787,6 +834,79 @@ def check_transfers(pack, history):
     return [p for p in pairs if p[0] in pack.rows], rival
 
 
+def december_gaps(entries):
+    """The days of December each account's statements leave out, as the app's CoverageMap counts them: a statement
+    covers its period, the period of a file imported on the Import tab is the one write() recorded (a CSV file's
+    first and last printed date, the QFX file's own dates), and a month is COMPLETE when every account expected in
+    it covers every one of its days. All five accounts are open, so all five are expected."""
+    gaps = {}
+    for account in ORDER:
+        covered = set()
+        for _, slug, _, start, end, _, _, _ in entries:
+            day = start
+            while slug == account and day <= end:
+                covered.add(day)
+                day += datetime.timedelta(days=1)
+        missing = [MONTH_START + datetime.timedelta(days=n) for n in range((MONTH_END - MONTH_START).days + 1)
+                   if MONTH_START + datetime.timedelta(days=n) not in covered]
+        if missing:
+            gaps[account] = missing
+    return gaps
+
+
+def check_frozen(pack, out):
+    """Step 10-21's pack is in this one unchanged: its rows up to FIRST_PACK_DAY, and the catch-up's bytes."""
+    kept = sorted("%s,%s,%s,%s" % (r.account, r.date, r.description, money(r.cents)) for r in pack.rows
+                  if r.date <= FIRST_PACK_DAY and ADDED_ON_THE_FIRST not in r.tags)
+    if len([r for r in pack.rows if ADDED_ON_THE_FIRST in r.tags]) != 1:
+        raise AssertionError("one row, and only one, is added on the first day")
+    if len(kept) != FROZEN["rows"] or hashlib.sha256(("\n".join(kept) + "\n").encode()).hexdigest() != FROZEN["sha256"]:
+        raise AssertionError("a row dated up to %s is not what the first pack had" % FIRST_PACK_DAY)
+    total = hashlib.sha256()
+    for folder, _, names in sorted(os.walk(os.path.join(out, "catch-up"))):
+        for name in sorted(names):
+            path = os.path.join(folder, name)
+            with open(path, "rb") as f:
+                body = hashlib.sha256(f.read()).hexdigest()
+            total.update(("%s %s\n" % (os.path.relpath(path, out).replace(os.sep, "/"), body)).encode())
+    if total.hexdigest() != FROZEN["catchUp"]:
+        raise AssertionError("the catch-up files are not what the first pack had")
+
+
+def check_last_week(pack, raised, first_packs_seed):
+    """What step 10-25 promised of the days after FIRST_PACK_DAY: no merchant the first pack did not have left for
+    Corgi or for review, one donation, one unusually large purchase, and no alert of a kind or subject the first
+    pack did not raise."""
+    unknown = lambda rows: {merchant_key(r.description) for r in rows if rule_category(r.description, r.cents) is None}
+    after = [r for r in pack.rows if r.date > FIRST_PACK_DAY or ADDED_ON_THE_FIRST in r.tags]
+    before = [r for r in pack.rows if r not in after]
+    if not unknown(after) <= unknown(before):
+        raise AssertionError("the last week has a merchant the rules do not know: %s"
+                             % sorted(unknown(after) - unknown(before)))
+    if any(r.category == NONE for r in after):
+        raise AssertionError("the last week has a row without a category")
+    if len([r for r in pack.rows if "DONATION" in r.description or "donation" in r.tags]) != 1:
+        raise AssertionError("the donation is not the only one")
+    kinds = sorted((a["type"], a["subject"]) for a in raised)
+    if first_packs_seed and kinds != sorted(ALERTS):
+        raise AssertionError("the alerts are not the first pack's eight: %s" % kinds)
+    for tag in ("holiday_week", "holiday_return", "month_end_interest"):
+        if not any(tag in r.tags for r in after):
+            raise AssertionError("the last week lacks " + tag)
+    if not any("paycheck" in r.tags and r.date == MONTH_END for r in after) \
+            or not any("card_payment" in r.tags for r in after):
+        raise AssertionError("the last week lacks its paycheck or its card payment")
+
+
+# The alerts of October to December, by kind and subject: the first pack's, which the last week leaves as they are.
+ALERTS = [
+    ("CATEGORY_SPIKE", "Dining"), ("CATEGORY_SPIKE", "Health"), ("CATEGORY_SPIKE", "Shopping"),
+    ("CATEGORY_SPIKE", "Transportation"), ("LARGE_TRANSACTION", "PIXELWORKS ELECTRONICS #118 ARLINGTON VA"),
+    ("POSSIBLE_DUPLICATE", "SQ *BLUE BEAN CAFE 4412"), ("RECURRING_PRICE_INCREASE", "NETFLIX.COM"),
+    ("NEW_RECURRING", "CINEMORA STREAMING"),
+]
+
+
 # ------------------------------------------------------------------------------------------------ the answer key
 
 CHECKLIST = [
@@ -858,6 +978,11 @@ def build_key(pack, entries, history, seed, edition_sha):
     raised = alerts(everything, (2026, 10), (2026, 12))
     pairs, rival = check_transfers(pack, history)
     check_list(december)
+    check_last_week(pack, raised, seed == FROZEN["seed"])
+    gaps = december_gaps(entries)
+    if gaps:
+        raise AssertionError("December is not a complete month: %s" % "; ".join(
+            "%s lacks %s" % (a, ", ".join(str(d) for d in days)) for a, days in gaps.items()))
 
     netflix = sorted((r for r in everything if r.description == "NETFLIX.COM"), key=lambda r: r.date)
     steps = [netflix[0]] + [b for a, b in zip(netflix, netflix[1:]) if a.cents != b.cents]
@@ -878,6 +1003,11 @@ def build_key(pack, entries, history, seed, edition_sha):
     cinemora = [r for r in pack.rows if r.description == "CINEMORA STREAMING"]
     nimbus = next(r for r in december if "new_subscription" in r.tags)
     nov, dec = groceries(lambda r: month_of(r.date) == (2026, 11)), groceries(in_december)
+    # A series is active while its account's last covered day is at most ACTIVE_DAYS after its last charge.
+    apex_covered = max(e[4] for e in entries if e[1] == APX)
+    spotify_quiet = (apex_covered - spotify.date).days
+    last_week = [r for r in december if r.date > FIRST_PACK_DAY]
+    added_first = next(r for r in december if ADDED_ON_THE_FIRST in r.tags)
 
     known, for_corgi, for_review = {}, {}, {}
     for r in december:
@@ -893,6 +1023,10 @@ def build_key(pack, entries, history, seed, edition_sha):
 
     expected = {
         "seed": seed, "edition2": edition_sha, "today": str(TODAY),
+        "decemberCoverage": "COMPLETE", "latestCompleteMonth": base.label(month_of(MONTH_END)),
+        "taxExport": {"year": 2026, "transactions": len(marked), "total": money(-sum(r.cents for r in marked))},
+        "recurringEnded": ["SPOTIFY USA"] if spotify_quiet > ACTIVE_DAYS else [],
+        "lastWeek": len(last_week),
         "files": [{"file": name, "account": account, "format": kind, "periodStart": str(start), "periodEnd": str(end),
                    "openingBalance": money(opening), "closingBalance": money(closing), "transactions": len(rows),
                    "moneyIn": money(sum(r.cents for r in rows if r.cents > 0)),
@@ -937,7 +1071,14 @@ def build_key(pack, entries, history, seed, edition_sha):
         "generator, not this file. `DecemberDemoPackTest` fails when the two differ, and `DecemberDemoImportTest` holds",
         "the figures below to what the app computes after the import. How to prepare a vault: [README.md](README.md).",
         "",
-        "Today is %s. The December files end on %s, so December is a partial month in the app." % (TODAY, LAST_DAY),
+        "Today is %s. The December files run to %s and cover every day of the month for every account, so December"
+        % (TODAY, LAST_DAY),
+        "is a complete month in the app, not \"December (partial)\". Of their %d transactions, %d are dated after %s,"
+        % (len(december), len(last_week), FIRST_PACK_DAY),
+        "where the pack ended before step 10-25. No transaction up to that day changed, and one was added: `%s`,"
+        % added_first.description,
+        "%s into the %s on %s, without which that account's file would begin on the 2nd." % (
+            usd(added_first.cents), NAMES[added_first.account], added_first.date),
         "",
         "**What the figures assume.** Every transaction has the category this key gives it (the generator's",
         "`answer-key.csv`), and the transfers are linked as listed. Right after the import, before Corgi runs, the",
@@ -987,10 +1128,20 @@ def build_key(pack, entries, history, seed, edition_sha):
         "The Apex statement file (closing 2026-12-14) holds the second half of November: November's figures are",
         "complete only once it is imported.",
         "",
+        "**A complete month.** The app calls a month complete when every account expected in it (every account from",
+        "its first statement on, unless it was closed earlier) has statements covering every day of the month, and",
+        "partial when a day is missing; a month none covers has no data. A statement covers its period, and a CSV",
+        "file imported on the Import tab covers its first to its last printed date and no more. So each account's",
+        "December files begin on the 1st (the Apex statement file, in November) and end on the 31st, the two Apex",
+        "files meet without a day between or in both, and the new card's file states %s to %s although" % (
+            next(e[3] for e in dec_files if e[1] == NEW), next(e[4] for e in dec_files if e[1] == NEW)),
+        "its first purchase is on %s. Leave one file out and December is partial again." % min(
+            r.date for r in december if r.account == NEW),
+        "",
         "## Totals",
         "",
     ]
-    lines += md_table(["", "October", "November", "December (to the 22nd)", "October to December"], [
+    lines += md_table(["", "October", "November", "December", "October to December"], [
         ["Income"] + [usd(t["income"]) for t in (oct_t, nov_t, dec_t, quarter)],
         ["Spending"] + [usd(-t["spending"]) for t in (oct_t, nov_t, dec_t, quarter)],
         ["Net"] + [usd(t["net"]) for t in (oct_t, nov_t, dec_t, quarter)],
@@ -998,9 +1149,9 @@ def build_key(pack, entries, history, seed, edition_sha):
     ])
     lines += ["", "Spending by category (refunds reduce spending, so they show as a negative line):", ""]
     categories = sorted(set(quarter["byCategory"]), key=lambda c: (c == "No category in the key", c == REFUNDS, c))
-    lines += md_table(["Category", "December", "October to December"],
-                      [[c, usd(-dec_t["byCategory"].get(c, 0)), usd(-quarter["byCategory"].get(c, 0))]
-                       for c in categories])
+    lines += md_table(["Category", "November", "December", "October to December"],
+                      [[c, usd(-nov_t["byCategory"].get(c, 0)), usd(-dec_t["byCategory"].get(c, 0)),
+                        usd(-quarter["byCategory"].get(c, 0))] for c in categories])
     lines += ["", "## Alerts", "",
               "What the five checks raise for October to December with their default settings, once the categories",
               "above are in place. The large purchase, the duplicate, the price increase and the Shopping spike need",
@@ -1050,9 +1201,12 @@ def build_key(pack, entries, history, seed, edition_sha):
     lines += md_table(["Charge", "What changes in December"], [
         ["NETFLIX.COM", "%s on %s, after %s since 2022-02: the price increase." % (
             usd(-increase.cents), increase.date, usd(-netflix[-2].cents))],
-        ["SPOTIFY USA", "No charge. The last one is %s on %s; it was due around 2026-12-12. No alert says so: the "
-                        "series stays active until 45 days pass without a charge." % (usd(-spotify.cents),
-                                                                                    spotify.date)],
+        ["SPOTIFY USA", "No charge. The last one is %s on %s; it was due around 2026-12-12. %s" % (
+            usd(-spotify.cents), spotify.date,
+            "The card's statements now run to %s, %d days after that charge and more than the %d a series may go "
+            "without one, so it is listed as ended. No alert says so." % (apex_covered, spotify_quiet, ACTIVE_DAYS)
+            if spotify_quiet > ACTIVE_DAYS else
+            "No alert says so: the series stays active until %d days pass without a charge." % ACTIVE_DAYS)],
         ["GOOGLE *Google One", "%s on 2026-12-20, as every month." % usd(299)],
         ["CINEMORA STREAMING", "%s on %s: its third monthly charge (the first was %s), so the new-recurring alert "
                                "is raised." % (usd(-cinemora[2].cents), cinemora[2].date, cinemora[0].date)],
@@ -1079,6 +1233,9 @@ def build_key(pack, entries, history, seed, edition_sha):
             (next(r for r in december if "pharmacy" in r.tags), "Medical"),
             (next(r for r in december if "vehicle_registration" in r.tags), "Taxes paid, or Other"))])
     lines += ["", "The app never decides what is deductible; the types are the user's choice.", "",
+              "**The 2026 export.** With the donation marked as a charitable donation and nothing else marked, "
+              "Transactions → Export for 2026",
+              "holds %d transaction and a total of %s." % (len(marked), usd(-sum(r.cents for r in marked))), "",
               "## Receipts", "",
               "Drawn into `sample-data/demo-december/receipts/` (README.md has the command).", ""]
     lines += md_table(["File", "Attach to", "Account", "Date", "Amount", "Look for"], [
@@ -1089,11 +1246,11 @@ def build_key(pack, entries, history, seed, edition_sha):
     lines += ["", "## Questions for Corgi", ""]
     answers = [
         ("How much did I spend this month?", "`get_month_totals`",
-         "%s in December so far (income %s, net %s). The month is partial: the statements end on %s." % (
+         "%s in December (income %s, net %s). The month is complete: every account's statements run to %s." % (
              usd(-dec_t["spending"]), usd(dec_t["income"]), usd(dec_t["net"]), LAST_DAY)),
         ("What did I spend on groceries this month compared with last month?", "`compare_periods` (or "
          "`get_category_totals` for both months)",
-         "%s in December so far against %s in November: %s %s (%s%%)." % (
+         "%s in December against %s in November: %s %s (%s%%)." % (
              usd(dec), usd(nov), usd(abs(dec - nov)), "more" if dec > nov else "less", percent(dec - nov, nov))),
         ("Which subscription went up?", "`get_alerts` (or `get_recurring_charges`)",
          "Netflix: %s to %s on %s, %s more (%s%%)." % (
@@ -1160,6 +1317,8 @@ def main():
     history, edition_sha = edition_2()
     pack = Pack(seed).generate()
     entries = write(pack, args.out)
+    if seed == FROZEN["seed"]:
+        check_frozen(pack, args.out)
     key, expected = build_key(pack, entries, history, seed, edition_sha)
     put(args.out, "expected.json", json.dumps(expected, indent=1, sort_keys=True) + "\n")
     checksum = digest(args.out)

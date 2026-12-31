@@ -15,8 +15,14 @@ import com.finalysis.alert.AlertDetails;
 import com.finalysis.alert.AlertQueryService;
 import com.finalysis.analytics.CategoryTotalsResponse;
 import com.finalysis.analytics.CategoryTotalsService;
+import com.finalysis.analytics.CoverageService;
+import com.finalysis.analytics.MonthFlagType;
 import com.finalysis.analytics.MonthTotals;
 import com.finalysis.analytics.MonthlyTotalsService;
+import com.finalysis.analytics.RecurringCharge;
+import com.finalysis.analytics.RecurringChargesService;
+import com.finalysis.analytics.RecurringStatus;
+import com.finalysis.analytics.RecurringStatusFilter;
 import com.finalysis.analytics.SampleDataImport;
 import com.finalysis.analytics.TxnBucket;
 import com.finalysis.analytics.YearlyTotalsResponse;
@@ -26,6 +32,7 @@ import com.finalysis.support.DecemberDemoPack;
 import com.finalysis.support.ImportTestSupport;
 import com.finalysis.support.IntegrationTest;
 import com.finalysis.support.SampleEdition2;
+import com.finalysis.tax.TaxExportService;
 import com.finalysis.tax.TaxFilter;
 import com.finalysis.tax.TaxMarkService;
 import com.finalysis.tax.TaxType;
@@ -56,7 +63,8 @@ import tools.jackson.databind.json.JsonMapper;
  * December files as the Import tab's batch sends them (the file and nothing else, by account and period, the new
  * card's account created first). Held to the generator's answer key: every statement's balances, what the rules
  * categorize and what they leave, the transfer pairs and the one rival, the alerts, the totals and the answers to
- * the key's questions. No model is called.
+ * the key's questions. Since step 10-25 (§31) December is a complete month by the app's own rule, the subscription
+ * that stopped is listed as ended, and the year's tax export is the key's. No model is called.
  */
 @IntegrationTest
 @AutoConfigureMockMvc
@@ -79,11 +87,15 @@ class DecemberDemoImportTest {
     private final Redactor redactor;
     private final OutboundPayloadGuard guard;
     private final RedactionContextQuery contextQuery;
+    private final CoverageService coverage;
+    private final RecurringChargesService recurring;
+    private final TaxExportService taxExport;
 
     DecemberDemoImportTest(MockMvc mockMvc, AccountRepository accounts, JdbcTemplate jdbc, JsonMapper jsonMapper,
                            AlertQueryService alerts, MonthlyTotalsService monthly, CategoryTotalsService categories,
                            YearlyTotalsService yearly, TaxMarkService taxMarks, CompetingCandidateQuery competing,
-                           Redactor redactor, OutboundPayloadGuard guard, RedactionContextQuery contextQuery) {
+                           Redactor redactor, OutboundPayloadGuard guard, RedactionContextQuery contextQuery,
+                           CoverageService coverage, RecurringChargesService recurring, TaxExportService taxExport) {
         this.mockMvc = mockMvc;
         this.jsonMapper = jsonMapper;
         this.support = new ImportTestSupport(mockMvc, accounts, jdbc);
@@ -98,6 +110,9 @@ class DecemberDemoImportTest {
         this.redactor = redactor;
         this.guard = guard;
         this.contextQuery = contextQuery;
+        this.coverage = coverage;
+        this.recurring = recurring;
+        this.taxExport = taxExport;
     }
 
     @BeforeEach
@@ -204,7 +219,39 @@ class DecemberDemoImportTest {
 
         alertsAreTheKeys(expected);
         totalsAreTheKeys(expected);
+        recurringChargesAreTheKeys(expected, accounts);
         answersAreTheKeys(expected.get("answers"), accounts);
+        theYearsTaxExportIsTheKeys(expected.get("taxExport"));
+    }
+
+    /**
+     * The card's statements run to the 31st, more than 45 days after the last charge of the subscription that
+     * stopped: it is listed as ended, and the others charged in December stay active.
+     */
+    private void recurringChargesAreTheKeys(JsonNode expected, Map<String, Long> accounts) {
+        List<RecurringCharge> series = recurring.recurring(Optional.of(accounts.get("apex-visa")),
+                RecurringStatusFilter.ALL, 100).items();
+        for (JsonNode ended : expected.get("recurringEnded")) {
+            String name = ended.stringValue().split(" ")[0];
+            assertThat(series).filteredOn(c -> c.merchant().toUpperCase().contains(name)).as(name)
+                    .isNotEmpty().allMatch(c -> c.status() == RecurringStatus.ENDED);
+        }
+        assertThat(expected.get("recurringEnded")).hasSize(1);
+        for (String name : List.of("NETFLIX", "GOOGLE", "CINEMORA")) {
+            assertThat(series).filteredOn(c -> c.merchant().toUpperCase().contains(name)
+                    && c.lastDate().getYear() == 2026 && c.lastDate().getMonthValue() == 12).as(name)
+                    .isNotEmpty().allMatch(c -> c.status() == RecurringStatus.ACTIVE);
+        }
+    }
+
+    /** After the donation is marked (the last of the answers): the 2026 export holds it and nothing else. */
+    private void theYearsTaxExportIsTheKeys(JsonNode key) {
+        List<String> lines = taxExport.csv(key.get("year").intValue()).lines().toList();
+        List<String> rows = lines.stream().filter(line -> line.startsWith(key.get("year").intValue() + "-")).toList();
+        assertThat(rows).hasSize(key.get("transactions").intValue());
+        assertThat(rows).allMatch(row -> row.contains(",-" + key.get("total").stringValue() + ","));
+        assertThat(lines.stream().filter(line -> !rows.contains(line) && line.contains(key.get("total").stringValue())))
+                .as("the export's totals carry the key's total: %s", lines).isNotEmpty();
     }
 
     private void transfersLinkAsTheKeySays(JsonNode expected, List<String[]> key, Map<String, Long> accounts) {
@@ -302,8 +349,14 @@ class DecemberDemoImportTest {
         }
         assertThat(income).isEqualByComparingTo(text(expected.get("quarter"), "income"));
         assertThat(spending).isEqualByComparingTo(text(expected.get("quarter"), "spending"));
-        // December is partial, and the months before it complete once the Apex statement file is in.
-        assertThat(months).extracting(m -> m.coverage().name()).containsExactly("COMPLETE", "COMPLETE", "PARTIAL");
+        // December is a complete month (step 10-25): every account's files cover every day of it. The months
+        // before it are complete once the Apex statement file is in.
+        assertThat(months).extracting(m -> m.coverage().name()).containsExactly("COMPLETE", "COMPLETE", "COMPLETE");
+        assertThat(months.getLast().dataQuality().flags()).as("no account misses a day of December")
+                .noneMatch(flag -> flag.type() == MonthFlagType.PARTIAL_COVERAGE);
+        assertThat(coverage.months().latestCompleteMonth()).hasToString(expected.get("latestCompleteMonth")
+                .stringValue());
+        assertThat(expected.get("decemberCoverage").stringValue()).isEqualTo("COMPLETE");
 
         CategoryTotalsResponse december = categories.categories(Optional.of(YearMonth.of(2026, 12)),
                 Optional.of(YearMonth.of(2026, 12)), Optional.empty(), Optional.empty(), false);

@@ -571,6 +571,7 @@ Recorded so they aren't lost; none is in Phase 10.
 | **10-22** | Transactions: Export menu and More filters (§28, **built**): the year's tax export moves from two links under the filters to an "Export" menu on the heading row, and the tax, receipts and receipt-words filters into a "More filters" panel, so the list starts on the first screen | `frontend/` only: `TransactionsPage.tsx`, `components/transactions/ExportMenu.tsx`, `index.css`, their tests and layout checks | review | $0 | none changed (no version bump) |
 | **10-23** | Length limits per path (§29, **built**): Sonnet 4.6 on Cloud gets 24,000 input tokens a call, 80,000 a turn and a turn cost limit of $0.30; the Self-hosted and Local paths and every other Cloud model keep 13,000, 40,000 and $0.15 | `chat` (`ChatProperties.on`, the loop, the summaries, the startup check, the usage API), `application.yml` | review; the eval rerun when the owner asks | $0 | AI-05 note; v1.102 |
 | **10-24** | "Back to conversation" after following a citation (§30, **built**): a page a chat citation opened shows a link above its title that returns to the conversation at that answer; the origin is the conversation id and turn number in the address | `frontend/` only: `citationOrigin.ts`, `shell/BackToConversation.tsx`, `shell/Layout.tsx`, `components/chat/ChatTurnView.tsx`, `pages/ChatPage.tsx`, `index.css`, their tests and layout checks | review | $0 | UI-04 note; v1.103 |
+| **10-25** | December demo pack covers the whole month (§31, **built**): the six December files run to 2026-12-31 and load as a complete month; the rows to the 22nd and the catch-up unchanged; the answer key regenerated | `scripts/gen-demo-pack.py`, `sample-data/demo-december.lock`, `docs/demo/`, the pack's two test classes | review | $0 | QA-01 note; v1.104 |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -4950,3 +4951,127 @@ control. An answer's `[n]` markers are anchors to its own citation list.
 - **Builds.** No backend file changed: `npm test` and `npm run test:layout` only, one after the other under one
   wake lock. Unit: 473 of 473 (462 before; eleven added). Layout: 235 passed and 1
   skipped (221 before; seven tests at two widths). Both exit codes 0, first run.
+
+## 31. 10-25: December demo pack covers the whole month (2026-12-31; built the same day)
+
+**Source.** The owner's brief of 2026-12-31: the pack of step 10-21 (§27) ends on 2026-12-22, so the app shows
+"December (partial)"; the recording is to be made on a full month.
+
+**What stays.** Every line of product code. Edition 1's files, edition 2's generator, lock and checksum, the
+catch-up files (byte for byte), `Edition1ToolResultsTest`. Every transaction of the first pack dated up to
+2026-12-22: date, description, amount and account. No prompt, tool definition or tool result. No live AI call.
+
+### 31.1 The rule for "(partial)"
+
+The month picker marks a month "(partial)" when `GET /api/analytics/coverage/months` gives it `PARTIAL`, which is
+`CoverageMap.status` (phase-5.md §1.6): a month is `COMPLETE` when every account expected in it covers every day of
+the month, `PARTIAL` when a day is missing, `NONE` when no account covers any day. An account is expected from the
+first day of its earliest statement to the household's last covered day (or its `closed_on`, if earlier). A
+statement covers its period, `period_start` to `period_end`, merged per account. The period is the file's own for
+OFX and QFX (`DTSTART`, `DTEND`); for a CSV file it is the earliest to the latest printed date, unless the request
+sends `periodStart` and `periodEnd`, and the Import tab sends neither. The month an account starts in needs every
+day too: a first statement that begins on the 3rd leaves two days out.
+
+So the pack of §27 was partial for three reasons, not one: its files ended on the 22nd; the savings file's first
+row was on the 2nd; and the new card's QFX file stated 2026-12-03 as its start.
+
+### 31.2 What was decided before any row changed
+
+The brief allows rows after the 22nd only, and asks for a complete month. For savings the two cannot both hold: its
+November statement ends on 11-30 (the catch-up, which may not change), its December file's first row is the
+transfer of 12-02, and the Import tab cannot be told a period. Three ways out were put to the owner: one new row on
+the 1st; a month that stays partial; or a product change (the batch import sending a period), which is another
+step. **The owner chose the row**: `INTEREST PAID PRIOR PERIOD ADJUSTMENT`, 0.37 into savings on 2026-12-01, which
+the seed rules categorize as Interest. It is the only row added on or before the 22nd, tagged `first_day_coverage`,
+and the checks of §31.4 count it apart. The savings file's printed running balances are higher by 0.37 from the
+first row on; its rows of the first pack are otherwise what they were.
+
+Two things needed no row. The new card's file now states 2026-12-01 to 2026-12-31 (an export asked for the month),
+with its first purchase still on the 3rd. And a purchase of the first pack keeps the post date it had there: the
+generator's "posts at the latest on the last day" still means the 22nd for a purchase dated up to the 22nd.
+
+### 31.3 The pack as built
+
+Six files, five accounts, as before; 127 December transactions (98 before), 221 with the catch-up (192).
+
+| File | Period | Transactions (before) | Balance check |
+|---|---|---|---|
+| `Northfield-Checking-x1001-2026-12-31.csv` (was `…-2026-12-22.csv`) | 12-01 to 12-31 | 18 (16) | passes: closing 20,584.13 |
+| `Northfield Savings - Transaction History.csv` | 12-01 to 12-31 | 5 (3) | passes: closing 13,085.14 |
+| `Apex_Statement_Closing_2026-12-14.csv` | 11-15 to 12-14 | 27 (27), byte for byte the first pack's | unverified |
+| `Apex_RecentActivity_2026-12-31.csv` (was `…-2026-12-22.csv`) | 12-15 to 12-31 | 18 (11) | unverified |
+| `summit-card-3001-activity-2026-12.csv` | 12-01 to 12-31 | 54 (37) | unverified |
+| `Meridian-Card-Activity.qfx` | 12-01 to 12-31 | 5 (4) | unverified |
+
+The 28 rows after the 22nd:
+
+- **Checking (2):** the Summit card's payment, 555.50 on the 24th (the 25th is a holiday), and a paycheck on the
+  31st. The paycheck is off the every-second-Friday cadence (the next Friday payday is 2027-01-08); the generator
+  has the employer move to the 15th and the last day of the month from the year's end. It is drawn last from the
+  bank's random stream, so the paychecks before it are unchanged.
+- **Savings (1):** the month's interest on the 31st, 43.47, computed as October's and November's are.
+- **Apex (7):** three the weekly habits draw (their streams continue past the 22nd, so the days before are
+  unchanged) and four written out: groceries and a last present on the 23rd, a refund of 42.90 from the toy shop
+  on the 28th (part of the purchase of 12-04), and fuel bought on the 30th that posts on the 31st.
+- **Summit (17):** fourteen from the habits, a dinner on the 24th, a ride on the 31st, and the payment arriving on
+  the 28th: the transfer pair with checking, four days apart.
+- **Meridian (1):** a purchase on the 26th.
+
+No row of the last week is without a category in the key, and none is from a merchant the rules or the first
+pack's "Left for Corgi" list did not already have. The usual bills (rent on the 1st, wireless on the 15th, power on
+the 18th, water on the 22nd) all fall before the 23rd; the one bill due in the last week is the Summit payment.
+
+**What the pack demonstrates, as before:** the 2,149.99 purchase and its alert (the only unusually large one), the
+coffee twice on the 9th, Netflix 15.49 to 17.99, Cinemora's third charge, the rival, the donation of 150.00 (the
+only one), the two bank files reconciling and the four card files unverified. The eight alerts are the same eight
+by kind and subject; three of the four spikes observe more (Dining 1,105.18, Shopping 3,824.53, Transportation
+611.90). The written-out groceries are kept modest so that Groceries does not become a fifth spike: 626.01 against
+a threshold of 646.53.
+
+**What changed in what it demonstrates:**
+
+- **Spotify is listed as ended.** Its last charge is 2026-11-12; the Apex card's statements now run to 12-31, 49
+  days later, and a series is active for 45 (`finalysis.analytics.recurring`). The first pack ended 40 days after
+  the charge, so it was still active there. No alert says so, as before.
+- **Groceries in December are above November's** (626.01 against 477.17), where the first pack's 22 days were
+  below it.
+- **Transfer pairs:** ten (nine before), the tenth the Summit payment.
+- **Merchants.** The brief speaks of "the six merchants left for review"; the key has ten left for Corgi and three
+  expected to stay in review, as the first pack's did. Neither list changed.
+
+### 31.4 The generator, the key and the tests
+
+`scripts/gen-demo-pack.py` holds the first pack in two checksums (`FROZEN`): its 192 rows up to the 22nd (account,
+date, description, amount) and its catch-up folder. It stops if either moves, if December has a day some account
+does not cover (`december_gaps`, the app's rule read from the files' periods), if the alerts are not the first
+pack's eight, if the last week brings a merchant the rules do not know that the first pack did not have, or if
+there is a second donation. The same seed gives the same bytes; the lock's checksum is new.
+
+The answer key (`docs/demo/december-answer-key.md`, written by `--write-lock`, for 2026-12-31) gains: the rule for
+a complete month; November beside December in the category table; Spotify's status; the 2026 tax export (one
+transaction, 150.00, once the donation is marked). `expected.json` carries the same for the tests
+(`decemberCoverage`, `latestCompleteMonth`, `recurringEnded`, `taxExport`, `lastWeek`).
+
+| Class | Holds, new in this step |
+|---|---|
+| `DecemberDemoPackTest` (fast) | the rows to the 22nd are the first pack's by checksum, with the one added row named; the catch-up files by checksum; two runs give the same files byte for byte; every account's December files cover every day of the month once, the Apex pair meeting on the 14th and 15th; the file names; the last week's refund, interest, paycheck and card payment; one donation, one large purchase; no new merchant left for Corgi |
+| `DecemberDemoImportTest` (slow) | October, November and December `COMPLETE`, no partial-coverage flag on December, the latest complete month 2026-12 (`CoverageService`); Spotify `ENDED` and Netflix, Google One and Cinemora `ACTIVE`; the 2026 tax export holds the donation and the key's total. As before: both bank files pass the balance check to the key's closing balances, the other four are unverified, and the alerts, links, totals and answers are the key's |
+
+`DecemberDemoReceiptsTest` is unchanged and passes; the three receipts' transactions are in the Apex statement
+file, which did not change by a byte.
+
+### 31.5 Not done
+
+- **Corgi's answers are not measured,** as in §27.7. The key's answers are for 2026-12-31; in January "this month"
+  is another month.
+- **A vault that holds the first pack's six files** cannot take the new ones on top (the periods overlap and the
+  import is flagged for review): delete those six statements first, or start a new vault. `docs/demo/README.md`
+  says so.
+- **The Import tab still cannot be told a CSV file's period.** A month is complete only when each CSV file has a
+  row on its first and last day; the Dec 1 row of §31.2 is what that costs here.
+- **Builds.** No product code changed, so by the brief: the demo pack's test classes with `Edition1ToolResultsTest`
+  and `SampleDataLoaderScriptTest` (29 tests), then the fast build (4,063 tests, 1 skipped), one after the other
+  under one wake lock; no frontend suite, no full build. The first pair of runs failed in one test, the same in
+  both: `DecemberDemoPackTest`'s run with `--seed 7` met the generator's new check of the first pack's rows, which
+  can hold only for the lock's seed. The check now applies to that seed alone; the pack's bytes did not change.
+  Second pair: both exit codes 0. `Edition1ToolResultsTest` passed with `PINNED` untouched.
