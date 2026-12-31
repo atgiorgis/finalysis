@@ -3,6 +3,7 @@ import { cleanup, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { alertHref, drillHref, seriesHref } from '../citationLinks'
+import { withOrigin } from '../citationOrigin'
 import {
   conversation,
   conversations,
@@ -109,7 +110,7 @@ test('every link comes from a citation object, none from the answer’s text', a
     alertHref({ kind: 'ALERT', marker: 3, alertKey: SAFEWAY.key, type: 'POSSIBLE_DUPLICATE', month: SAFEWAY.month, txns: [] }),
     seriesHref({ kind: 'SERIES', marker: 4, accountId: 3, merchant: 'SPOTIFY USA', drillDown: spotifyDrill }),
     drillHref(spotifyDrill, 'SPOTIFY USA: its charges'),
-  ])
+  ].map((href) => (href.startsWith('#') ? href : withOrigin(href, '7-1'))))
   expect(hrefs.some((h) => h?.includes('evil'))).toBe(false)
 })
 
@@ -126,12 +127,12 @@ test('each citation kind opens its target', async () => {
   ])
   expect(within(citations[1]).getByRole('link')).toHaveAttribute(
     'href',
-    `/drill?month=2026-09&bucket=EXPENSE&categoryId=${groceriesDrill.params.categoryId}&label=Groceries+spending+%C2%B7+September+2026&expect=-477.94`,
+    `/drill?month=2026-09&bucket=EXPENSE&categoryId=${groceriesDrill.params.categoryId}&label=Groceries+spending+%C2%B7+September+2026&expect=-477.94&chat=7-1`,
   )
   expect(within(citations[2]).getByRole('link').getAttribute('href')).toMatch(
-    /^\/alerts\?month=2026-06&key=possible-duplicate\.2026-06\./,
+    /^\/alerts\?month=2026-06&key=possible-duplicate\.2026-06\.[^&]*&chat=7-1$/,
   )
-  expect(within(citations[3]).getAllByRole('link')[0]).toHaveAttribute('href', '/recurring?series=3%3ASPOTIFY+USA')
+  expect(within(citations[3]).getAllByRole('link')[0]).toHaveAttribute('href', '/recurring?series=3%3ASPOTIFY+USA&chat=7-1')
 
   await user.click(within(citations[0]).getByRole('button'))
   expect(location()).toBe(`/chat/7?txn=${fixtures.transactionDetail.id}`)
@@ -178,11 +179,11 @@ test('a cited total links only its parts that have transactions, and numbers the
   ])
   expect(within(citations[0]).getByRole('link')).toHaveAttribute(
     'href',
-    drillHref(part('EXPENSE', 232), 'Groceries · 2019'),
+    withOrigin(drillHref(part('EXPENSE', 232), 'Groceries · 2019'), '7-1'),
   )
   expect(within(citations[1]).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
-    drillHref(part('REFUND', 3), 'Dining · 2019'),
-    drillHref(part('EXPENSE', 140), 'Dining · 2019'),
+    withOrigin(drillHref(part('REFUND', 3), 'Dining · 2019'), '7-1'),
+    withOrigin(drillHref(part('EXPENSE', 140), 'Dining · 2019'), '7-1'),
   ])
   expect(within(citations[3]).queryByRole('link')).not.toBeInTheDocument()
 })

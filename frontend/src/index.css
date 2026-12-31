@@ -358,6 +358,19 @@
 
 /* ---- pages: one type scale, 16 px cards, 10 px controls ---- */
 
+/* "← Back to conversation" above a page a chat citation opened (step 10-24): one line, a full touch target. */
+.back-to-conversation {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-1);
+}
+
+.back-to-conversation a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--touch-target);
+  font-weight: 600;
+}
+
 .page h1 {
   margin: 0 0 var(--space-3);
   font-size: 1.75rem;
@@ -1588,6 +1601,15 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--touch-target);
+}
+
+/* An answer the page scrolls to on the way back from a citation: clear of the sticky top bar, its question in view. */
+.chat-answer-row[id] {
+  scroll-margin-top: 10rem;
+}
+
+.chat-answer-row[tabindex='-1']:focus {
+  outline: none;
 }
 
 .chat-conversation-head {

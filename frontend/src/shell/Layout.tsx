@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import CorgiBanner from './CorgiBanner'
+import BackToConversation from './BackToConversation'
 import { useShellData } from './ShellData'
 import Sidebar from './Sidebar'
 import TopBar from './TopBar'
@@ -34,6 +35,7 @@ export default function Layout() {
       <main className="app-main">
         {error && <p className="error">Backend unreachable: {error}</p>}
         {!error && loading && <p>Connecting to backend…</p>}
+        {!error && !loading && <BackToConversation />}
         {!error && !loading && <Outlet />}
       </main>
       {!error && !loading && <TxnSheet />}

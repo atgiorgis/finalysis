@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   ApiProblem,
   askTurn,
@@ -15,6 +15,7 @@ import {
 } from '../api'
 import ChatTurnView, { PendingTurn, type TurnEntry } from '../components/chat/ChatTurnView'
 import CorgiAvatar from '../components/chat/CorgiAvatar'
+import { originValue } from '../citationOrigin'
 import { AI_NAME, CHAT_TAGLINE, SELF_HOSTED_COST, costText, isOff, offText, pathBadge, serverCostText } from '../corgi'
 import { formatCost, formatCount, formatDate, formatMoney } from '../format'
 import { useDataVersion, useShellData } from '../shell/ShellData'
@@ -63,6 +64,7 @@ function fromStored(conversationId: number, t: StoredTurn): TurnEntry {
     limitHit: t.limitHit,
     usage: t.usage,
     grounding: t.grounding,
+    origin: originValue(conversationId, t.turn),
   }
 }
 
@@ -76,6 +78,7 @@ function fromTurn(question: string, t: ChatTurn): TurnEntry {
     limitHit: t.limitHit,
     usage: t.usage,
     grounding: t.grounding ?? null,
+    origin: originValue(t.conversationId, t.turn),
   }
 }
 
@@ -177,6 +180,7 @@ function CorgiHeader({ ai }: { ai: AiStatus | undefined }) {
 export default function ChatPage() {
   const { id: idParam } = useParams()
   const navigate = useNavigate()
+  const { hash, key: arrival } = useLocation()
   const { status } = useShellData()
   const { version } = useDataVersion()
   const id = idParam && /^\d{1,18}$/.test(idParam) ? idParam : null
@@ -232,6 +236,21 @@ export default function ChatPage() {
       live = false
     }
   }, [id])
+
+  // Arriving at `#answer-…` ("← Back to conversation", step 10-24): once its turns are read, show that answer and move
+  // focus to it. Once per arrival, so a question asked afterwards doesn't pull the page back up.
+  const shown = useRef<string | null>(null)
+  useEffect(() => {
+    if (!hash.startsWith('#answer-') || shown.current === arrival) {
+      return
+    }
+    const answer = document.getElementById(hash.slice(1))
+    if (answer) {
+      shown.current = arrival
+      answer.focus({ preventScroll: true })
+      answer.scrollIntoView?.({ block: 'start' })
+    }
+  }, [hash, arrival, entries])
 
   async function ask(e: FormEvent) {
     e.preventDefault()

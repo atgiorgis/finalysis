@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { AiStatus, AnswerSource, Citation, ChatGrounding, ChatUsage, LimitHit } from '../../api'
 import { alertHref, drillHref, seriesHref } from '../../citationLinks'
+import { answerAnchor, withOrigin } from '../../citationOrigin'
 import { answerParts, stripEmphasis } from '../../chatText'
 import { AI_NAME, turnCostText } from '../../corgi'
 import { formatDate, formatMoney, formatMonth } from '../../format'
@@ -29,6 +30,8 @@ export interface TurnEntry {
   limitHit: LimitHit | null
   usage: ChatUsage | null
   grounding: ChatGrounding | null
+  /** The conversation and turn of a stored answer (`originValue`): what its citations' links carry, to lead back. */
+  origin?: string
   /** A request that failed before an answer: said in place of one. */
   error?: string
 }
@@ -53,7 +56,7 @@ function Answer({ entry }: { entry: TurnEntry }) {
   )
 }
 
-function CitationItem({ citation }: { citation: Citation }) {
+function CitationItem({ citation, origin }: { citation: Citation; origin: string | undefined }) {
   const { open } = useTxnSheet()
   switch (citation.kind) {
     case 'TRANSACTION': {
@@ -80,7 +83,7 @@ function CitationItem({ citation }: { citation: Citation }) {
           {parts.map((d, i) => (
             <span key={i}>
               {' · '}
-              <Link to={drillHref(d, citation.label)}>
+              <Link to={withOrigin(drillHref(d, citation.label), origin)}>
                 {d.count === 1 ? 'its transaction' : `its ${d.count} transactions`}
                 {parts.length > 1 && ` (part ${i + 1} of ${parts.length})`}
               </Link>
@@ -91,16 +94,16 @@ function CitationItem({ citation }: { citation: Citation }) {
     }
     case 'ALERT':
       return (
-        <Link to={alertHref(citation)}>
+        <Link to={withOrigin(alertHref(citation), origin)}>
           {ALERT_LABELS[citation.type]} alert · {formatMonth(citation.month)}
         </Link>
       )
     case 'SERIES':
       return (
         <span>
-          <Link to={seriesHref(citation)}>{citation.merchant}: recurring charges</Link>
+          <Link to={withOrigin(seriesHref(citation), origin)}>{citation.merchant}: recurring charges</Link>
           {' · '}
-          <Link to={drillHref(citation.drillDown, `${citation.merchant}: its charges`)}>its charges</Link>
+          <Link to={withOrigin(drillHref(citation.drillDown, `${citation.merchant}: its charges`), origin)}>its charges</Link>
         </span>
       )
   }
@@ -133,7 +136,7 @@ export default function ChatTurnView({ entry }: { entry: TurnEntry }) {
         <p className="chat-error">This question failed: the AI service didn’t answer.</p>
       )}
       {entry.answer !== null && !entry.error && (
-        <div className="chat-answer-row">
+        <div className="chat-answer-row" id={entry.origin && answerAnchor(entry.origin)} tabIndex={entry.origin ? -1 : undefined}>
           <CorgiAvatar />
           <div className="chat-answer-body">
             <p className="chat-speaker">{AI_NAME}</p>
@@ -153,7 +156,7 @@ export default function ChatTurnView({ entry }: { entry: TurnEntry }) {
                     .sort((a, b) => a.marker - b.marker)
                     .map((c) => (
                       <li key={c.marker} id={anchor(entry.key, c.marker)} value={c.marker}>
-                        <CitationItem citation={c} />
+                        <CitationItem citation={c} origin={entry.origin} />
                       </li>
                     ))}
                 </ol>

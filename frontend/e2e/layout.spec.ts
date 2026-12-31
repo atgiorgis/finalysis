@@ -11,6 +11,7 @@ import {
   usageFixture,
 } from '../src/test/fixtures'
 import { mockApi, withStatus } from './mockApi'
+import { conversation } from '../src/test/chatFixtures'
 import { NAME_REST, PRODUCT_NAME, SHORT_NAME } from '../src/brand'
 
 /**
@@ -1308,3 +1309,87 @@ for (const marked of [3, 0]) {
     await expect(button).toBeFocused()
   })
 }
+
+// ---- step 10-24: "← Back to conversation" on a page a chat citation opened ----
+
+/** Each citation target, with the state that makes its title longest. */
+const CITED = [
+  {
+    name: 'a total’s transactions',
+    path: `/drill?month=2026-09&bucket=EXPENSE&categoryId=${GROCERIES}&label=${encodeURIComponent('Groceries spending · September 2026, with a label long enough to wrap twice')}&expect=-477.94&chat=7-1`,
+    ready: 'add up to',
+  },
+  { name: 'an alert', path: '/alerts?month=2026-09&chat=7-1', ready: 'Why this alert' },
+  { name: 'a series', path: '/recurring?series=3%3ASPOTIFY+USA&chat=7-1', ready: 'See its charges' },
+]
+
+for (const theme of ['dark', 'light'] as const) {
+  for (const cited of CITED) {
+    test(`back to conversation: above the title of ${cited.name}, the title still on the first screen (${theme})`, async ({ page }, info) => {
+      await page.addInitScript((t) => localStorage.setItem('finalysis.theme', t), theme)
+      await mockApi(page)
+      await page.goto(cited.path)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await expect(page.getByText(cited.ready, { exact: false }).first()).toBeVisible()
+
+      const back = page.getByRole('link', { name: 'Back to conversation' })
+      await expect(back).toBeVisible()
+      await expect(back).toHaveAttribute('href', '/chat/7#answer-7-1')
+      const link = (await back.boundingBox())!
+      const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!
+      const bar = (await page.locator('.top-bar').boundingBox())!
+      const view = page.viewportSize()!
+      expect(link.y, 'under the top bar').toBeGreaterThanOrEqual(bar.y + bar.height)
+      expect(link.y + link.height, 'above the title').toBeLessThanOrEqual(title.y + 1)
+      expect(title.y + title.height, 'the title is on the first screen').toBeLessThanOrEqual(view.height)
+      expect(link.x).toBeGreaterThanOrEqual(0)
+      expect(link.x + link.width).toBeLessThanOrEqual(view.width)
+      expect(link.height, 'a 44 px target').toBeGreaterThanOrEqual(MIN_TARGET - 0.5)
+      expect(await lowContrast(page, '.back-to-conversation a', 4.5), 'text contrast').toEqual([])
+      await fitsAt375(page, info.project.name === 'phone')
+
+      // By keyboard: Tab reaches it after the top bar's controls, and the focus ring shows.
+      for (let i = 0; i < 12 && !(await back.evaluate((a) => a === document.activeElement)); i++) {
+        await page.keyboard.press('Tab')
+      }
+      await expect(back).toBeFocused()
+      const ring = await back.evaluate((a) => {
+        const style = getComputedStyle(a)
+        return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) }
+      })
+      expect(ring.style, 'a visible focus ring').toBe('solid')
+      expect(ring.width).toBeGreaterThanOrEqual(2)
+    })
+  }
+}
+
+test('back to conversation: the link returns to the answer, shown under the top bar, and the page has none without ?chat=', async ({ page }) => {
+  // Six answers, so the fifth is below the first screen until the page scrolls to it.
+  const long = {
+    ...conversation,
+    turns: [1, 2, 3, 4, 5, 6].map((turn) => ({ ...conversation.turns[0], turn })),
+  }
+  await mockApi(page, { '/api/chat/conversations/7': long })
+  await page.goto('/recurring')
+  await expect(page.getByText('See its charges').first()).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Back to conversation' })).toHaveCount(0)
+
+  await page.goto('/recurring?series=3%3ASPOTIFY+USA&chat=7-5')
+  await page.getByRole('link', { name: 'Back to conversation' }).click()
+  await expect(page).toHaveURL(/\/chat\/7#answer-7-5$/)
+  const answer = page.locator('#answer-7-5')
+  await expect(answer).toBeFocused()
+  await expect(answer).toBeInViewport()
+  await expect.poll(() => page.evaluate(() => window.scrollY), 'the page scrolled down to it').toBeGreaterThan(200)
+  const bar = (await page.locator('.top-bar').boundingBox())!
+  const box = (await answer.boundingBox())!
+  expect(box.y, 'clear of the top bar').toBeGreaterThanOrEqual(bar.y + bar.height)
+  expect(box.y, 'in the upper half of the screen').toBeLessThan(page.viewportSize()!.height / 2)
+  await expect(page.getByRole('link', { name: 'Back to conversation' })).toHaveCount(0)
+  await noHorizontalScroll(page)
+
+  // The browser's back button is the browser's: it returns to the page the link was on.
+  await page.goBack()
+  await expect(page).toHaveURL(/\/recurring\?series=3%3ASPOTIFY\+USA&chat=7-5$/)
+  await expect(page.getByRole('link', { name: 'Back to conversation' })).toBeVisible()
+})

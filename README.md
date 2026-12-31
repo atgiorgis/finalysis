@@ -1719,7 +1719,8 @@ Amazon Bedrock today, or a local model once the `local` profile exists. The chat
 The Chat tab ([The app](#chat-with-corgi)): conversations with their total cost on the left, today's budget under them, and
 the conversation with Corgi's header and its path badge (cloud or local, from `GET /api/status`). Each answer shows its
 citations as links, "Figures computed by Finalysis, not by the model · n checked" when any figure was checked, and the
-model and estimated cost. A refused question (AI off, budget, busy, limit) is said in a plain sentence. Answers arrive
+model and estimated cost. A page opened from a citation has a "← Back to conversation" link above its title, which returns
+to that answer (the citation's link carries the conversation's id and the turn's number, nothing else). A refused question (AI off, budget, busy, limit) is said in a plain sentence. Answers arrive
 whole: there is no streaming.
 
 ### Model choice

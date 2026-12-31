@@ -570,6 +570,7 @@ Recorded so they aren't lost; none is in Phase 10.
 | **10-21** | December demo pack (§27, **built**): `scripts/gen-demo-pack.py` and its lock continue edition 2's household to 2026-12-22: a catch-up of October and November, six December files for five accounts (one new) for the Import tab, three receipts, and an answer key the generator computes | `scripts/gen-demo-pack.py`, `scripts/load-sample-data.sh --catch-up`, four test classes, `docs/demo/` (no product code) | preparing a vault, the hand test and the recording | $0 | QA-01 note; v1.101 |
 | **10-22** | Transactions: Export menu and More filters (§28, **built**): the year's tax export moves from two links under the filters to an "Export" menu on the heading row, and the tax, receipts and receipt-words filters into a "More filters" panel, so the list starts on the first screen | `frontend/` only: `TransactionsPage.tsx`, `components/transactions/ExportMenu.tsx`, `index.css`, their tests and layout checks | review | $0 | none changed (no version bump) |
 | **10-23** | Length limits per path (§29, **built**): Sonnet 4.6 on Cloud gets 24,000 input tokens a call, 80,000 a turn and a turn cost limit of $0.30; the Self-hosted and Local paths and every other Cloud model keep 13,000, 40,000 and $0.15 | `chat` (`ChatProperties.on`, the loop, the summaries, the startup check, the usage API), `application.yml` | review; the eval rerun when the owner asks | $0 | AI-05 note; v1.102 |
+| **10-24** | "Back to conversation" after following a citation (§30, **built**): a page a chat citation opened shows a link above its title that returns to the conversation at that answer; the origin is the conversation id and turn number in the address | `frontend/` only: `citationOrigin.ts`, `shell/BackToConversation.tsx`, `shell/Layout.tsx`, `components/chat/ChatTurnView.tsx`, `pages/ChatPage.tsx`, `index.css`, their tests and layout checks | review | $0 | UI-04 note; v1.103 |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -4867,3 +4868,85 @@ and part of a fourth.
   ones included (`Edition2WindowTest`, `ChatEvalEdition2WalkTest`, `Edition1ToolResultsTest`, `ChatServiceTest`,
   `ConversationMemoryTest`, the settings and limit classes): 108, none failed. No full build and no frontend
   suite: no frontend file changed.
+
+## 30. 10-24: "Back to conversation" after following a citation (2026-12-31; built the same day)
+
+**Source.** The owner's brief: a citation in one of Corgi's answers opens another page, and the only way back to the
+chat was the browser's back button.
+
+**What stays.** Frontend only: no API, database, tool, prompt or tool result. What each citation links to, the pages
+it opens, and the browser's back button.
+
+### 30.1 The citation targets
+
+Found in `ChatTurnView.tsx`'s `CitationItem`, the one place a citation becomes a control:
+
+| Citation | Control | Opens | Back link |
+|---|---|---|---|
+| `TOTAL` | "its N transactions", one link per part that has transactions | `/drill` | yes |
+| `ALERT` | "<type> alert · <month>" | `/alerts?month=&key=` | yes |
+| `SERIES` | "<merchant>: recurring charges" | `/recurring?series=` | yes |
+| `SERIES` | "its charges" | `/drill` | yes |
+| `TRANSACTION` | a button | the transaction sheet (`?txn=`) over the conversation itself | not needed |
+
+A cited transaction never left the chat: the sheet is a dialog on `/chat/<id>`, and Close or Escape returns to the
+conversation where it was. It is unchanged and a test holds it. A transaction no longer in the statements has no
+control. An answer's `[n]` markers are anchors to its own citation list.
+
+### 30.2 As built
+
+- **The origin is two numbers in the address** (`citationOrigin.ts`): `?chat=<conversation id>-<turn>`, added to a
+  citation's link by `withOrigin` when the answer is drawn. The turn number is the message's id: a stored turn has
+  no other (`StoredTurn.turn`), and with the conversation's id it already names the answer in the chat page's keys.
+  `parseOrigin` takes one to eighteen digits, a hyphen and one to nine digits and nothing else; any other value is
+  no origin, and the way back is built from the two parsed numbers, never from the parameter's text.
+- **Why the address.** The link has to outlive a reload and the page's filters, and the app keeps nothing in
+  browser storage but its theme (`browserStorage.test.ts`, SEC-12), which the brief repeats. Router state would
+  survive a reload but not a filter change, since each filter writes the address again. Every page already changes
+  the parameters it owns and leaves the rest (the filters, the month picker, the transaction sheet), so `chat`
+  rides through them with no change to any page; the menu's links carry only the month, so it is gone there with
+  no code either. `/drill` forwards only its own parameters, so the origin is never sent to the API.
+- **The link** (`shell/BackToConversation.tsx`) is drawn by the shell, above the page: "← Back to conversation"
+  inside `<nav aria-label="Back">`, whenever the address names an origin and the page is not the chat. A target
+  does not know about it, and a later citation target gets it by passing its link through `withOrigin`. It is an
+  ordinary link (a new history entry), 44 px high, the first control after the top bar's, with the app's focus
+  ring.
+- **Arriving** (`ChatPage.tsx`). The link is `/chat/<id>#answer-<id>-<turn>`. Each stored answer's row has that id;
+  once the conversation's turns are read the page scrolls the answer into view and moves focus to it (no outline:
+  it is not a control, as with the headings focused by code), once per arrival, so a question asked afterwards
+  does not pull the page back. `scroll-margin-top` keeps it clear of the sticky top bar with its question in view.
+  The chat page itself never shows the link.
+
+### 30.3 Tests
+
+- `shell/BackToConversation.test.tsx` (new, 11): the parameter's grammar and what it refuses; every citation link
+  of two answers carries its own turn and no question, answer or title; from a cited total the link is above the
+  title and returns to that conversation, the answer scrolled to and focused; the alert, the series and its
+  charges have it; a cited transaction opens over the conversation; absent from the menu, a plain address and a
+  malformed `?chat=`; kept through the Alerts filters, the month picker, Recurring's status, Show more and a
+  transaction's sheet, and never sent to the API; shown on a page opened at its address, with no storage write;
+  gone after the menu, and not back on return; reached by Tab and followed with Enter; a question asked after
+  coming back does not scroll again.
+- `pages/ChatPage.test.tsx`: three tests' expected addresses now end in `&chat=7-1`.
+- `e2e/layout.spec.ts` (seven added, at both widths): for each of the three target pages in each theme, the link
+  is under the top bar and above the title, the title is on the first screen (a label long enough to wrap twice on
+  a phone), 44 px, 4.5:1, no horizontal scroll, and Tab shows its focus ring; and one walk: no link without
+  `?chat=`, the link returns to the fifth of six answers, scrolled to and clear of the top bar, and the browser's
+  back button returns to the page the link was on.
+
+### 30.4 Choices and not done
+
+- **A page opened at an address that has `?chat=` shows the link**, typed or bookmarked as well as reloaded: the
+  address is the only record, which is what lets it survive a reload. The numbers lead only to `/chat/<id>`; a
+  conversation that no longer exists says so there, as before.
+- **A link inside the cited page that opens another page does not carry it**: "See its charges" on Recurring, an
+  alert's own links. The brief keeps the link to the page the citation opened; the browser's back button returns
+  to that page, where the link is.
+- **The answer, not the citation.** The page scrolls to the top of the answer, with its question above it, not to
+  the citation line that was clicked.
+- **Following the link adds a history entry**; it does not rewind the history. The browser's back button from the
+  chat then returns to the cited page.
+- **Not checked by a test:** a real phone; a screen reader's announcement of the focused answer. The hand test's.
+- **Builds.** No backend file changed: `npm test` and `npm run test:layout` only, one after the other under one
+  wake lock. Unit: 473 of 473 (462 before; eleven added). Layout: 235 passed and 1
+  skipped (221 before; seven tests at two widths). Both exit codes 0, first run.
