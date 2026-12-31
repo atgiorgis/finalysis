@@ -247,6 +247,7 @@ public class MonthlySummaryService {
 
     /** The limits of a chat turn, for one more call of this estimate. */
     private boolean withinLimits(int estimate, UsageTally usage, long started) {
+        ChatProperties limits = this.limits.on(client.path(), client.modelId());
         if (clock.millis() - started >= limits.maxTurnTime().toMillis()
                 || estimate > limits.maxInputTokensPerCall()) {
             return false;

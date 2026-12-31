@@ -569,6 +569,7 @@ Recorded so they aren't lost; none is in Phase 10.
 | **10-20** | Receipt text, part 2: search (§26, **built**): receipts found by their words, word and fuzzy matching, in Transactions; Corgi finds transactions by receipt words and by having a receipt, through two parameters on `list_transactions`, and never gets receipt text | `receipt`, `transaction`, `analytics`, `chat.tool`, V32, `TransactionsPage.tsx`, eval loaders, README | the chat runs on `chat-15`, dev set 12 | $0 | ACC-03, CHT-01, SEC-01 notes; v1.100 |
 | **10-21** | December demo pack (§27, **built**): `scripts/gen-demo-pack.py` and its lock continue edition 2's household to 2026-12-22: a catch-up of October and November, six December files for five accounts (one new) for the Import tab, three receipts, and an answer key the generator computes | `scripts/gen-demo-pack.py`, `scripts/load-sample-data.sh --catch-up`, four test classes, `docs/demo/` (no product code) | preparing a vault, the hand test and the recording | $0 | QA-01 note; v1.101 |
 | **10-22** | Transactions: Export menu and More filters (§28, **built**): the year's tax export moves from two links under the filters to an "Export" menu on the heading row, and the tax, receipts and receipt-words filters into a "More filters" panel, so the list starts on the first screen | `frontend/` only: `TransactionsPage.tsx`, `components/transactions/ExportMenu.tsx`, `index.css`, their tests and layout checks | review | $0 | none changed (no version bump) |
+| **10-23** | Length limits per path (§29, **built**): Sonnet 4.6 on Cloud gets 24,000 input tokens a call, 80,000 a turn and a turn cost limit of $0.30; the Self-hosted and Local paths and every other Cloud model keep 13,000, 40,000 and $0.15 | `chat` (`ChatProperties.on`, the loop, the summaries, the startup check, the usage API), `application.yml` | review; the eval rerun when the owner asks | $0 | AI-05 note; v1.102 |
 | **10-9a** | Merge `v1` to `main`, tag `poc-1`; the README rewritten for a first-time visitor | README | the merge and the tag, when the owner says | $0 | QA-05 (moved from Phase 11, part) |
 | **10-9b** | A static site on GitHub Pages, no backend: the architecture material with the security section emphasized, the blog series, the model ladder, the three-path comparison | the site's folder, set in the step's prompt | turning Pages on | $0 | QA-08 new |
 | **10-9c** | A short demo recording | none expected | the recording | $0 | QA-05 note (its demo) |
@@ -4760,3 +4761,109 @@ the phone is 37 px taller than before: the panel's border and padding, and its C
   keyboard" (the switch not checked after Space). The file alone passed three times and the full suite twice more
   (462 of 462 each), and the unchanged code passed once (455). Not explained: recorded here by name, as the Phase 7
   step 8 notes ask.
+
+## 29. 10-23: length limits per path (2026-12-31; built the same day)
+
+**Source.** The owner's hand check of vault-demo on the Cloud path (Sonnet 4.6), 2026-12-29 and 2026-12-31. Two
+questions ended with "This answer stopped early: it reached the limit on length for one question": "What did I mark
+tax-deductible in 2024, by category?" (which works as two questions, the list and then its summary) and "How does
+this month's spending rank against the last 12 months?" (after 13 month totals and December's trend rows).
+
+**What stays.** `max-rounds` 5, `max-tool-calls` 8, the 8 KB cap on a tool result, the daily cap ($1.00), the prompt
+(`chat-15`), every tool and its schema, the fallback card and its wording, `finalysis.analytics.max-months` (24),
+`num-ctx` (16,384). The MCP server is not touched. No tool result changed (`Edition1ToolResultsTest` `PINNED` did
+not move). No frontend file changed: Settings reads the limit per question from `GET /api/chat/usage`.
+
+### 29.1 What was found first
+
+| Limit | Setting (`finalysis.chat.` unless said) | Value before |
+|---|---|---|
+| Input per model call | `max-input-tokens-per-call` (`application.yml`; default in `ChatProperties`) | 13,000 |
+| Input per turn | `max-input-tokens-per-turn` | 40,000 |
+| Model calls per turn | `max-rounds` | 5 |
+| Tool calls per turn | `max-tool-calls` | 8 |
+| Cost per turn | `max-turn-cost` | $0.15 |
+| Cost per day | `max-daily-cost` | $1.00 |
+| Size of a tool result | `ToolResultWriter.MAX_BYTES`, a constant, not a setting | 8 KB |
+
+- **The sentence is `LimitHit.TOKENS`** ("length" in `ChatTurnView.tsx`), and only `TurnLoop.beforeRound` gives a
+  turn that limit, in two cases: the next call's estimate is over the per-call limit after everything that can be
+  cut has been cut, or the turn's input so far plus the next call's estimate is over the per-turn limit.
+- **The per-call limit alone almost never shows the sentence.** Over it, the loop first drops the history, oldest
+  first, then replaces the turn's oldest tool result with a fixed `CUT` result ("removed from the conversation to
+  keep it within its size limit; call the tool again if you still need it"). The turn goes on without it.
+- **Two full results never fit one call under 13,000.** On edition 2 the fixed part of a call is 8,127 estimated
+  tokens and a full result 2,736: one result makes 10,863, two make 13,599. So before the third call the first
+  result is removed. A model that needs both asks for it again, the other is removed, and the turn's input adds
+  up to 40,000 before any call holds both: about 8,100 + 10,900 + 10,900 after three calls, and the fourth does
+  not fit. `TurnLoopTwoResultsTest` reproduces it with a scripted model: stopped on `TOKENS` before call 4.
+  The per-call limit is the cause and the per-turn limit is what fires.
+- **Earlier turns do not add up.** The per-turn sum starts at zero with each question. Earlier turns count only as
+  the history a call carries: the summary and the recent turns, figures stripped, at most 1,500 estimated tokens
+  (`ConversationMemory.HISTORY_TOKENS`), inside each call's input and the first thing cut. That is why the tax
+  question works as two: each turn needs one large result.
+- **Not seen directly:** the owner's two turns themselves. Their rows are in the vault and their log lines in the
+  owner's terminal, neither of which this step opened. The above is the code and the scripted reproduction. The
+  log line `chat turn ... rounds= toolCalls= limit=TOKENS` of such a turn tells the two cases apart.
+
+### 29.2 As built
+
+- **`finalysis.chat.cloud-models.<model-id>`** sets `max-input-tokens-per-call`, `max-input-tokens-per-turn` and
+  `max-turn-cost` again for one model; a value left out is the general one. Shipped, in `application.yml`:
+  `us.anthropic.claude-sonnet-4-6` at 24,000, 80,000 and 0.30.
+- **Keyed by both the path and the model.** `ChatProperties.on(path, modelId)` gives the settings a call runs
+  under: the entry's when the path is Cloud and the model is listed, the general ones otherwise. So the 14B keeps
+  the small limits on Self-hosted, on Local and on Bedrock (`mistral.ministral-3-14b-instruct`, path Cloud, not
+  listed), Haiku 4.5 keeps them too, and the Ollama paths never read an entry, whatever model id they run.
+- **Where it is resolved:** the turn loop, once per turn (the turn holds its path); the conversation summary's and
+  the monthly summary's own limit checks; the startup check, which prices Cloud's main model's largest round
+  against its own limits and names the entry's setting when it refuses; `GET /api/chat/usage`, so Settings shows
+  the active model's limit per question. The `num-ctx` check stays against the general limits.
+- **The general `max-turn-cost` stays 0.15**, and with it the evaluation's `-Deval.maxTurnCost=sized`, whose
+  reference is 13,000 a call and $0.15: a sized model's limit is what it was. An explicit `-Deval.maxTurnCost`
+  now also sets the model's own entry, so it still decides for Sonnet.
+
+### 29.3 What the new limits leave (edition 2, the loop's estimate)
+
+| Full 8 KB results in the turn | The call that holds them | Left of 24,000 | The turn so far, that call included | Left of 80,000 |
+|---|---|---|---|---|
+| 1 | 10,863 | 13,137 | 18,990 | 61,010 |
+| 2 | 13,599 | 10,401 | 32,589 | 47,411 |
+| 3 | 16,335 | 7,665 | 48,924 | 31,076 |
+
+One result a round, the question and the calls' own text left out (tens of tokens each). The estimate is three
+characters a token, high for English and JSON; the per-turn sum uses the reported count when the provider gives
+one, which is lower. Five calls with four full results come to 67,995, so `max-rounds` is reached before 80,000.
+
+**Cost.** From `finalysis.ai.prices` for Sonnet 4.6 (input $3.30, cache write $4.125, output $16.50 a million): the
+largest round is 24,000 in at the cache-write price and 1,500 out, $0.12375 (was $0.078375 at 13,000). A whole
+turn at 80,000 input tokens and five full outputs would be $0.38775 at the input price ($0.264 + $0.12375), and
+$0.45375 with every input token at the cache-write price. Both are over $0.30, so the turn cost limit, checked
+before each call with that call's worst case, is what bounds a turn's cost: at most $0.30 estimated. In practice
+the fixed part is read from the cache at $0.33 a million after the first call. The daily cap is three such turns
+and part of a fourth.
+
+### 29.4 Tests
+
+- `ChatLimitsByPathTest` (new, 7): from the shipped files, each path's limits; the 14B on Bedrock, Haiku and
+  Sonnet's id off Cloud keep the small ones; every other setting one value; the Ollama window against the general
+  limits; Sonnet's largest round and a whole turn priced; an entry's left-out values; a bad entry fails startup.
+- `TurnLoopTwoResultsTest` (new, 3): a scripted model and the real executor, each result filled to 8 KB. Under
+  Cloud's limits the third call holds both and the model's answer is shown; under the 14B's the first result is
+  removed before the third call and the turn stops on `TOKENS`; the usage API shows the active model's $0.30.
+- `ChatSettingsTest`: one assertion changed. The general limit at 0.05 no longer stops Sonnet; its own entry at
+  0.05 does, with a message that names it.
+
+### 29.5 Choices and not done
+
+- **Sonnet 4.6 only.** Haiku 4.5 has room for more as well; the brief names Sonnet, so the budget option keeps
+  the general limits.
+- **`max-turn-time` (45 s) is unchanged.** A turn of four or five larger calls is slower; whether one reaches the
+  time limit is for the hand test and the eval rerun to show.
+- **A `CUT` result still exists on Cloud**, past 24,000: five full results fit one call beside the fixed part, the
+  sixth does not.
+- **Not measured:** no AI call was made. The two questions on vault-demo and the eval rerun are the owner's.
+- **Builds.** `./mvnw verify -Pfast`: 4,060 tests, none failed, 1 skipped. Then the chat budget classes, the slow
+  ones included (`Edition2WindowTest`, `ChatEvalEdition2WalkTest`, `Edition1ToolResultsTest`, `ChatServiceTest`,
+  `ConversationMemoryTest`, the settings and limit classes): 108, none failed. No full build and no frontend
+  suite: no frontend file changed.

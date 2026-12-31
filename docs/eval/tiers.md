@@ -216,6 +216,8 @@ Each is something six months of data could not show. The first four were fixed a
    12,000 a call, one full 8 KB result no longer fit beside them, and the loop does not shrink a result that doesn't
    fit: it removes it. `finalysis.chat.max-input-tokens-per-call` is 13,000 since. The per-turn limit of 40,000 was
    left alone, and that is the next section's cost.
+   (Since step 10-23 these two are the general limits: Sonnet 4.6 on Cloud has 24,000 a call and 80,000 a turn,
+   and the 14B keeps 13,000 and 40,000 on every path. Every run on this page was made before that.)
 5. **A closed account has no way to be closed in the app** (open: step 10-11). The backend has had a closed date
    since Phase 5; nothing in the UI sets it. Left open, an account whose statements stopped makes every later month
    partial: no trailing average, no category spike, and "the latest complete month" stuck where it closed. The
@@ -267,7 +269,9 @@ Thirteen tools and a longer prompt are more to read on every call. All four colu
   scores (7 of its 11 fallbacks were correct). What a user reads got worse on those turns all the same.
 - Sonnet paid less: no token limit on edition 1 either side, 3 and 2 on edition 2, but first-try grounding on edition
   1 went from 66 to 62 of 68.
-- Raising the per-turn limit in step with the per-call one was not done in 10-10 and is not measured.
+- Raising the per-turn limit in step with the per-call one was not done in 10-10 and is not measured. Step 10-23
+  raised both for Sonnet 4.6 on Cloud only (24,000 and 80,000, with a turn cost limit of $0.30 where it was $0.15);
+  the 14B's are unchanged, so its figures above still describe it. No run has measured Sonnet under the new limits.
 
 ### What did not recover, and why
 

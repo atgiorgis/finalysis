@@ -3,6 +3,7 @@ package com.finalysis.chat;
 import org.springframework.beans.factory.ObjectProvider;
 import com.finalysis.ai.PromptCache;
 import com.finalysis.ai.ChatRoleProperties;
+import com.finalysis.ai.AiPath;
 import com.finalysis.ai.AiPrices;
 import com.finalysis.ai.AiProperties;
 import com.finalysis.ai.OllamaProperties;
@@ -27,6 +28,9 @@ import org.springframework.stereotype.Component;
  * <p>Step 9c-4 (AI-05): on the Ollama paths a call's input budget and output cap must fit in the context window asked
  * for ({@code finalysis.ai.ollama.num-ctx}), or Ollama would cut the prompt; startup refuses a smaller one, naming
  * both limits. Checked whatever path the vault selects, since the path changes without a restart.
+ *
+ * <p>Step 10-23: Cloud's main model is checked against its own limits when {@code finalysis.chat.cloud-models} lists
+ * it ({@link ChatProperties#on}); the context window against the general ones, which are the Ollama paths'.
  */
 @Component
 class ChatStartupCheck implements SmartInitializingSingleton {
@@ -75,21 +79,27 @@ class ChatStartupCheck implements SmartInitializingSingleton {
             return;
         }
         String model = ai.roles().main();
+        ChatProperties general = limits;
+        limits = general.on(AiPath.CLOUD, model); // the model's own limits on Cloud, when it has any (step 10-23)
+        String turnCost = "finalysis.chat." + (general.cloudModels().containsKey(model)
+                && general.cloudModels().get(model).maxTurnCost() != null ? "cloud-models[" + model + "]." : "")
+                + "max-turn-cost";
         if (limits.costLimited() && prices.of(model).isEmpty()) {
             throw new IllegalStateException("finalysis.ai.prices has no price for the main model "
                     + model + ", so chat's cost limits can't be estimated; add its price, or set "
                     + "finalysis.chat.max-turn-cost and finalysis.chat.max-daily-cost to 0 to turn them off");
         }
+        ChatProperties forModel = limits;
         prices.of(model).ifPresent(price -> {
-            BigDecimal round = TurnLoop.roundWorstCase(price, limits.maxInputTokensPerCall(), limits, caching);
-            if (!TurnLoop.roundFits(BigDecimal.ZERO, round, limits)) {
+            BigDecimal round = TurnLoop.roundWorstCase(price, forModel.maxInputTokensPerCall(), forModel, caching);
+            if (!TurnLoop.roundFits(BigDecimal.ZERO, round, forModel)) {
                 throw new IllegalStateException("The chat model " + model + " can cost up to $"
                         + round.stripTrailingZeros().toPlainString() + " for one round ("
-                        + limits.maxInputTokensPerCall() + " input tokens"
-                        + (caching ? " at the cache-write price" : "") + " and " + limits.maxOutputTokens()
-                        + " output tokens), more than finalysis.chat.max-turn-cost $"
-                        + limits.maxTurnCost().stripTrailingZeros().toPlainString()
-                        + ", so every turn would stop before its first call; raise finalysis.chat.max-turn-cost to "
+                        + forModel.maxInputTokensPerCall() + " input tokens"
+                        + (caching ? " at the cache-write price" : "") + " and " + forModel.maxOutputTokens()
+                        + " output tokens), more than " + turnCost + " $"
+                        + forModel.maxTurnCost().stripTrailingZeros().toPlainString()
+                        + ", so every turn would stop before its first call; raise " + turnCost + " to "
                         + "at least " + round.stripTrailingZeros().toPlainString() + ", or choose a cheaper model");
             }
         });

@@ -138,7 +138,7 @@ class ChatSettingsTest {
     static final String HAIKU = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
 
     /** application.yml under application-aws.yml, as the aws profile runs, with overrides on top (highest first). */
-    private static Binder shipped(Map<String, String> overrides) throws Exception {
+    static Binder shipped(Map<String, String> overrides) throws Exception {
         List<org.springframework.boot.context.properties.source.ConfigurationPropertySource> sources =
                 new java.util.ArrayList<>();
         sources.add(new MapConfigurationPropertySource(overrides));
@@ -179,7 +179,10 @@ class ChatSettingsTest {
         ChatStartupCheck.verifyContext(ollama.numCtx(), binder.bindOrCreate("finalysis.chat", ChatProperties.class));
     }
 
-    /** The default: chat on Sonnet 4.6 at $0.15 a turn, categorization still on Haiku 4.5; startup passes. */
+    /**
+     * The default: chat on Sonnet 4.6, categorization still on Haiku 4.5; startup passes. The general turn limit is
+     * $0.15 as before; Sonnet's own on Cloud is {@code ChatLimitsByPathTest}'s.
+     */
     @Test
     void theDefaultSonnetConfigurationPassesStartup() throws Exception {
         Binder binder = shipped(Map.of());
@@ -204,9 +207,15 @@ class ChatSettingsTest {
         assertThat(binder.bind("finalysis.ai", AiProperties.class).get().roles().main()).isEqualTo(HAIKU);
         verifyShipped(binder, true);
         verifyShipped(binder, false);
-        // and the mix the comments warn about: Sonnet at the budget limit refuses to start
-        assertThatThrownBy(() -> verifyShipped(shipped(Map.of("finalysis.chat.max-turn-cost", "0.05")), true))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining(SONNET);
+        // Sonnet has its own limits on Cloud since step 10-23, so the general limit at the budget value no longer
+        // stops it; its own at that value does, and the message names the setting to raise
+        verifyShipped(shipped(Map.of("finalysis.chat.max-turn-cost", "0.05")), true);
+        assertThatThrownBy(() -> verifyShipped(shipped(Map.of(
+                "finalysis.chat.cloud-models[" + SONNET + "].max-turn-cost", "0.05")), true))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining(SONNET)
+                .hasMessageContaining("24000 input tokens")
+                .hasMessageContaining("raise finalysis.chat.cloud-models[" + SONNET + "].max-turn-cost to at least "
+                        + "0.12375");
     }
 
     @Test

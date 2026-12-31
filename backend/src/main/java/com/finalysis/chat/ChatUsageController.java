@@ -25,7 +25,8 @@ public class ChatUsageController {
      * @param day          the local day the spend covers
      * @param spentToday   estimated dollars since local midnight, six decimals like a turn's {@code estimatedCost};
      *                     unpriced calls count 0
-     * @param maxTurnCost  the per-turn cap in dollars as configured, at least two decimals; null when off (0)
+     * @param maxTurnCost  the per-turn cap in dollars as configured for the active path and model (step 10-23), at
+     *                     least two decimals; null when off (0)
      * @param maxDailyCost the daily cap in dollars as configured, at least two decimals; null when off (0)
      * @param resetsAt     the next local midnight, when the daily spend starts again from 0
      * @param month              the local month the monthly figures cover (step 7e)
@@ -45,9 +46,11 @@ public class ChatUsageController {
     private final ChatProperties limits;
     private final Clock clock;
     private final SelfHostMeter selfHost;
+    private final ChatModelClient client;
 
     public ChatUsageController(ChatConversationStore store, ChatProperties limits, Clock clock,
-                               SelfHostMeter selfHost) {
+                               SelfHostMeter selfHost, ChatModelClient client) {
+        this.client = client;
         this.store = store;
         this.limits = limits;
         this.clock = clock;
@@ -60,7 +63,8 @@ public class ChatUsageController {
         ZonedDateTime midnight = now.toLocalDate().atStartOfDay(now.getZone());
         BigDecimal spent = store.costSince(midnight.toOffsetDateTime());
         OffsetDateTime monthStart = now.toLocalDate().withDayOfMonth(1).atStartOfDay(now.getZone()).toOffsetDateTime();
-        return new ChatUsageResponse(midnight.toLocalDate(), dollars(spent), cap(limits.maxTurnCost()),
+        return new ChatUsageResponse(midnight.toLocalDate(), dollars(spent),
+                cap(limits.on(client.path(), client.modelId()).maxTurnCost()),
                 cap(limits.maxDailyCost()), midnight.plusDays(1).toOffsetDateTime(), YearMonth.from(midnight),
                 dollars(store.costSince(monthStart)), store.turnsSince(monthStart), selfHost.usage());
     }

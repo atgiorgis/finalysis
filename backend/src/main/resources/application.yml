@@ -200,13 +200,26 @@ finalysis:
     # prompt grew by a thirteenth tool and three lines, and at 12,000 one whole tool result (8 KB) no longer fit beside
     # it, so it was removed entire. ChatEvalEdition2WalkTest fails when a full result stops fitting.
     max-input-tokens-per-call: 13000
-    max-input-tokens-per-turn: 40000  # reported, summed over the turn
+    max-input-tokens-per-turn: 40000  # reported, summed over the turn; earlier turns count only as the history a call
+                                      # carries (at most 1,500 estimated tokens, cut first)
     max-output-tokens: 1500           # per call; an answer cut here is treated as ungrounded
     max-turn-time: 45s                # no round starts after it (each call keeps Bedrock's own 30s timeout)
-    max-turn-cost: 0.15               # dollars, estimated from finalysis.ai.prices; 0 turns it off. For the default
-                                      # chat model, Sonnet 4.6 (its largest round is $0.078375); 0.05 with the budget
+    max-turn-cost: 0.15               # dollars, estimated from finalysis.ai.prices; 0 turns it off. Sized for Sonnet
+                                      # 4.6 at 13,000 per call (a round of $0.078375), which now has its own limits
+                                      # below (cloud-models); this one is every other Cloud model's. 0.05 with the budget
                                       # option, Haiku 4.5 as finalysis.ai.roles.main (application-aws.yml)
     max-daily-cost: 1.00              # dollars per local day over every turn and summary (the usage ledger); 0 turns it off
+    # One model's limits on the Cloud path (Phase 10 step 10-23, docs/plans/phase-10.md §29). The three limits above
+    # were sized for the 14B's 16,384-token window; Sonnet 4.6 doesn't need them that tight, and a question that needs
+    # two large tool results ended on the length limit. An entry applies only when the path is Cloud and the model is
+    # the one named, so the Self-hosted and Local paths, and any other model on Cloud (the 14B on Bedrock in the
+    # evaluations, Haiku 4.5), keep the limits above. A value left out of an entry is the one above. Startup checks an
+    # entry as it checks those: Sonnet's largest round here is $0.12375 (24,000 in at the cache-write price, 1,500 out).
+    cloud-models:
+      "[us.anthropic.claude-sonnet-4-6]":
+        max-input-tokens-per-call: 24000
+        max-input-tokens-per-turn: 80000
+        max-turn-cost: 0.30
     retention-days: 90                # a conversation idle this long is deleted, at startup and nightly (1-3650)
     # Meaning-based merchant search (docs/plans/phase-6.md §4). The index is filled by categorization's embedding path
     # after each AI run and on POST /api/chat/search-index/refresh; chat only reads it.

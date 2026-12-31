@@ -169,7 +169,8 @@ class ChatEvalRunner {
         }
         seeder.clear();
         return new Run(set.name(), set.sha256(), set.version(), model, client.promptCaching().name(),
-                ChatPrompt.VERSION, limits.maxTurnCost().toPlainString(), maxTurnCostOverridden,
+                ChatPrompt.VERSION, limits.on(client.path(), client.modelId()).maxTurnCost().toPlainString(),
+                maxTurnCostOverridden,
                 ChatEvalSet.sha256(resource("chat/system-prompt.txt")), prices.source(), today, settings(environment),
                 index, results, ledger, stopped, (System.nanoTime() - start) / 1_000_000, target);
     }

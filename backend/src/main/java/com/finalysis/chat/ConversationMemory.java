@@ -264,6 +264,7 @@ public class ConversationMemory {
 
     /** The turn's limits, with this call's worst case: the first one it would pass, or null. */
     private LimitHit limit(Spent spent, int estimate, UsageTally usage) {
+        ChatProperties limits = this.limits.on(client.path(), client.modelId());
         if (clock.millis() - spent.startedMillis() >= limits.maxTurnTime().toMillis()) {
             return LimitHit.TIME;
         }

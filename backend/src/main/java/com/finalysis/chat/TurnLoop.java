@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
  * The rounds of one turn (docs/plans/phase-6.md §1 step 3–4, §5.5, §8): the model routes, {@link ToolExecutor} runs
  * every tool call, and the answer is checked by {@link AnswerGrounding} before it can be shown.
  * <ol>
- *   <li>Before each round, the limits: rounds, wall time, input tokens (to fit the per-call cap, the history is
+ *   <li>Before each round, the limits (the path's and the model's, {@link ChatProperties#on}): rounds, wall time, input tokens (to fit the per-call cap, the history is
  *       shortened first, oldest first, then the oldest tool results of the turn are cut), and the cost, with the round's worst case (estimated input and the output cap)
  *       added to what the turn has spent. A limit ends the turn with the fallback.</li>
  *   <li>Tool calls are run in order and answered in one tool-response message. Past the tool call cap, or in the last
@@ -63,7 +63,7 @@ public class TurnLoop {
     private final ChatModelClient client;
     private final ToolExecutor executor;
     private final AnswerGrounding grounding;
-    private final ChatProperties limits;
+    private final ChatProperties settings;
     private final Clock clock;
     private final ToolRegistry registry;
 
@@ -72,7 +72,7 @@ public class TurnLoop {
         this.client = client;
         this.executor = executor;
         this.grounding = grounding;
-        this.limits = limits;
+        this.settings = limits;
         this.clock = clock;
         this.registry = registry;
     }
@@ -102,6 +102,8 @@ public class TurnLoop {
     /** One turn's running state. */
     private final class Run {
 
+        /** The turn's limits: its path's and model's (step 10-23), fixed for the turn, which holds the path. */
+        final ChatProperties limits = settings.on(client.path(), client.modelId());
         final OutboundTurn turn;
         final String question;
         final Collection<String> names;
@@ -187,7 +189,7 @@ public class TurnLoop {
             }
             ChatModelClient.Reply reply;
             try {
-                reply = client.call(List.copyOf(run.messages), limits.maxOutputTokens(), run.toolResultsInPrompt(),
+                reply = client.call(List.copyOf(run.messages), run.limits.maxOutputTokens(), run.toolResultsInPrompt(),
                         run.categories);
             } catch (RuntimeException e) {
                 return run.end(AnswerSource.ERROR, run.lastCheck, null, e);
@@ -197,7 +199,7 @@ public class TurnLoop {
 
             if (!reply.toolCalls().isEmpty()) {
                 runTools(run, reply);
-                if (run.rounds >= limits.maxRounds()) {
+                if (run.rounds >= run.limits.maxRounds()) {
                     run.hit(LimitHit.ROUNDS);
                     return fallback(run);
                 }
@@ -218,7 +220,7 @@ public class TurnLoop {
             if (run.retried || run.limit != null) {
                 return fallback(run);
             }
-            if (run.rounds >= limits.maxRounds()) {
+            if (run.rounds >= run.limits.maxRounds()) {
                 run.hit(LimitHit.ROUNDS);
                 return fallback(run);
             }
@@ -230,25 +232,25 @@ public class TurnLoop {
 
     /** The round's estimated input tokens, or null when a limit stops the turn (recorded on the run). */
     private Integer beforeRound(Run run) {
-        if (run.rounds >= limits.maxRounds()) {
+        if (run.rounds >= run.limits.maxRounds()) {
             run.hit(LimitHit.ROUNDS);
             return null;
         }
-        if (clock.millis() - run.started >= limits.maxTurnTime().toMillis()) {
+        if (clock.millis() - run.started >= run.limits.maxTurnTime().toMillis()) {
             run.hit(LimitHit.TIME);
             return null;
         }
         int estimate = TokenEstimate.of(run.messages, run.definitionChars);
-        while (estimate > limits.maxInputTokensPerCall() && (cutOldestHistory(run) || cutOldestResult(run))) {
+        while (estimate > run.limits.maxInputTokensPerCall() && (cutOldestHistory(run) || cutOldestResult(run))) {
             estimate = TokenEstimate.of(run.messages, run.definitionChars);
         }
-        if (estimate > limits.maxInputTokensPerCall()
-                || run.inputForLimits + estimate > limits.maxInputTokensPerTurn()) {
+        if (estimate > run.limits.maxInputTokensPerCall()
+                || run.inputForLimits + estimate > run.limits.maxInputTokensPerTurn()) {
             run.hit(LimitHit.TOKENS);
             return null;
         }
-        if (run.price.isPresent() && !roundFits(run.cost, roundWorstCase(run.price.get(), estimate, limits,
-                client.promptCaching() == ChatModelClient.PromptCaching.ON), limits)) {
+        if (run.price.isPresent() && !roundFits(run.cost, roundWorstCase(run.price.get(), estimate, run.limits,
+                client.promptCaching() == ChatModelClient.PromptCaching.ON), run.limits)) {
             run.hit(LimitHit.COST);
             return null;
         }
@@ -289,7 +291,7 @@ public class TurnLoop {
         } else {
             run.callsWithoutUsage++;
             run.inputForLimits += estimate;
-            run.price.ifPresent(p -> run.cost = run.cost.add(p.worstCase(estimate, limits.maxOutputTokens(),
+            run.price.ifPresent(p -> run.cost = run.cost.add(p.worstCase(estimate, run.limits.maxOutputTokens(),
                     reply.cached())));
         }
     }
@@ -304,7 +306,7 @@ public class TurnLoop {
      * wrote (or {@link #UNKNOWN_TOOL_TURN}), then {@link #UNKNOWN_TOOL} with the tools' names.
      */
     private void runTools(Run run, ChatModelClient.Reply reply) {
-        boolean lastRound = run.rounds >= limits.maxRounds();
+        boolean lastRound = run.rounds >= run.limits.maxRounds();
         List<ToolResponseMessage.ToolResponse> responses = new ArrayList<>();
         List<AssistantMessage.ToolCall> known = new ArrayList<>();
         for (AssistantMessage.ToolCall modelCall : reply.toolCalls()) {
@@ -312,7 +314,7 @@ public class TurnLoop {
             ToolOutcome outcome;
             if (lastRound) {
                 outcome = executor.skipped(call, run.turn);
-            } else if (run.toolCalls >= limits.maxToolCalls()) {
+            } else if (run.toolCalls >= run.limits.maxToolCalls()) {
                 run.hit(LimitHit.TOOL_CALLS);
                 outcome = executor.skipped(call, run.turn);
             } else {

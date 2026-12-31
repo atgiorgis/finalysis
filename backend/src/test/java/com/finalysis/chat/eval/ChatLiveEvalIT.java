@@ -186,6 +186,8 @@ class ChatLiveEvalIT {
         prices.register(registry, model);
         if (maxTurnCost != null) {
             registry.add("finalysis.chat.max-turn-cost", maxTurnCost::toPlainString);
+            // and for the model itself, should it have limits of its own on Cloud (step 10-23)
+            registry.add("finalysis.chat.cloud-models[" + model + "].max-turn-cost", maxTurnCost::toPlainString);
         }
     }
 

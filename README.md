@@ -1456,12 +1456,15 @@ cd backend && SPRING_PROFILES_ACTIVE=aws ./mvnw spring-boot:run
   `~/.aws`, never in the repo or `.env`. Region `us-east-1`; models in
   `backend/src/main/resources/application-aws.yml` (Claude Haiku 4.5 for categorization, Titan Text
   Embeddings V2 for similar merchants and chat search, Claude Sonnet 4.6 for chat).
-- **Chat model and cost.** Chat runs on Claude Sonnet 4.6 with `finalysis.chat.max-turn-cost` 0.15
-  (dollars per question, estimated before each call) and `max-daily-cost` 1.00. The budget option is
+- **Chat model and cost.** Chat runs on Claude Sonnet 4.6, which on the Cloud path has limits of its own
+  (`finalysis.chat.cloud-models` in `application.yml`): 24,000 input tokens a call, 80,000 a question and a
+  `max-turn-cost` of 0.30 (dollars per question, estimated before each call). `max-daily-cost` is 1.00. Every
+  other model on Cloud, and the Self-hosted and Local paths, keep the general limits, sized for a 16,384-token
+  window: 13,000 a call, 40,000 a question, `finalysis.chat.max-turn-cost` 0.15. The budget option is
   Claude Haiku 4.5: set `finalysis.ai.roles.main` to `us.anthropic.claude-haiku-4-5-20251001-v1:0` and
-  `max-turn-cost` to 0.05, about a third of the cost per question (dev run 5: both 56 of 58; holdout,
-  Sonnet only: 56 of 58, see [Chat](#chat)). Change both together: startup refuses a model whose largest round would pass the turn limit
-  (Sonnet needs at least 0.0675).
+  `finalysis.chat.max-turn-cost` to 0.05, about a third of the cost per question (dev run 5: both 56 of 58; holdout,
+  Sonnet only: 56 of 58, see [Chat](#chat)). Change both together: startup refuses a model whose largest round would
+  pass its turn limit (Sonnet's is 0.12375 at 24,000 a call).
 - **The UI shows a banner** while cloud AI is on.
 - **No call happens by itself.** `run-after-import` is false: run the AI with
   `POST /api/categorization/run`. Each run is capped (`max-items-per-run`, `max-embeddings-per-run`),
@@ -1705,8 +1708,10 @@ Amazon Bedrock today, or a local model once the `local` profile exists. The chat
   to the drill-down behind a total. They are never sent to the model.
 - **Memory.** A follow-up sees the recent turns and a summary of older ones, with every earlier figure stripped, so a
   new figure always needs a new tool call. Conversations are deleted after 90 idle days or on demand.
-- **Limits.** Per turn: model rounds, tool calls, tokens, time and estimated cost (`max-turn-cost`); per day:
-  `max-daily-cost` (1.00), summed from the `chat_usage` ledger. What leaves the machine:
+- **Limits.** Per turn: model rounds (5), tool calls (8), tokens, time and estimated cost (`max-turn-cost`); per day:
+  `max-daily-cost` (1.00), summed from the `chat_usage` ledger. The token and cost limits depend on the path and the
+  model: 13,000 input tokens a call, 40,000 a turn and $0.15 in general, and 24,000, 80,000 and $0.30 for Sonnet 4.6
+  on Cloud, so a question that needs two full tool results (8 KB each) fits there. What leaves the machine:
   [What leaves the machine](#what-leaves-the-machine).
 
 ### The chat page
@@ -1719,7 +1724,8 @@ whole: there is no streaming.
 
 ### Model choice
 
-Chat runs on **Claude Sonnet 4.6** with `max-turn-cost` 0.15. The **budget option is Claude Haiku 4.5** with
+Chat runs on **Claude Sonnet 4.6** with a `max-turn-cost` of 0.30 on Cloud (its own entry under
+`finalysis.chat.cloud-models`). The **budget option is Claude Haiku 4.5** with
 `max-turn-cost` 0.05, about a third of the cost per question; see
 [Turning on cloud AI](#turning-on-cloud-ai) for the two settings, which change together. Categorization stays on
 Haiku 4.5 either way. On dev run 5 both scored 56 of 58 questions (Sonnet $0.80, Haiku $0.25 for the set); Sonnet was
@@ -1911,7 +1917,7 @@ name the path; the banner says what leaves the machine. The measurements are com
 | Embeddings | Titan Text Embeddings V2 | `nomic-embed-text` | `nomic-embed-text` |
 | Search floor (`finalysis.chat.search.min-similarity-by-model`) | 0.40 | 0.50 | 0.50 |
 | Categorization `min-confidence` (`finalysis.ai.categorization.min-confidence-by-path`) | 0.80 | 0.85 | 0.85 |
-| What it costs | per token, estimated per question; `max-turn-cost` 0.15 and `max-daily-cost` 1.00 | about $0.80 an hour while the server runs (g6.xlarge, us-east-1), and its disk while stopped | nothing |
+| What it costs | per token, estimated per question; `max-turn-cost` 0.30 for Sonnet 4.6 (0.15 for another model) and `max-daily-cost` 1.00 | about $0.80 an hour while the server runs (g6.xlarge, us-east-1), and its disk while stopped | nothing |
 
 **Measured** on the dev sets (details and report files in [docs/eval/tiers.md](docs/eval/tiers.md)):
 - **Cloud:** chat 57 of 58 (Sonnet 4.6), median turn 2.7 s; categorization 95.9%, none wrong (Haiku 4.5).

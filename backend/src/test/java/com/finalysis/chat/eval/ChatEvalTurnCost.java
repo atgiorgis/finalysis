@@ -15,6 +15,10 @@ import java.math.RoundingMode;
  * {@code max-turn-cost} over the reference model's worst case, read from the same file: 0.15 / 0.078375 for Sonnet
  * 4.6 at step 9a-4's prices), rounded up to the cent. Sonnet 4.6 sizes to 0.15 and Haiku 4.5 to 0.05, the two settings the app documents. Test code only; the app's limits
  * are unchanged.
+ *
+ * <p>Step 10-23: the reference is the general limits (13,000 per call, $0.15), which are still the limits of every
+ * model sized here; Sonnet 4.6's own on Cloud ({@code finalysis.chat.cloud-models}) are not part of the sizing, so a
+ * sized model's limit is what it was.
  */
 final class ChatEvalTurnCost {
 
